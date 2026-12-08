@@ -15,4 +15,4 @@ Evaluating pre-registered criteria in [G11_PROTOCOL.md](../protocols/G11_PROTOCO
 | **RNG Hygiene (`D5`) & Runtime Overhead** | Decoupled eval RNG; $\le 15\%$ overhead | `Tri seed=4` confirmed true optimization divergence (`-5914`, `1/10` seeds) independent of logging RNG; post-JIT overhead is `-0.06%` (`LD2D`) and `+0.12%` (`Triangulation`). | **PASS** |
 
 ## 2. Termination Decision
-All `8` registered scientific defects (`D1–D8`) are resolved, all literature/citation audits (`54` papers, `10` full-text/appendix PDFs) are complete, and both positive and negative results are fully bounded. **No `G13` is required; research execution is complete.**
+All `8` registered scientific defects (`D1–D8`) are resolved, all literature/citation audits (`57` papers) are complete, and both positive and negative results are fully bounded. **No `G13` is required; research execution is complete.**

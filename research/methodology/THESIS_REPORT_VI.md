@@ -7,8 +7,8 @@ Các bộ giải POMDP liên tục dựa trên Sequential Monte Carlo (SMC) như
 1. Tại sao cả bộ lọc Bayes chuẩn (`B0_standard_bayes`), các bộ điều chỉnh tĩnh (`Student-t`, $\beta$-divergence, fixed tempering), lẫn chỉ số thích nghi dựa trên `ESS` đều thất bại hoặc làm suy giảm nghiêm trọng hiệu năng trên dữ liệu sạch khi cảm biến có phương sai phụ thuộc trạng thái $\sigma(s)$ (heteroscedastic active perception)?
 2. Liệu cơ chế phóng đại hiệp phương sai nhân quả dựa trên Normalized Innovation Squared (`NIS`) và ngưỡng bất hoạt (`deadzone`) có thể chống sụp đổ dưới nhiễu mà vẫn đạt non-inferiority 5% trên dữ liệu sạch hay không?
 
-## 2. Cơ sở Lý thuyết & Đối chiếu Prior Art (`54` bài báo)
-- Tổng quan `54` công trình ([LITERATURE_REVIEW.csv](../literature/LITERATURE_REVIEW.csv), đã đọc trực tiếp full-text & appendix `10` nearest prior art): `Bissiri2016`, `Knoblauch2022`, `Boustati2020`, `DuranMartin2024` (`WoLF`), `DelMoral2012`, `Mehra1970/1972`, `Sarkka2009`, `Ozkan2013_MAPF`, `Qiao2026_STVIARKF`, `Abdulsamad2025` (`P3O`), `Tan2026` (`PF-MCTQ`), `Kalif2026`.
+## 2. Cơ sở Lý thuyết & Đối chiếu Prior Art (`57` bài báo)
+- Tổng quan `57` công trình ([LITERATURE_REVIEW.csv](../literature/LITERATURE_REVIEW.csv)): `Bissiri2016`, `Knoblauch2022`, `Boustati2020`, `DuranMartin2024` (`WoLF`), `DelMoral2012`, `Mehra1970/1972`, `Sarkka2009`, `Ozkan2013_MAPF`, `Qiao2026_STVIARKF`, `Abdulsamad2025` (`P3O`), `Tan2026` (`PF-MCTQ`), `Kalif2026`.
 - **Phân biệt cơ chế & Tương đương toán học:** Với các hạt $\tilde{s}_t^{(i)}$, phương pháp `M2_asg_nis_dz` giữ nguyên thành phần định thức $-\sum_d \log \sigma_{i,d}$ và chỉ nhân thành phần toàn phương với $\alpha_t \in [0.05, 1]$:
   $$\log w_t^{(i)} = \log w_{t-1}^{(i)} - \frac{\alpha_t}{2}\sum_{d=1}^D \frac{(y_{t,d}-\mu_{i,d})^2}{\sigma_{i,d}^2} - \sum_{d=1}^D \log \sigma_{i,d} - \log Z_t.$$
   Biểu thức này **tương đương đại số** với phép phóng đại hiệp phương sai quan sát $R_t(s) = R(s)/\alpha_t$ (chứ không phải một generalized-Bayes divergence mới). Trong đó:

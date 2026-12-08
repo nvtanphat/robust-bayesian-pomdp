@@ -1,21 +1,34 @@
-# Research Gap Verification (Updated Post-54-Paper Literature Audit)
+# Research gap and contribution positioning — revised
 
-Last updated: 2026-12-08
+**Date:** 2026-12-08. Read with the synchronized 57-paper matrix and `PRIOR_ART_AUDIT.md`. This is a targeted review, not a proof of global absence or a systematic-review completion certificate.
 
-## 1. Verified Gaps Grounded in 54-Paper Literature & G1–G11 Evidence
+## Revised research question
 
-1. **Gap 1 — Absence of Misspecification-Robust Filtering in Continuous Active-Perception RL-POMDPs:**
-   - Continuous belief-space RL & SMC solvers (`P3O` `Abdulsamad2025`, `PF-MCTQ` `Tan2026`, `DVRL` `Igl2018`, `SLAC` `Lee2020`, `DualSMC` `Wang2020`, `POMCPOW` `Sunberg2018`) assume exact nominal observation likelihoods. While `Tan2026` (App. F) notes silent PF collapse in discrete item search, and `Kalif2026` (`arXiv:2612.05173`) recently introduced online **minimax tree-search** planning for continuous Robust POMDPs, none evaluate causal adaptive filtering inside **differentiable RL policy optimization (`P3O`)** under outliers, heavy-tailed noise, skewed bursts, and scale mismatch.
-   - *Empirical verification:* `G5` (`r(ESS, Collapse) = -0.072, p = 0.660` across 40 `P3O` runs) and `G6` (`ess_drop` `25.4%` false rejection at `LightDark2D` light strip $x \approx 5$ vs `1.8%` for `pred_nll`).
+How does robust observation reweighting affect the trade-off between nominal decision performance and robustness to observation misspecification in continuous particle-belief active-perception policies, and can a shared innovation-gated covariance scaling rule provide a useful operating point within P3O?
 
-2. **Gap 2 — Unstudied Heteroscedastic Clean-vs-Robustness Trade-off in Active Perception:**
-   - Generalized-Bayes SMC (`Boustati2020`), `WoLF` (`DuranMartin2024`), `MAPF` (`Ozkan2013_MAPF`), `RPF` (`Li2021_RPF`), `VBISPF` (`Zhang2026_VBISPF`), Student-$t$ filters (`Piche2012`, `Roth2017`), and dual adaptive-robust KF/VB frameworks (`Mehra1970`, `Sarkka2009`, `Yang2024_VBGM`, `Wang2024_PT7`, `Yu2024_RAFS`, `Qiao2026_STVIARKF`) were evaluated on passive state-estimation/tracking benchmarks. None analyze how static robustification or naive adaptive covariance scaling interacts with **state-dependent observation noise $\sigma(s)$** in dual-effect active perception.
-   - *Empirical verification (subject to G12 D1/D4/D6/D7 checks):* In `G11` (`10` seeds), `B1_fixed_tempered` (`-16.3%`), `B2_student_t` (`-16.8%`), `B3_beta_div` (`-19.2%`), `B4_iae_scale` (`-53.0%`), `B7_wolf_imq` (`-7.2%`), and `B8_nis_iae_simple` (`-24.8%`) all violate the $5\%$ clean non-inferiority margin on `LightDark2D`, and retraining `P3O` with `Student-t` (`G9 Protocol B`) collapses light-strip visits (`0.176 -> 0.017`).
+## Evidence-supported gap
 
-3. **Gap 3 — Counter-Evidence, Equivalence & Limits of `M2_asg_nis_dz`:**
-   - In accordance with strict scientific integrity, literature + G11 data show `M2_asg_nis_dz` is **not** a new Bayesian paradigm and does **not** dominate all regimes:
-     - **Algebraic Equivalence:** `M2` is algebraically identical to causal scalar observation covariance inflation $R_t(s) = R(s)/\alpha_t$ (`Mehra1970`, `Akhlaghi2017`, `DuranMartin2024`), rather than a new generalized-Bayes divergence.
-     - **Persistent scale mismatch (`3x/4x/drift`):** `B4_iae_scale` and `B8_nis_iae_simple` achieve lower RMSE/higher return than `M2_asg_nis_dz` on `LightDark2D` persistent scale mismatch and `G11` calibration (at the cost of failing clean non-inferiority).
-     - **Pure `Student-t` noise:** `B2_student_t` outperforms `M2` on `LightDark2D` `student_t_df4` and `G11` calibration (because its heavy-tailed kernel matches the generative tail without tempering inliers).
-     - **`LightDark2D outlier_20pct/30pct`:** `B0_standard_bayes` outperforms `M2` because `gross_sigma=3.0` is smaller than dark-region $\sigma(x=2) \approx 6.7$.
-     - **Pending G12 Fixes:** Claims regarding Protocol B retrained `M2` (`D1`), deadzone necessity (`D2`), `Oracle` (`D3`), `LightDark2D` `B2_student_t` (`D4`), `Triangulation seed=4` (`D5`), pairwise Holm vs `B2–B8` (`D6`), RMSE/non-inferiority scope (`D7`), and predictive-innovation `B7_wolf_pred` (`D8`) remain provisional until `G12` completes.
+Robust Bayesian filtering, adaptive noise estimation, innovation-based gating, and robust POMDP planning have independent and overlapping literatures. P3O demonstrates deliberate information gathering in location-dependent sensing and triangulation. The selected robust-filtering studies mostly provide evidence on estimation or online learning, whereas the selected POMDP robustness studies investigate policy verification or robust planning. In the specific sources inspected, we did not identify the same controlled comparison of shared scalar innovation-gated covariance scaling and multiple robustification baselines within the P3O active-perception evaluation setting. This is a bounded literature observation, not a claim that nobody has studied related questions.
+
+Key evidence: [Boustati 2020](https://proceedings.neurips.cc/paper/2020/file/04ecb1fa28506ccb6f72b12c0245ddbc-Paper.pdf), [WoLF 2024](https://arxiv.org/abs/2405.05646), [MAPF 2013](https://doi.org/10.1016/j.automatica.2013.02.046), [RAUKF 2018](https://doi.org/10.3390/s18030808), [P3O 2025](https://arxiv.org/abs/2505.16732), [EMU-AMCPF 2026](https://doi.org/10.3390/info17121247), [Kraske 2026](https://arxiv.org/abs/2604.21256), [Kalif & Indelman 2026](https://arxiv.org/abs/2612.05173).
+
+## Existing evidence and limitations (not literature results)
+
+| Claim | Current project evidence | Boundary |
+|---|---|---|
+| ESS is not an observation model-fit statistic | Weight-normalization invariance; G5/G6 diagnostics | Do not infer statistical independence or universal failure. |
+| M2 can preserve nominal Bayesian particle reweighting | Algebra and unit tests when both gates equal 1 | Not guaranteed for every clean observation or for all clean policies. |
+| Robust return improves vs standard Bayes under several mismatch conditions | G12 LightDark2D Student-t, 3x/4x scale, burst and drift; 10 training seeds | M2 loses to B0 for LD2D outlier20 and to robust baselines in some conditions. |
+| Nominal clean return remains near B0 under frozen policy | LD2D -11.5673 vs -11.8279; 5% relative margin test reported | Not equivalence; 5% margin is tied to observed B0 mean. |
+| Retraining exposes an active-sensing trade-off | 3 LD2D seeds: clean return -10.63 vs -11.52; strip visits 17.61% vs 8.95% | Does not establish preservation of active perception. Protocol originally planned both environments/10 seeds; only reduced retraining scope available. |
+| Comparisons with robust baselines | G12 comprehensive Holm-adjusted family, 88 tests per environment | Do not call all 88 tests preregistered without dated supporting protocol. |
+
+Source: [G12 summary JSON](https://github.com/nvtanphat/robust-bayesian-pomdp/blob/a2562ddbec6e1235c84244ea8123de31fb9964f3/results/g12_stats_summary.json). Raw data and method remain unchanged. Descriptive values and existing reported tests are not new results from this literature audit.
+
+## Suggested contribution wording (for later manuscript use)
+
+We study how observation-likelihood misspecification affects particle-belief decision making in continuous active-perception POMDPs. We investigate the limitations of particle-weight degeneracy diagnostics as indicators of predictive mismatch and evaluate an innovation-gated shared covariance scaling rule that combines a bounded immediate response with asymmetric persistent adaptation. By comparing standard and robust filtering variants in LightDark2D and Triangulation, we characterize the trade-off between nominal performance and robustness under several forms of observation corruption. Our results establish neither a new Bayesian divergence nor universal robustness; they identify useful regimes and limitations of the proposed adaptation within the tested policy framework.
+
+## Decision
+
+GO coursework; GO development of a scoped methodological/empirical paper; HOLD any claim of first-of-kind robust particle filtering, first NIS gating, first thresholded covariance adaptation, or first robust continuous POMDP. Remaining literature work is targeted: obtain complete algorithms for recent dual robust/adaptive filters and search specifically for joint thresholded predictive-innovation adaptation inside learned particle-belief active sensing. Do not inflate paper count or claim full-text completion from abstracts. If a directly equivalent method is found, emphasize comparative/diagnostic contribution rather than rename the same mechanism. No new training or method changes are warranted from the current review alone.
