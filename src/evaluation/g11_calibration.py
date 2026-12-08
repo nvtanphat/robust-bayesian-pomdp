@@ -6,13 +6,13 @@ from pathlib import Path
 import numpy as np
 from scipy import stats
 
-from src.asg_filter import m2_asg_nis_dz_step, b8_nis_iae_simple_step
-from src.g8_calibration import (
-    systematic_resample, step_ssm, obs_params, weighted_crps_1d, weighted_energy_score, weighted_w1_1d, ess_bisect
+from src.filters.asg_filter import b8_nis_iae_simple_step, m2_asg_nis_dz_step
+from src.evaluation.g8_calibration import (
+    ess_bisect, obs_params, step_ssm, systematic_resample, weighted_crps_1d, weighted_energy_score, weighted_w1_1d
 )
+from src.utils.paths import RESULTS_DIR
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = ROOT / "results" / "g11_calibration"
+OUT_DIR = RESULTS_DIR / "g11_calibration"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 

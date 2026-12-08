@@ -8,10 +8,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy import stats
+from src.utils.paths import RESEARCH_DIR, RESULTS_DIR
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = ROOT / "results" / "g8_calibration"
-FIG_DIR = ROOT / "research" / "figures"
+OUT_DIR = RESULTS_DIR / "g8_calibration"
+FIG_DIR = RESEARCH_DIR / "figures"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 

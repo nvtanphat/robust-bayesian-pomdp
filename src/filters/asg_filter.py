@@ -12,6 +12,27 @@ DEFAULT_B8_GAMMA: float = 0.15
 EPS_DENOM: float = 1e-6
 
 
+def _validate_inputs(
+    y: np.ndarray,
+    mu_p: np.ndarray,
+    sig_p: np.ndarray,
+    prior_lw: np.ndarray,
+) -> None:
+    """Validate shapes, finiteness, and positive observation stds."""
+    if y.ndim != 1:
+        raise ValueError(f"Expected 1D observation y, got shape {y.shape}")
+    if mu_p.ndim != 2 or sig_p.shape != mu_p.shape:
+        raise ValueError(f"mu_p and sig_p must have matching 2D shape (M, D), got {mu_p.shape} vs {sig_p.shape}")
+    if mu_p.shape[1] != y.shape[0]:
+        raise ValueError(f"Observation dim mismatch: y has {y.shape[0]}, mu_p has {mu_p.shape[1]}")
+    if prior_lw.shape != (mu_p.shape[0],):
+        raise ValueError(f"prior_lw must have shape ({mu_p.shape[0]},), got {prior_lw.shape}")
+    if np.any(sig_p <= 0.0):
+        raise ValueError("Observation standard deviations sig_p must be strictly positive")
+    if not (np.all(np.isfinite(y)) and np.all(np.isfinite(mu_p)) and np.all(np.isfinite(sig_p)) and np.all(np.isfinite(prior_lw))):
+        raise ValueError("Inputs to filter step must be finite")
+
+
 def _normalize_log_weights(lw: np.ndarray) -> np.ndarray:
     shifted = lw - np.max(lw)
     weights = np.exp(shifted)
@@ -51,6 +72,7 @@ def m2_asg_nis_dz_step(
 
     Returns (posterior_weights, new_trk, alpha_t, z2).
     """
+    _validate_inputs(y, mu_p, sig_p, prior_lw)
     prior_w = _normalize_log_weights(prior_lw)
     z2 = compute_nis(y, mu_p, sig_p, prior_w)
     z2_clipped = float(np.clip(z2, 1.0, c_cap))
@@ -79,6 +101,7 @@ def b8_nis_iae_simple_step(
     alpha_min: float = DEFAULT_ALPHA_MIN,
 ) -> tuple[np.ndarray, float, float, float]:
     """Simple NIS-based adaptive covariance scaling baseline (no fast gate, no deadzone)."""
+    _validate_inputs(y, mu_p, sig_p, prior_lw)
     prior_w = _normalize_log_weights(prior_lw)
     z2 = compute_nis(y, mu_p, sig_p, prior_w)
     new_trk = (1.0 - gamma) * trk + gamma * float(np.clip(z2, 1.0, c_cap))

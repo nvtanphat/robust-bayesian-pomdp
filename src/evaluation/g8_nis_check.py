@@ -3,12 +3,12 @@ import json
 import time
 from pathlib import Path
 import numpy as np
-from g8_calibration import (
-    systematic_resample, step_ssm, obs_params, weighted_crps_1d, weighted_energy_score, weighted_w1_1d, filter_update
+from src.evaluation.g8_calibration import (
+    filter_update, obs_params, step_ssm, systematic_resample, weighted_crps_1d, weighted_energy_score, weighted_w1_1d
 )
+from src.utils.paths import RESULTS_DIR
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = ROOT / "results" / "g8_calibration"
+OUT_DIR = RESULTS_DIR / "g8_calibration"
 
 
 def nis_asg_update(y, parts, prior_lw, trk):

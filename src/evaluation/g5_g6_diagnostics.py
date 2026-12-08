@@ -8,19 +8,19 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy import stats
-from sklearn.metrics import roc_auc_score, average_precision_score
+from sklearn.metrics import average_precision_score, roc_auc_score
+from src.utils.paths import RESEARCH_DIR, RESULTS_DIR
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = ROOT / "results" / "g5_g6_diagnostics"
-FIG_DIR = ROOT / "research" / "figures"
+OUT_DIR = RESULTS_DIR / "g5_g6_diagnostics"
+FIG_DIR = RESEARCH_DIR / "figures"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def audit_p3o_artifacts():
     """Analyze existing P3O G3/G4 Kaggle artifacts for H1 (ESS blindness) & H2 (trade-off)."""
-    g3 = json.loads((ROOT / "results" / "p3o_g1_g3_screen" / "p3o_g1_g3_results.json").read_text(encoding="utf-8"))
-    g4 = json.loads((ROOT / "results" / "p3o_g4_asg_pilot" / "p3o_g4_asg_results.json").read_text(encoding="utf-8"))
+    g3 = json.loads((RESULTS_DIR / "p3o_g1_g3_screen" / "p3o_g1_g3_results.json").read_text(encoding="utf-8"))
+    g4 = json.loads((RESULTS_DIR / "p3o_g4_asg_pilot" / "p3o_g4_asg_results.json").read_text(encoding="utf-8"))
 
     # Collect standard_bayes rows across G3 and G4
     sb_rows = [r for r in g3["g3_misspec_evals"] if r.get("filter") == "standard_bayes"]
