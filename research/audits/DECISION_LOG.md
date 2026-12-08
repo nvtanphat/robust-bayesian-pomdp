@@ -37,3 +37,12 @@
   - `PS_GB_SMC_512` fails `clean` 5% non-inferiority vs `B0_bayes_512` (`RMSE` `p=0.412`, `state_CRPS` `p=0.256`).
   - `M2_asg_512` outperforms `PS_GB_SMC_512` on `RMSE` and `state_CRPS` in all 5 regimes (`p_holm <= 0.0393` on all 4 misspecified regimes), and `B3_beta_512` beats `PS_GB_SMC_512` on `RMSE` in `student_t_df3`, `burst_5x`, and `outlier_20pct`.
 - **Final Decision:** Confirm **`NO-GO`** for `PS-GB-SMC`; zero GPU spent; retain `M2_asg_nis_dz` + `G0–G12` as final validated project.
+
+
+---
+
+## Decision: Independent Scientific Peer Review Panel (`2026-12-08`)
+
+- **Audit Scope:** Primary source verification across `src/`, `kaggle/`, `results/g12_stats_summary.json`, `results/p3o_g12_*`, `research/methodology/`, `research/literature/`, and `M3/M4/PS-GB-SMC` pilots (`0` GPU hours, `0` code edits).
+- **Track A (Bayesian ML Coursework):** **`MAJOR REVISION`** — Mandatory framing, terminology, and non-parametric `Triangulation seed=4` statistical revisions required prior to defense (see [META_REVIEW.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/META_REVIEW.md) & [FINAL_RESEARCH_DECISION.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/FINAL_RESEARCH_DECISION.md)).
+- **Track B (International Publication):** **`NO-GO`** — Do not write an international manuscript on `M2` (`Novelty 2.7/10`, `6/8` `LD2D` Holm losses, `G7->G12` overlap, `-49%` `G9` strip visits) or `PS-GB-SMC` (`NO-GO`).

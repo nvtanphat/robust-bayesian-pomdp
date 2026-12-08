@@ -70,3 +70,13 @@ Last updated: 2026-12-08 (G12 Complete -> FINAL GO, No G13 Required)
   - Literature/math audit ([PS_GB_SMC_AUDIT.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/PS_GB_SMC_AUDIT.md)) confirmed `PS-GB-SMC` is a parallel-expert CRPS-DMA synthesis (`Raftery2010_DMA` + `LoaizaMaya2021_FBP` + `Boustati2020_BetaSMC`) without conditional cross-branch particle mixing, and cannot concentrate $q_t(0) \to 1$ under $\epsilon_{\text{switch}} > 0$.
   - At equal `512` particles, `PS_GB_SMC_512` beats `FixedEns_512` and `Abl_LogScore_DMA_512` under misspecification, **but fails clean 5% non-inferiority vs `B0_bayes_512`** (`RMSE` `p=0.412`, `state_CRPS` `p=0.256`) and **loses on `RMSE` & `state_CRPS` to `M2_asg_512` across all 5 regimes** (`p_holm <= 0.0393` on all 4 misspecified regimes).
 - **Final Verdict:** **`NO-GO`** confirmed on both methodological novelty and equal-budget Bayesian filtering performance. Retain `M2_asg_nis_dz` + `G0–G12` untouched.
+
+
+---
+
+## Independent Scientific Peer Review Panel — Final Verdict (`2026-12-08`)
+
+- **Review Outputs:** [REVIEWER_1_BAYESIAN_ML.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/REVIEWER_1_BAYESIAN_ML.md), [REVIEWER_2_ALGORITHMIC_NOVELTY.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/REVIEWER_2_ALGORITHMIC_NOVELTY.md), [REVIEWER_3_EXPERIMENTAL_RIGOR.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/REVIEWER_3_EXPERIMENTAL_RIGOR.md), [META_REVIEW.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/META_REVIEW.md), [REJECTION_RISK_MATRIX.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/REJECTION_RISK_MATRIX.md), and [FINAL_RESEARCH_DECISION.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/FINAL_RESEARCH_DECISION.md).
+- **Panel Mean Scores (1–10):** Bayesian Relevance `5.7`, Significance `6.0`, Algorithmic Novelty `2.7`, Math Soundness `7.0`, Exp. Rigor `6.0`, Baseline Fairness `5.3`, Reproducibility `8.0`, Publication Readiness `3.7`.
+- **Track A (Bayesian ML Coursework):** **`MAJOR REVISION`** (Reframe strictly as a diagnostic & empirical Bayesian filtering study; separate `Triangulation seed=4` non-parametrically; fix `epi_var` terminology; disclose `G7->G12` tuning overlap; `0` GPU hours).
+- **Track B (International Scientific Publication):** **`NO-GO`** (Do NOT write a manuscript around `M2` or `PS-GB-SMC`).
