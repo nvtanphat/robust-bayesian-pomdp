@@ -1,6 +1,6 @@
 # Advisor Report — 2D Light-Dark Active Localization POMDP (G5/G6)
 
-**Date:** 2026-12-08 | **Protocol:** [lightdark_v1.md](file:///d:/Hoc-Bayesian/DOAN/research/protocols/lightdark_v1.md) | **Metrics:** [metrics.csv](file:///d:/Hoc-Bayesian/DOAN/research/runs/lightdark_v1/metrics.csv)  
+**Date:** 2026-12-08 | **Protocol:** [lightdark_v1.md](../../protocols/lightdark_v1.md) | **Metrics:** [metrics.csv](research/runs/lightdark_v1/metrics.csv)  
 **Tests:** `python -m pytest tests/ -q` (`4 passed in 1.39s`) | **Compute:** Local CPU (`< 10s` total, `0` GPU)
 
 ## 1. Main 5-Seed Results (`100` episodes/seed, `500` total per policy)

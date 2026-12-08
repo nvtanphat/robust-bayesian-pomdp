@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-08  
 Artifacts:
-- [g8_calibration.py](file:///d:/Hoc-Bayesian/DOAN/src/g8_calibration.py)
-- [g8_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/g8_calibration/g8_results.json)
-- Figure: [g8_calibration_energy.png](file:///d:/Hoc-Bayesian/DOAN/research/figures/g8_calibration_energy.png)
+- [g8_calibration.py](../../src/evaluation/g8_calibration.py)
+- [g8_results.json](../../results/g8_calibration/g8_results.json)
+- Figure: [g8_calibration_energy.png](../figures/g8_calibration_energy.png)
 
 ## 1. Benchmark Design & Reference Posterior
 - **Model:** 2D nonlinear heteroscedastic state-space model ($T=20$ steps, `15` episodes × `5` independent seeds = `1,500` posterior steps per regime, $M=128$ particles).
@@ -48,7 +48,7 @@ Artifacts:
 
 ---
 ## 4. G11 Calibration Re-Run (Exact `M2_asg_nis_dz`, `10` Seeds, Shared GT + Separate Filter RNGs)
-Artifact: [g11_calibration.py](file:///d:/Hoc-Bayesian/DOAN/src/g11_calibration.py), [g11_calibration_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/g11_calibration/g11_calibration_results.json) (`252.31s`, `10` seeds × `15` eps × `20` steps).
+Artifact: [g11_calibration.py](../../src/evaluation/g11_calibration.py), [g11_calibration_results.json](../../results/g11_calibration/g11_calibration_results.json) (`252.31s`, `10` seeds × `15` eps × `20` steps).
 
 | Regime | Filter | RMSE $\pm$ 95% CI | CRPS | Energy Score | 90% Cov | Width90 | Cal Error |
 |---|---|---|---|---|---|---|---|

@@ -6,7 +6,7 @@ Status: **LOCKED FOR EXECUTION (D1–D8)**
 ## 1. Scope & Non-Expansion Rule
 - **Locked Method:** `M2_asg_nis_dz` (`tau_fast=3.0`, `tau_slow=1.8`, `gamma_up=0.20`, `gamma_down=0.50`, `c_cap=25.0`, `alpha_min=0.05`, unscaled `log_det`).
 - **Strictly Prohibited in G12:** No new neural/Bayesian modules, no hyperparameter tuning on G10/G11 results, no new environments, and no scope expansion.
-- **Objective:** Resolve only the `8` registered G11 defects (`D1–D8` in [FINAL_SCIENTIFIC_AUDIT.md](file:///d:/Hoc-Bayesian/DOAN/research/FINAL_SCIENTIFIC_AUDIT.md)) cleanly across the existing `10` seeds (`0..9`).
+- **Objective:** Resolve only the `8` registered G11 defects (`D1–D8` in [FINAL_SCIENTIFIC_AUDIT.md](../audits/FINAL_SCIENTIFIC_AUDIT.md)) cleanly across the existing `10` seeds (`0..9`).
 
 ## 2. Exact Defect Fixes (`D1–D7`)
 

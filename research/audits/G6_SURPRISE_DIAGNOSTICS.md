@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-08  
 Artifacts:
-- [g5_g6_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/g5_g6_diagnostics/g5_g6_results.json)
-- [g5_g6_diagnostics.py](file:///d:/Hoc-Bayesian/DOAN/src/g5_g6_diagnostics.py)
-- Figure: [g6_surprise_auroc_frr.png](file:///d:/Hoc-Bayesian/DOAN/research/figures/g6_surprise_auroc_frr.png)
+- [g5_g6_results.json](../../results/g5_g6_diagnostics/g5_g6_results.json)
+- [g5_g6_diagnostics.py](../../src/evaluation/g5_g6_diagnostics.py)
+- Figure: [g6_surprise_auroc_frr.png](../figures/g6_surprise_auroc_frr.png)
 
 ## 1. Benchmark Setup (Strictly Causal Pre-Assimilation Belief)
 All diagnostic signals (except `r_post`, the non-causal posterior residual used in `ASG v1`) are computed strictly from the **propagated predictive particle cloud $\tilde{s}_t^{(i)}$ BEFORE assimilating $y_t$**. Ground-truth simulator labels (`is_corrupt`, `informative = |x - 5| < 0.6`) are used **only** for diagnostic evaluation, never as algorithm inputs.

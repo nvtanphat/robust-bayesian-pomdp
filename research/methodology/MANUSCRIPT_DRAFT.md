@@ -12,7 +12,7 @@ Consider a continuous POMDP $(S, A, Z, T, O, R)$ where SMC belief particles $\{s
 Given prior weights $w_{t-1}^{(i)}$, predictive moments $\hat{\mu}_t = \sum_i w_{t-1}^{(i)}\mu_i$ and $\hat{V}_t = \sum_i w_{t-1}^{(i)}\sigma_i^2 + \sum_i w_{t-1}^{(i)}(\mu_i - \hat{\mu}_t)^2 + \epsilon$, we compute $z_t^2 = \frac{1}{D}\sum_{d=1}^D (y_{t,d}-\hat{\mu}_{t,d})^2 / \hat{V}_{t,d}$, update $\hat{s}_t$ asymmetrically ($\gamma_{\text{up}}=0.20, \gamma_{\text{down}}=0.50$), and set $\alpha_t = \min(\operatorname{clip}(\tau_{\text{fast}}/z_t^2, \alpha_{\min}, 1),\, \mathbb{I}[\hat{s}_t > \tau_{\text{slow}}]\operatorname{clip}(1/\hat{s}_t, \alpha_{\min}, 1) + \mathbb{I}[\hat{s}_t \le \tau_{\text{slow}}])$. Leaving $-\sum_d \log \sigma_{i,d}$ unscaled yields exact equivalence to scalar observation covariance inflation $R_t(s) = R(s)/\alpha_t$ (`Mehra1970`, `DuranMartin2024`).
 
 ## 3. Experimental Validation (`G5–G12`)
-All $10$-seed evaluations (`1024` rollouts/seed, `32` belief particles) and $88$-test Holm-Bonferroni tables are archived in [g12_stats_summary.json](file:///d:/Hoc-Bayesian/DOAN/outputs/g12_stats_summary.json) and [G12_FINAL_VALIDATION.md](file:///d:/Hoc-Bayesian/DOAN/research/G12_FINAL_VALIDATION.md).
+All $10$-seed evaluations (`1024` rollouts/seed, `32` belief particles) and $88$-test Holm-Bonferroni tables are archived in [g12_stats_summary.json](../../results/g12_stats_summary.json) and [G12_FINAL_VALIDATION.md](../audits/G12_FINAL_VALIDATION.md).
 
 ## 4. Limitations & Scope
 - `M2_asg_nis_dz` is a causal covariance-scaling heuristic rather than a new Bayesian divergence.

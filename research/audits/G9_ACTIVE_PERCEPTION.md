@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-08  
 Artifacts:
-- [run.py](file:///d:/Hoc-Bayesian/DOAN/kaggle/p3o_g9_active_perception/run.py)
-- [p3o_g9_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g9_active_perception/p3o_g9_results.json)
-- [p3o-g9-active-perception.log](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g9_active_perception/p3o-g9-active-perception.log)
+- [run.py](../../kaggle/p3o_g9_active_perception/run.py)
+- [p3o_g9_results.json](../../results/p3o_g9_active_perception/p3o_g9_results.json)
+- [p3o-g9-active-perception.log](../../results/p3o_g9_active_perception/p3o-g9-active-perception.log)
 
 ## 1. Experimental Protocols (3 Independent Training Seeds × 1024 Trajectories)
 - **Protocol A (Frozen Policy):** Train `P3O (attention)` for `500,000` steps under clean `standard_bayes`, then freeze policy parameters and evaluate across filters (`standard_bayes`, `student_t_nu2.5`, `tempered_a0.25`, `beta_div_0.2`, `asg_nis`).
@@ -58,7 +58,7 @@ Artifacts:
 
 ---
 ## 5. G11 Re-Run with Exact Locked `M2_asg_nis_dz` (`3` Seeds × `1024` Trajs)
-Artifact: [p3o_g11_tri_g9_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g11_tri_g9/p3o_g11_tri_g9_results.json)
+Artifact: [p3o_g11_tri_g9_results.json](../../results/p3o_g11_tri_g9/p3o_g11_tri_g9_results.json)
 
 ### Protocol A (Frozen Clean Policy)
 - **`clean`:** `M2_asg_nis_dz` achieves **`-10.66`** (`succ=0.409`, `rmse=1.131`, `strip=0.174`, `frr=0.063`, `a=0.963`) vs `B0` `-10.63` (`succ=0.418`, `strip=0.176`), outperforming `B8_nis_iae_simple` (`-12.71`, `frr=0.229`), `B1` (`-12.22`, `frr=1.000`), `B2` (`-11.56`), and `B3` (`-12.07`).

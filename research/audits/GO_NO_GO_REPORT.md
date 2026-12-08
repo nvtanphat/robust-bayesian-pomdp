@@ -4,7 +4,7 @@ Last updated: 2026-12-08
 
 ## 1. Decision: **`GO` — Coursework Complete + Scoped Methodological/Empirical Thesis Contribution (No G13 Required)**
 
-Evaluating pre-registered criteria in [G11_PROTOCOL.md](file:///d:/Hoc-Bayesian/DOAN/research/G11_PROTOCOL.md) and [G12_PROTOCOL.md](file:///d:/Hoc-Bayesian/DOAN/research/G12_PROTOCOL.md):
+Evaluating pre-registered criteria in [G11_PROTOCOL.md](../protocols/G11_PROTOCOL.md) and [G12_PROTOCOL.md](../protocols/G12_PROTOCOL.md):
 
 | Criterion | Target | Measured G12 Result (`10` Seeds) | Verdict |
 |---|---|---|---|

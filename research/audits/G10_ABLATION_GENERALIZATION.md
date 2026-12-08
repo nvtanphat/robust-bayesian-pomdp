@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-08  
 Artifacts:
-- [run.py (LD2D)](file:///d:/Hoc-Bayesian/DOAN/kaggle/p3o_g10_ld2d/run.py), [p3o_g10_ld2d_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g10_ld2d/p3o_g10_ld2d_results.json) (`3016.23s`, `210` evals)
-- [run.py (Triangulation)](file:///d:/Hoc-Bayesian/DOAN/kaggle/p3o_g10_tri/run.py), [p3o_g10_tri_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g10_tri/p3o_g10_tri_results.json) (`2637.73s`, `210` evals)
-- Figure: [g10_heldout_ablations.png](file:///d:/Hoc-Bayesian/DOAN/research/figures/g10_heldout_ablations.png)
+- [run.py (LD2D)](../../kaggle/p3o_g10_ld2d/run.py), [p3o_g10_ld2d_results.json](../../results/p3o_g10_ld2d/p3o_g10_ld2d_results.json) (`3016.23s`, `210` evals)
+- [run.py (Triangulation)](../../kaggle/p3o_g10_tri/run.py), [p3o_g10_tri_results.json](../../results/p3o_g10_tri/p3o_g10_tri_results.json) (`2637.73s`, `210` evals)
+- Figure: [g10_heldout_ablations.png](../figures/g10_heldout_ablations.png)
 
 ## 1. Locked Method (`M2_asg_nis_dz`) & Held-Out Protocol
 - **Unit of Analysis:** `5` independent `P3O (attention)` training seeds (`[0, 1, 2, 3, 4]`, `500k` steps each), evaluated on `1,024` paired trajectories per `(seed, condition, ablation)`.

@@ -1,29 +1,54 @@
-# Misspecification-Robust Active Perception in Continuous SMC-POMDPs
+# Robust Bayesian Active Perception in Continuous SMC-POMDPs
 
-**Single Source of Truth:** All research documentation, literature audits, protocols, and gate reports reside in [`research/`](file:///d:/Hoc-Bayesian/DOAN/research/audits/STATE.md).  
-**Locked Method:** `M2_asg_nis_dz` — Epistemic-Normalized Deadzone-Gated Covariance Scaling ($\tau_{\text{fast}}=3.0, \tau_{\text{slow}}=1.8, \gamma_{\text{up}}=0.20, \gamma_{\text{down}}=0.50, c_{\text{cap}}=25.0, \alpha_{\min}=0.05$, unscaled $\ell_{\text{det}}$).
+A reproducible local research codebase for **Epistemic-Normalized Deadzone-Gated Covariance Scaling (`M2_asg_nis_dz`)** in continuous Sequential Monte Carlo POMDPs (`P3O`), evaluated across clean and misspecified observation regimes (`LightDark2D` and `Triangulation`).
 
-## Repository Structure
-- `configs/` — Locked hyperparameters ([default.yaml](file:///d:/Hoc-Bayesian/DOAN/configs/default.yaml)) and research configuration ([research_config.yaml](file:///d:/Hoc-Bayesian/DOAN/configs/research_config.yaml)).
-- `src/` — Clean modular implementation:
-  - `src/filters/` — [asg_filter.py](file:///d:/Hoc-Bayesian/DOAN/src/filters/asg_filter.py) (`M2_asg_nis_dz` & `B8_nis_iae_simple`).
-  - `src/evaluation/` — [g12_stats.py](file:///d:/Hoc-Bayesian/DOAN/src/evaluation/g12_stats.py) (pre-registered 88-test Holm-Bonferroni & non-inferiority), [g5_g6_diagnostics.py](file:///d:/Hoc-Bayesian/DOAN/src/evaluation/g5_g6_diagnostics.py), [g8_calibration.py](file:///d:/Hoc-Bayesian/DOAN/src/evaluation/g8_calibration.py), [g11_calibration.py](file:///d:/Hoc-Bayesian/DOAN/src/evaluation/g11_calibration.py).
-  - `src/utils/` — [paths.py](file:///d:/Hoc-Bayesian/DOAN/src/utils/paths.py), [metrics.py](file:///d:/Hoc-Bayesian/DOAN/src/utils/metrics.py) (`compute_nis`, `mean_euclidean_error`, `holm_bonferroni`).
-- `demo/` — Visual comparison script [visual_comparison.py](file:///d:/Hoc-Bayesian/DOAN/demo/visual_comparison.py) (`B0` vs `M2_asg_nis_dz`).
-- `tests/` — Unit tests [test_asg_filter.py](file:///d:/Hoc-Bayesian/DOAN/tests/test_asg_filter.py).
-- `kaggle/` — Exact Kaggle T4 scripts and `kernel-metadata.json` for `G1–G12` (`p3o_g12_ld2d`, `p3o_g12_tri_g9`, `p3o_g12_g9_m2`).
-- `results/` — Raw JSON outputs, Kaggle logs, `g12_stats_summary.json`, and `demo/` plot.
-- `research/` — Organized single source of truth:
-  - `research/literature/` — [LITERATURE_REVIEW.csv](file:///d:/Hoc-Bayesian/DOAN/research/literature/LITERATURE_REVIEW.csv) (`54 × 21`), [LITERATURE_REVIEW.md](file:///d:/Hoc-Bayesian/DOAN/research/literature/LITERATURE_REVIEW.md), [REFERENCES.bib](file:///d:/Hoc-Bayesian/DOAN/research/literature/REFERENCES.bib), [PRIOR_ART_AUDIT.md](file:///d:/Hoc-Bayesian/DOAN/research/literature/PRIOR_ART_AUDIT.md), [RESEARCH_GAP_VERIFICATION.md](file:///d:/Hoc-Bayesian/DOAN/research/literature/RESEARCH_GAP_VERIFICATION.md)
-  - `research/methodology/` — [MATHEMATICAL_DERIVATION.md](file:///d:/Hoc-Bayesian/DOAN/research/methodology/MATHEMATICAL_DERIVATION.md), [REPRODUCIBILITY.md](file:///d:/Hoc-Bayesian/DOAN/research/methodology/REPRODUCIBILITY.md), [THESIS_REPORT_VI.md](file:///d:/Hoc-Bayesian/DOAN/research/methodology/THESIS_REPORT_VI.md), [MANUSCRIPT_DRAFT.md](file:///d:/Hoc-Bayesian/DOAN/research/methodology/MANUSCRIPT_DRAFT.md)
-  - `research/protocols/` — [G11_PROTOCOL.md](file:///d:/Hoc-Bayesian/DOAN/research/protocols/G11_PROTOCOL.md), [G12_PROTOCOL.md](file:///d:/Hoc-Bayesian/DOAN/research/protocols/G12_PROTOCOL.md)
-  - `research/audits/` — [STATE.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/STATE.md), [DECISION_LOG.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/DECISION_LOG.md), [FINAL_SCIENTIFIC_AUDIT.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/FINAL_SCIENTIFIC_AUDIT.md), [GO_NO_GO_REPORT.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/GO_NO_GO_REPORT.md), [FINAL_CONTRIBUTIONS.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/FINAL_CONTRIBUTIONS.md), [G12_FINAL_VALIDATION.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/G12_FINAL_VALIDATION.md)
-- `external/` — Pinned `Sahel13/particle-pomdp` (`f700fc759eb805f7dacefe5363a804ef1d2d4df3`).
-- `archive/` — Retired pre-G0 code/docs and helper scripts (see [FILE_MIGRATION_MAP.md](file:///d:/Hoc-Bayesian/DOAN/FILE_MIGRATION_MAP.md)).
+**Single Source of Truth:** All research documentation, literature audits, experimental protocols, and gate reports reside in [`research/`](research/audits/STATE.md).
 
-## Quick Start (Local CPU)
-```bash
-python -m pytest tests/test_asg_filter.py
-python -m src.evaluation.g12_stats
-python -m demo.visual_comparison
+## Key Highlights
+- **Locked Method (`M2_asg_nis_dz`):** Causal scalar observation covariance inflation $R_t(s) = R(s)/\alpha_t$ driven by Law-of-Total-Variance Normalized Innovation Squared ($z_t^2$), a clean deadzone ($\tau_{\text{slow}}=1.8$), a fast shock gate ($\tau_{\text{fast}}=3.0$), asymmetric EMA recovery ($\gamma_{\text{up}}=0.20, \gamma_{\text{down}}=0.50$), and unscaled $\ell_{\text{det}}(s)$.
+- **Pre-Registered Validation (`10` Seeds × `8` Conditions × `13` Filters):**
+  - Passes `5%` clean non-inferiority on both return and Euclidean belief error in `LightDark2D` (`p = 0.00875`, `2.13e-10`) and `Triangulation` (`p = 2.52e-11`, `6.14e-10`).
+  - Pre-registered **88-test Holm-Bonferroni** evaluation (`8` conditions × `11` non-Oracle comparators) with full reporting of both positive results and regime trade-offs (`B4`/`B8`, `B2`, `B0`, and `G9 Protocol B`).
+
+## Repository Layout
+```text
+├── configs/                 # Locked method & research YAML configurations
+├── src/
+│   ├── filters/             # M2_asg_nis_dz & B8_nis_iae_simple reference filters
+│   ├── evaluation/          # Statistical validation (G12 Holm-Bonferroni) & calibration
+│   └── utils/               # Portable relative paths, NIS, Euclidean error, Holm helpers
+├── demo/                    # Local CPU visual comparison (Standard Bayes vs M2)
+├── tests/                   # Deterministic unit tests (7/7 passing)
+├── kaggle/                  # Standalone JAX experiment scripts & metadata (G1–G12)
+├── results/                 # Preserved G1–G12 raw JSON outputs, logs & demo figures
+├── research/
+│   ├── literature/          # 54-paper CSV/BibTeX audit, prior-art & gap verification
+│   ├── methodology/         # Mathematical derivation, reproducibility, thesis & manuscript
+│   ├── protocols/           # Pre-registered G11/G12 protocols
+│   └── audits/              # Gate reports (G5–G12), GO/NO-GO, STATE, DECISION_LOG
+├── external/                # Pinned upstream particle-pomdp (commit f700fc7)
+└── archive/                 # Retired pre-G0 code/docs & helper scripts
 ```
+
+## Quick Start (Local Execution)
+
+1. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+2. **Run unit tests:**
+   ```bash
+   python -m pytest tests/test_asg_filter.py
+   ```
+3. **Recompute pre-registered G12 statistics from preserved results:**
+   ```bash
+   python -m src.evaluation.g12_stats
+   ```
+   Outputs [`results/g12_stats_summary.json`](results/g12_stats_summary.json).
+4. **Run local CPU visual comparison demo (`B0` vs `M2_asg_nis_dz`):**
+   ```bash
+   python -m demo.visual_comparison
+   ```
+   Generates [`results/demo/standard_bayes_vs_m2_demo.png`](results/demo/standard_bayes_vs_m2_demo.png).
+
+See [Reproducibility Guide](research/methodology/REPRODUCIBILITY.md) and [File Migration Map](FILE_MIGRATION_MAP.md) for full details.

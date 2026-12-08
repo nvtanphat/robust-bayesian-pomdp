@@ -3,12 +3,12 @@
 Last updated: 2026-12-08 (G12 Complete -> FINAL GO, No G13 Required)
 
 ## Contract
-- Research mode / authorized actions / budget (`research/config.yaml`): `REPRODUCTION_AND_PILOT` (local read/write + Kaggle CLI T4 execution on `qucthai` & `khnhduyhua`; **G12 complete, execution concluded**).
+- Research mode / authorized actions / budget (`configs/research_config.yaml`): `REPRODUCTION_AND_PILOT` (local execution + T4 GPU runs; **G12 complete, execution concluded**).
 - Working title: *Epistemic-Normalized Deadzone-Gated Covariance Scaling for Misspecification-Robust Active Perception in Continuous SMC-POMDPs*.
 - Research question (locked): Under heteroscedastic observation misspecification (heavy-tailed outliers, scale mismatch) in continuous active-perception POMDPs (`P3O` / `PF-MCTQ`), why do both standard Bayes SMC and static robustification (`student_t`, static tempering) fail or degrade clean/inlier performance, and can causal predictive-NIS deadzone-gated covariance scaling ($\alpha_t$) prevent collapse while preserving active information gathering?
 - Contribution type: Diagnostic failure reproduction + principled causal covariance-scaling SMC method (`M2_asg_nis_dz`).
-- Primary metric, direction and unit of analysis: Expected cumulative task return & belief RMSE (higher return / lower error; per training seed & multi-episode evaluation).
-- Constraints: Local CPU (Python 3.12, `torch 2.13+cpu`), Kaggle Tesla T4 GPU (`qucthai` & `khnhduyhua`), zero paid APIs, open-source only.
+- Primary metric, direction and unit of analysis: Expected cumulative task return & Euclidean belief error (higher return / lower error; per training seed & multi-episode evaluation).
+- Constraints: Local Python `3.12`, Nvidia Tesla T4 GPU (`16 GB`), zero paid APIs, open-source only.
 
 ## Current position
 - Current gate: **G12 Complete — `FINAL GO` (`D1–D8` Resolved, `54`-Paper Full-Text/Metadata Audit Complete, No `G13` Required)**
@@ -45,4 +45,3 @@ Last updated: 2026-12-08 (G12 Complete -> FINAL GO, No G13 Required)
 | `yujiag21/COPEx` | `budget-al` | Inspected GitHub tree, `requirements.txt`, `multi_step_lookahead.py` | VERIFIED (online) |
 | `huangdaolang/POLAR` | `main` | Inspected GitHub tree, `pyproject.toml`, `docs/experiment_recipes.md` | VERIFIED (online) |
 | `PatrickAllenCooper/rho_aif` | `main` | Inspected GitHub `README.md`, `requirements.txt` | VERIFIED (online) |
-| Kaggle CLI (`qucthai`) | `v2.2.4` | `kaggle kernels list --mine` returned HTTP 200 & user kernels | VERIFIED |

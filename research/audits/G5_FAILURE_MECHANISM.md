@@ -2,11 +2,11 @@
 
 Last updated: 2026-12-08  
 Artifacts:
-- [p3o_g1_g3_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g1_g3_screen/p3o_g1_g3_results.json)
-- [p3o_g4_asg_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g4_asg_pilot/p3o_g4_asg_results.json)
-- [g5_g6_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/g5_g6_diagnostics/g5_g6_results.json)
-- [g5_g6_diagnostics.py](file:///d:/Hoc-Bayesian/DOAN/src/g5_g6_diagnostics.py)
-- Figures: [g5_ess_blindness_scatter.png](file:///d:/Hoc-Bayesian/DOAN/research/figures/g5_ess_blindness_scatter.png), [g5_trajectory_failure.png](file:///d:/Hoc-Bayesian/DOAN/research/figures/g5_trajectory_failure.png)
+- [p3o_g1_g3_results.json](../../results/p3o_g1_g3_screen/p3o_g1_g3_results.json)
+- [p3o_g4_asg_results.json](../../results/p3o_g4_asg_pilot/p3o_g4_asg_results.json)
+- [g5_g6_results.json](../../results/g5_g6_diagnostics/g5_g6_results.json)
+- [g5_g6_diagnostics.py](../../src/evaluation/g5_g6_diagnostics.py)
+- Figures: [g5_ess_blindness_scatter.png](../figures/g5_ess_blindness_scatter.png), [g5_trajectory_failure.png](../figures/g5_trajectory_failure.png)
 
 ## 1. H1 Verification — ESS Blindness Under Misspecification
 

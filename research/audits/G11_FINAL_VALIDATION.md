@@ -1,11 +1,11 @@
 # G11 — Final Scientific Validation (`10` Independent Seeds)
 
 Last updated: 2026-12-08  
-Protocol: [G11_PROTOCOL.md](file:///d:/Hoc-Bayesian/DOAN/research/G11_PROTOCOL.md) | Unit tests: `pytest -v tests/test_asg_filter.py` (`4 passed in 1.38s`)  
+Protocol: [G11_PROTOCOL.md](../protocols/G11_PROTOCOL.md) | Unit tests: `pytest -v tests/test_asg_filter.py` (`4 passed in 1.38s`)  
 Artifacts:
-- [p3o_g11_ld2d_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g11_ld2d/p3o_g11_ld2d_results.json) (`3296.77s`, `880` evals + `108` particle sensitivity)
-- [p3o_g11_tri_g9_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g11_tri_g9/p3o_g11_tri_g9_results.json) (`4778.73s`, `880` Tri evals + `108` particle sensitivity + `90` G9 evals)
-- [g11_calibration_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/g11_calibration/g11_calibration_results.json) (`252.31s`, `10` seeds)
+- [p3o_g11_ld2d_results.json](../../results/p3o_g11_ld2d/p3o_g11_ld2d_results.json) (`3296.77s`, `880` evals + `108` particle sensitivity)
+- [p3o_g11_tri_g9_results.json](../../results/p3o_g11_tri_g9/p3o_g11_tri_g9_results.json) (`4778.73s`, `880` Tri evals + `108` particle sensitivity + `90` G9 evals)
+- [g11_calibration_results.json](../../results/g11_calibration/g11_calibration_results.json) (`252.31s`, `10` seeds)
 
 ## 1. Non-Inferiority, Overhead & `Triangulation seed=4` Diagnosis
 - **Clean Non-Inferiority (`LightDark2D`, 5% margin $\Delta_{\text{NI}} = 0.578$):**  

@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-08  
 Artifacts:
-- [p3o_g12_ld2d_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g12_ld2d/p3o_g12_ld2d_results.json) (`10` seeds × `8` conditions × `13` filters)
-- [p3o_g12_tri_g9_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g12_tri_g9/p3o_g12_tri_g9_results.json) (`10` seeds `Triangulation` + `3` seeds `G9 Protocol A/B` merged with [p3o_g12_g9_m2_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g12_g9_m2/p3o_g12_g9_m2_results.json))
-- [g12_stats_summary.json](file:///d:/Hoc-Bayesian/DOAN/outputs/g12_stats_summary.json)
+- [p3o_g12_ld2d_results.json](../../results/p3o_g12_ld2d/p3o_g12_ld2d_results.json) (`10` seeds × `8` conditions × `13` filters)
+- [p3o_g12_tri_g9_results.json](../../results/p3o_g12_tri_g9/p3o_g12_tri_g9_results.json) (`10` seeds `Triangulation` + `3` seeds `G9 Protocol A/B` merged with [p3o_g12_g9_m2_results.json](../../results/p3o_g12_g9_m2/p3o_g12_g9_m2_results.json))
+- [g12_stats_summary.json](../../results/g12_stats_summary.json)
 
 ## 1. Resolution of Registered Defects (`D1–D8`)
 - **D1 (`Protocol B` stateful `M2`):** Re-trained `P3O` on `LightDark2D` (`3` seeds `0..2` only) with full stateful `smc_m2_stateful` (threading `trk`, `tau_slow=1.8`, `tau_fast=3.0`, `gamma_down=0.50`). Stateful `M2` achieved `clean = -11.52` (`RMSE 1.157`, `strip = 0.090`), `outlier_20pct = -13.05`, and `scale_mismatch_3x = -29.00` (best among retrained filters vs `B0 = -53.64`, `B1 = -44.41`, `B2 = -31.08`). However, relative to `B0` (`-10.63`, `strip = 0.176`), `clean` return dropped **`8.4%`** (`8.38%`) and `light-strip visits` dropped **`49%`** (`49.17%`), so active perception is **not** fully preserved under retraining.

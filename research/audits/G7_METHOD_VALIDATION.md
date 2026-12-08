@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-08  
 Artifacts:
-- [run.py](file:///d:/Hoc-Bayesian/DOAN/kaggle/p3o_g7_screening/run.py)
-- [p3o_g7_results.json](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g7_screening_v2/p3o_g7_results.json)
-- [p3o-g7-screening.log](file:///d:/Hoc-Bayesian/DOAN/outputs/p3o_g7_screening_v2/p3o-g7-screening.log)
+- [run.py](../../kaggle/p3o_g7_screening/run.py)
+- [p3o_g7_results.json](../../results/p3o_g7_screening_v2/p3o_g7_results.json)
+- [p3o-g7-screening.log](../../results/p3o_g7_screening_v2/p3o-g7-screening.log)
 
 ## 1. Fair Comparison Setup
 - **Environments:** `LightDark2DEnv` and `TriangulationEnv` (`Sahel13/particle-pomdp`, $M=32$ belief particles).
