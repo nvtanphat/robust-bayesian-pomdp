@@ -32,3 +32,15 @@ We study how observation-likelihood misspecification affects particle-belief dec
 ## Decision
 
 GO coursework; GO development of a scoped methodological/empirical paper; HOLD any claim of first-of-kind robust particle filtering, first NIS gating, first thresholded covariance adaptation, or first robust continuous POMDP. Remaining literature work is targeted: obtain complete algorithms for recent dual robust/adaptive filters and search specifically for joint thresholded predictive-innovation adaptation inside learned particle-belief active sensing. Do not inflate paper count or claim full-text completion from abstracts. If a directly equivalent method is found, emphasize comparative/diagnostic contribution rather than rename the same mechanism. No new training or method changes are warranted from the current review alone.
+
+
+---
+
+## Addendum: Verified Research Gap for `PS-GB-SMC`
+
+| Existing Method | Gap / Failure Mechanism Verified from Primary Text | How `PS-GB-SMC` Addresses the Gap |
+|---|---|---|
+| `Boustati2020_BetaSMC` | Fixed $\beta > 0$ introduces $-\frac{1}{1+\beta}\int p(y \mid s)^{1+\beta}\,\mathrm{d}y \propto -|\Sigma(s)|^{-\beta/2}$, penalizing low-noise active-sensing states on clean data (`G12` LD2D clean `-13.79` vs `-11.57`). | Places a Markov prior $\Pi$ over $\beta_t \in \{0, \beta_2, \dots, \beta_K\}$ (including exact Bayes $\beta_1 = 0$) and infers $q_t(\beta_t \mid y_{1:t})$ online. |
+| `Lee2025_LearningRate` | Unnormalized $\beta$-loss cannot be evaluated in-sample to select $\beta$ without collapse; `Lee2025` requires batch held-out ELPPD. | Uses **causal 1-step-ahead prequential** predictive mixtures $\hat{p}_t^{(k)}(y_t \mid y_{1:t-1})$—each $y_t$ is strictly out-of-sample before updating $q_t$. |
+| `Tanaka2024_GPC_SMC` / `LoaizaMaya2021_FBP` | Static batch $\eta$ or static parameter class; no dynamic regime-switching latent-state filtering. | Sequential Markov transition $\Pi^\top q_{t-1}$ + BMA over $K$ parallel particle filters. |
+| Standard Switching Bayes (`IMM-PF` / Log-Score BMA) | Predictive log-score $-\log \hat{p}_t^{(k)}(y_t)$ is unbounded under a single large outlier. | Bounded strictly proper scoring rule (Energy Score / CRPS, `Gneiting2007`): $\sup_y |S_k(y) - S_j(y)| < \infty$ while preserving clean Fisher consistency ($q_t(0) \to 1$). |

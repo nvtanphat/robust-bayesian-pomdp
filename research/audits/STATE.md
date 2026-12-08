@@ -45,3 +45,17 @@ Last updated: 2026-12-08 (G12 Complete -> FINAL GO, No G13 Required)
 | `yujiag21/COPEx` | `budget-al` | Inspected GitHub tree, `requirements.txt`, `multi_step_lookahead.py` | VERIFIED (online) |
 | `huangdaolang/POLAR` | `main` | Inspected GitHub tree, `pyproject.toml`, `docs/experiment_recipes.md` | VERIFIED (online) |
 | `PatrickAllenCooper/rho_aif` | `main` | Inspected GitHub `README.md`, `requirements.txt` | VERIFIED (online) |
+
+
+---
+
+## Bayesian ML Research Pivot (`PS-GB-SMC`) — 2026-12-08
+
+- **Selected Topic:** `PS-GB-SMC` (Prequential Scoring-Rule Generalized Bayesian SMC, `src/filters/ps_gb_smc.py`), derived in [PS_GB_SMC_DERIVATION.md](file:///d:/Hoc-Bayesian/DOAN/research/methodology/PS_GB_SMC_DERIVATION.md) and locked in [PS_GB_SMC_CPU_PROTOCOL.md](file:///d:/Hoc-Bayesian/DOAN/research/protocols/PS_GB_SMC_CPU_PROTOCOL.md).
+- **Unit Tests:** `5/5` new unit tests in `tests/test_ps_gb_smc.py` + `11/11` existing tests in `tests/test_asg_filter.py` (`16/16` PASS).
+- **30-Seed CPU Pilot (`results/ps_gb_smc_cpu_pilot.json`):**
+  - **Positive Bayesian UQ/Accuracy Findings:** `PS_GB_SMC` significantly beat `B0_standard_bayes` on `RMSE` and `CRPS` across all 5 regimes (`p_holm <= 0.00466`), improved `cov90` (`0.897` vs `0.828` clean; `0.876` vs `0.679` `student_t_df3`; `0.685` vs `0.315` `scale_3x`), and outperformed `Abl_log_score_BMA` on `RMSE` and `CRPS` in all 5 regimes.
+  - **Pre-Registered GO Gate Verdict — `NO-GO` (Criterion 1 Failed):**
+    - Clean `E[beta] = 0.137 >= 0.10` (symmetric Markov transition `epsilon_switch = 0.05` leaks mass away from $\beta_1 = 0$ when clean CRPS differences are small).
+    - Clean 5% non-inferiority on `return` failed (`p = 0.9906`; `-24.25` vs `-22.25`) because calibrated uncertainty triggers active-sensing detours while collapsed `B0` marches straight to goal.
+- **Decision:** Halt GPU validation (`0` GPU-hours spent), retain `M2_asg_nis_dz` and `G0–G12` untouched as the final validated coursework & paper baseline.

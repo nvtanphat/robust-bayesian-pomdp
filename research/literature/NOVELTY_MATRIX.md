@@ -24,3 +24,14 @@ Baseline commit: `a2562dd` (post-G12 consolidation + 57-paper literature audit)
 | **Decision-Aware Policy-Modulated Tempering (`M4`)** | **NO-GO (Refuted)** | Grounded in `LacosteJulien2011`/`Kusmierczyk2019`/`Ma2020_DPFRL`, but suffers non-identifiability between high-VoI clean obs and action-perturbing outliers. 30-seed CPU pilot: `M4` failed `5%` clean NI (`p=0.586`) with zero significant return/IG gain over `M2` (`p>=0.157`) or `M4_eig_only` (`p>=0.183`). | **No** — stop after 1 round; retain `M2_asg_nis_dz` as final method. |
 | **ESS Blindness & Heteroscedastic Trade-off Diagnosis** | **Strong Empirical + Analytical Contribution** | Prop. 2 (ESS invariance), Prop. 3 (Epistemic Dilution), Prop. 4 (Het. log-odds), `G5/G6` (`25.4%` FRR), `G12` (`88`-test Holm). | **Yes** — core diagnostic & theoretical finding. |
 | **Controlled Active-Perception Evaluation in `P3O`** | **Scoped Methodological / Empirical Contribution** | `M2` passes `5%` clean NI on `LD2D` (`p=0.00875`) and outperforms `B7_wolf_pred` (`p_holm=6.99e-3`) & `Abl_no_deadzone` (`p_holm=2.71e-3`); loses on `LD2D outlier_20pct` (`B0`), `student_t` (`B2`), `3x/4x` (`B4`/`B8`), and `Tri` (`B1`). | **Yes (Scoped)** — position as an empirical operating-point analysis, not universal superiority. |
+
+
+---
+
+## 3. Bayesian ML Pivot Evaluation (`PS-GB-SMC`)
+
+| Component | Nearest Prior Art | Overlap / Equivalence? | Distinctive Bayesian Contribution |
+|---|---|---|---|
+| **Parallel $\beta$-SMC Bank ($\beta_1=0, \beta_k > 0$)** | `Boustati2020_BetaSMC` | Uses `Boustati2020` per-branch $\beta$-divergence update. | Replaces fixed $\beta > 0$ with a joint posterior $p(s_t, \beta_t \mid y_{1:t})$ including exact Bayes ($\beta_1 = 0$). |
+| **Prequential Proper-Scoring Gibbs Update** | `Lee2025_LearningRate`, `LoaizaMaya2021_FBP`, `Gneiting2007_ProperScoring` | **No online SMC equivalent found.** (`Lee2025`: batch ELPPD; `Tanaka2024`: static batch GPC-SMC; `LoaizaMaya2021`: static FBP). | Strictly out-of-sample causal predictive Energy Score / CRPS avoids unnormalized $\beta$-loss collapse and unbounded log-score sensitivity, with zero heuristic deadzones. |
+| **Status** | **`NO-GO` at 30-Seed CPU Pilot** | Beat `B0` on `RMSE`/`CRPS`/`cov90` (`p_holm <= 0.00466`) & `Abl_log_score_BMA` across all 5 regimes, but failed pre-registered clean `E[beta] < 0.10` (`0.137`) & 5% return NI (`p = 0.9906`). Retained `M2` + `G0–G12`. | — |

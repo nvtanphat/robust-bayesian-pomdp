@@ -15,3 +15,14 @@
 | 2026-12-08 | Novelty Gate | **`GO` (Coursework + Scoped Empirical/Diagnostic Paper) / `NO-GO` (Breakthrough Divergence Claims)** | Audited `RAUKF`, `EMU-AMCPF`, `Kraske2026`, `WoLF`, `MAPF`, `Beta-SMC`, `P3O`, `Kalif2026` (`NOVELTY_MATRIX.md`); proved Propositions 1–6 (ESS invariance, Epistemic Dilution `2.1724` vs `2.1824` MC, heteroscedastic log-odds, 5-step recovery, and $\alpha_{\min}>0$ tail-PIF boundary); preserved `M2` & `G0–G12` untouched; specified future optional `TARGETED_EXPERIMENT_PROTOCOL.md`. |
 | 2026-12-08 | M3 / Prop. 6 Gate | **`NO-GO` for `M3_epistemic_comp` (Preserve `M2` & `G0–G12`)** | Verified Prop. 6 equals dimensionless `Mohamed1999`/`Akhlaghi2017` Eq. (9) ($\hat{R}_k = S_k - H P_k^- H^T$). Pre-registered 20-seed CPU pilot (`M3_CPU_PILOT_PROTOCOL.md`) failed 5% clean NI (`M3=0.257` vs `B0=0.251`, `p_ni=0.298`) with `<3%` gain on `scale_2.5x/5x/shift` (`p>=0.069`). GPU run cancelled; `P1` & `P5b` math refined. |
 | 2026-12-08 | M4 Decision-Aware Gate | **`NO-GO` for `M4_decision_aware` (Stop; Retain `M2_asg_nis_dz` Final)** | Added `LacosteJulien2011`, `Cobb2018`, `Kusmierczyk2019`, `Ma2020_DPFRL` (`61` papers); diagnosed `G12 Protocol B` bimodal `s=0` confounding (`strip=0.009` in `B0`); ran pre-registered 30-seed CPU pilot (`M4_CPU_PILOT_PROTOCOL.md`): `M4` failed `5%` clean NI (`p=0.586`) with zero significant return/IG gain over `M2` (`p>=0.157`) or `M4_eig_only` (`p>=0.183`). Stopped at 1 pilot round; `M2` retained. |
+
+
+---
+
+## Decision: Bayesian ML Pivot (`PS-GB-SMC`) — `NO-GO` at CPU Pilot Gate (2026-12-08)
+
+- **Context:** Investigated 5 Bayesian ML directions ([TOPIC_SELECTION_MATRIX.md](file:///d:/Hoc-Bayesian/DOAN/research/literature/TOPIC_SELECTION_MATRIX.md)); selected `PS-GB-SMC` (parallel $\beta$-SMC bank with causal prequential closed-form CRPS Gibbs update).
+- **Empirical Outcome (`results/ps_gb_smc_cpu_pilot.json`, 30 paired seeds):**
+  - `PS_GB_SMC` beat `B0_standard_bayes` on `RMSE`, `CRPS`, and `cov90` across all 5 regimes (`p_holm <= 0.00466`) and beat `Abl_log_score_BMA` across all 5 regimes.
+  - **Failed Criterion 1 of `PS_GB_SMC_CPU_PROTOCOL.md`:** `clean` `E[beta] = 0.137 >= 0.10` and `clean_5pct_noninferiority_p = 0.9906` (`return` `-24.25` vs `-22.25`).
+- **Action:** Per the pre-registered stop rule, do **not** retune hyperparameters post-hoc or spend Kaggle T4 GPU hours. Issue `NO-GO` for the pivot and preserve `M2_asg_nis_dz` + `G0–G12` intact.

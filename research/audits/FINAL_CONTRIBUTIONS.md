@@ -22,3 +22,12 @@ Following the 57-paper literature audit ([PRIOR_ART_AUDIT.md](../literature/PRIO
 | **Reproducibility** | Fresh `git clone` + `venv` verified (`11/11` tests, `g12_stats`, `demo.visual_comparison`, pinned `f700fc7`). | **PASS** |
 | **Computational Feasibility** | Post-JIT overhead `-0.06%` (`LD2D`) and `+0.12%` (`Triangulation`). | **PASS** |
 | **Publication Potential** | **GO** for Coursework + Workshop / IEEE-RIVF / KSE / Robotics & Control empirical-diagnostic track; **REVISE** (via [TARGETED_EXPERIMENT_PROTOCOL.md](../protocols/TARGETED_EXPERIMENT_PROTOCOL.md)) only if targeting top-tier ML main track on methodological novelty. | **GO (Scoped)** |
+
+
+---
+
+## Addendum: Standalone `PS-GB-SMC` Module & Negative Active-Return Pilot (2026-12-08)
+
+- **Preserved Fallback:** `M2_asg_nis_dz` and all `G0–G12` artifacts remain unchanged as the primary validated coursework deliverables.
+- **Standalone Bayesian Artifact:** Implemented `PSGBSMCFilter` (`src/filters/ps_gb_smc.py`) with exact closed-form Gaussian-mixture `CRPS` and `5/5` passing unit tests (`tests/test_ps_gb_smc.py`).
+- **30-Seed CPU Pilot (`results/ps_gb_smc_cpu_pilot.json`):** Demonstrated consistent Bayesian filtering gains (`RMSE`, `CRPS`, `cov90`) over `B0_standard_bayes` and `Abl_log_score_BMA`, but issued **`NO-GO`** for GPU escalation after failing the pre-registered `clean` return non-inferiority (`p = 0.9906`) and `E[beta] < 0.10` (`0.137`) gates.
