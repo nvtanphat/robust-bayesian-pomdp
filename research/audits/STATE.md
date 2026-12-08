@@ -11,9 +11,9 @@ Last updated: 2026-12-08 (G12 Complete -> FINAL GO, No G13 Required)
 - Constraints: Local Python `3.12`, Nvidia Tesla T4 GPU (`16 GB`), zero paid APIs, open-source only.
 
 ## Current position
-- Current gate: **G12 Complete — `FINAL GO` (`D1–D8` Resolved, `57`-Paper Literature Audit Complete, No `G13` Required)**
+- Current gate: **Scientific Novelty Strengthening Complete — `GO` (Coursework + Scoped Diagnostic/Empirical Paper); `NO-GO` (Breakthrough Divergence Claims)**
 - Final locked method: `M2_asg_nis_dz` (`tau_fast=3.0`, `tau_slow=1.8`, `gamma_up=0.20`, `gamma_down=0.50`, `c_cap=25.0`, `alpha_min=0.05`, unscaled `log_det`, algebraically equivalent to adaptive scalar covariance inflation $R_t(s)=R(s)/\alpha_t$).
-- Final reports: `research/G12_FINAL_VALIDATION.md`, `research/GO_NO_GO_REPORT.md`, `research/FINAL_CONTRIBUTIONS.md`, `research/FINAL_SCIENTIFIC_AUDIT.md`, `research/LITERATURE_REVIEW.md`, `research/LITERATURE_REVIEW.csv` (`54` papers × `21` cols), `research/PRIOR_ART_AUDIT.md`.
+- Final reports: `research/audits/G12_FINAL_VALIDATION.md`, `research/audits/GO_NO_GO_REPORT.md`, `research/audits/FINAL_CONTRIBUTIONS.md`, `research/audits/FINAL_SCIENTIFIC_AUDIT.md`, `research/literature/LITERATURE_REVIEW.md`, `research/literature/LITERATURE_REVIEW.csv` (`57` papers × `21` cols), `research/literature/PRIOR_ART_AUDIT.md`, `research/literature/NOVELTY_MATRIX.md`, `research/methodology/MATHEMATICAL_DERIVATION.md`.
 
 ## Decision log (append-only)
 | Date | Gate | Decision | Evidence | Notes |
