@@ -1,0 +1,33 @@
+[{"stream_name":"stderr","time":1.383224434,"data":"Cloning into '/kaggle/temp/particle-pomdp'...\n"}
+,{"stream_name":"stderr","time":2.442619979,"data":"Note: switching to 'f700fc759eb805f7dacefe5363a804ef1d2d4df3'.\n"}
+,{"stream_name":"stderr","time":2.442643407,"data":"\n"}
+,{"stream_name":"stderr","time":2.442646324,"data":"You are in 'detached HEAD' state. You can look around, make experimental\n"}
+,{"stream_name":"stderr","time":2.442648954,"data":"changes and commit them, and you can discard any commits you make in this\n"}
+,{"stream_name":"stderr","time":2.442651379,"data":"state without impacting any branches by switching back to a branch.\n"}
+,{"stream_name":"stderr","time":2.442654144,"data":"\n"}
+,{"stream_name":"stderr","time":2.442656292,"data":"If you want to create a new branch to retain commits you create, you may\n"}
+,{"stream_name":"stderr","time":2.442658617,"data":"do so (now or later) by using -c with the switch command. Example:\n"}
+,{"stream_name":"stderr","time":2.442660867,"data":"\n"}
+,{"stream_name":"stderr","time":2.442662961,"data":"  git switch -c \u003cnew-branch-name\u003e\n"}
+,{"stream_name":"stderr","time":2.442665554,"data":"\n"}
+,{"stream_name":"stderr","time":2.442668087,"data":"Or undo this operation with:\n"}
+,{"stream_name":"stderr","time":2.442692073,"data":"\n"}
+,{"stream_name":"stderr","time":2.442696444,"data":"  git switch -\n"}
+,{"stream_name":"stderr","time":2.442699994,"data":"\n"}
+,{"stream_name":"stderr","time":2.442703662,"data":"Turn off this advice by setting config variable advice.detachedHead to false\n"}
+,{"stream_name":"stderr","time":2.442707458,"data":"\n"}
+,{"stream_name":"stderr","time":2.44271062,"data":"HEAD is now at f700fc7 Add citation file\n"}
+,{"stream_name":"stderr","time":17.30608203,"data":"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\n"}
+,{"stream_name":"stderr","time":17.306105787,"data":"dopamine-rl 4.1.2 requires gym\u003c=0.25.2, but you have gym 0.26.2 which is incompatible.\n"}
+,{"stream_name":"stderr","time":17.306110691,"data":"ydf 0.15.0 requires protobuf\u003c7.0.0,\u003e=5.29.1, but you have protobuf 7.36.2 which is incompatible.\n"}
+,{"stream_name":"stdout","time":60.416670001,"data":"=== G12-G9 Protocol B | tf=M2_asg_nis_dz | seed=0 ===\n"}
+,{"stream_name":"stdout","time":180.342449734,"data":"=== G12-G9 Protocol B | tf=M2_asg_nis_dz | seed=1 ===\n"}
+,{"stream_name":"stdout","time":266.904279073,"data":"=== G12-G9 Protocol B | tf=M2_asg_nis_dz | seed=2 ===\n"}
+,{"stream_name":"stdout","time":353.05518026,"data":"G12 TRI + G9 DONE.\n"}
+,{"stream_name":"stderr","time":361.881540957,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":361.881570376,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":362.114221807,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":362.114264667,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":362.903297397,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":363.544480784,"data":"[NbConvertApp] Writing 440695 bytes to __results__.html\n"}
+]

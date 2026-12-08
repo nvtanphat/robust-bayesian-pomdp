@@ -1,0 +1,60 @@
+[{"stream_name":"stderr","time":0.977852315,"data":"Cloning into '/kaggle/temp/particle-pomdp'...\n"}
+,{"stream_name":"stderr","time":15.767611105,"data":"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\n"}
+,{"stream_name":"stderr","time":15.76765881,"data":"dopamine-rl 4.1.2 requires gym\u003c=0.25.2, but you have gym 0.26.2 which is incompatible.\n"}
+,{"stream_name":"stderr","time":15.767666633,"data":"ydf 0.15.0 requires protobuf\u003c7.0.0,\u003e=5.29.1, but you have protobuf 7.36.2 which is incompatible.\n"}
+,{"stream_name":"stdout","time":20.595600665,"data":"=== Running dvrl | light-dark-2d | seed=0 ===\n"}
+,{"stream_name":"stdout","time":1082.045957648,"data":"  done in 1061.45s | rc=0 | final=-14.73\n"}
+,{"stream_name":"stdout","time":1082.046707507,"data":"=== Running dvrl | light-dark-2d | seed=1 ===\n"}
+,{"stream_name":"stdout","time":2110.629828961,"data":"  done in 1028.58s | rc=0 | final=-14.72\n"}
+,{"stream_name":"stdout","time":2110.631236877,"data":"=== Running slac | light-dark-2d | seed=0 ===\n"}
+,{"stream_name":"stdout","time":2133.400724008,"data":"  done in 22.77s | rc=1 | final=None\n"}
+,{"stream_name":"stdout","time":2133.400761633,"data":"  STDERR: t-packages/jax/_src/profiler.py\", line 420, in wrapper\n"}
+,{"stream_name":"stdout","time":2133.400782501,"data":"    return func(*args, **kwargs)\n"}
+,{"stream_name":"stdout","time":2133.400788176,"data":"  File \"/usr/local/lib/python3.13/dist-packages/jax/_src/array.py\", line 642, in _value\n"}
+,{"stream_name":"stdout","time":2133.400794006,"data":"    npy_value, did_copy = self._single_device_array_to_np_array_did_copy()\n"}
+,{"stream_name":"stdout","time":2133.400799954,"data":"                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\n"}
+,{"stream_name":"stdout","time":2133.400804973,"data":"jax.errors.JaxRuntimeError: INTERNAL: jaxlib/gpu/solver_handle_pool.cc:37: operation gpusolverDnCreate(\u0026handle) failed: cuSolver internal error [executable_name='jit__mean']\n"}
+,{"stream_name":"stdout","time":2133.400810648,"data":"\n"}
+,{"stream_name":"stdout","time":2133.401887645,"data":"=== Running slac | light-dark-2d | seed=1 ===\n"}
+,{"stream_name":"stdout","time":2156.002723399,"data":"  done in 22.6s | rc=1 | final=None\n"}
+,{"stream_name":"stdout","time":2156.002773847,"data":"  STDERR: t-packages/jax/_src/profiler.py\", line 420, in wrapper\n"}
+,{"stream_name":"stdout","time":2156.002778367,"data":"    return func(*args, **kwargs)\n"}
+,{"stream_name":"stdout","time":2156.002781366,"data":"  File \"/usr/local/lib/python3.13/dist-packages/jax/_src/array.py\", line 642, in _value\n"}
+,{"stream_name":"stdout","time":2156.002784469,"data":"    npy_value, did_copy = self._single_device_array_to_np_array_did_copy()\n"}
+,{"stream_name":"stdout","time":2156.002787603,"data":"                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\n"}
+,{"stream_name":"stdout","time":2156.002790554,"data":"jax.errors.JaxRuntimeError: INTERNAL: jaxlib/gpu/solver_handle_pool.cc:37: operation gpusolverDnCreate(\u0026handle) failed: cuSolver internal error [executable_name='jit__mean']\n"}
+,{"stream_name":"stdout","time":2156.002793837,"data":"\n"}
+,{"stream_name":"stdout","time":2156.00385183,"data":"=== Running dsmc | light-dark-2d | seed=0 ===\n"}
+,{"stream_name":"stdout","time":3356.311194501,"data":"=== Running dsmc | light-dark-2d | seed=1 ===\n"}
+,{"stream_name":"stdout","time":4556.652610588,"data":"=== Running dvrl | triangulation | seed=0 ===\n"}
+,{"stream_name":"stdout","time":5574.853018366,"data":"  done in 1018.2s | rc=0 | final=-52.94\n"}
+,{"stream_name":"stdout","time":5574.854851419,"data":"=== Running dvrl | triangulation | seed=1 ===\n"}
+,{"stream_name":"stdout","time":6593.423648024,"data":"  done in 1018.57s | rc=0 | final=-963.55\n"}
+,{"stream_name":"stdout","time":6593.425525615,"data":"=== Running slac | triangulation | seed=0 ===\n"}
+,{"stream_name":"stdout","time":6615.152258515,"data":"  done in 21.73s | rc=1 | final=None\n"}
+,{"stream_name":"stdout","time":6615.152306465,"data":"  STDERR: t-packages/jax/_src/profiler.py\", line 420, in wrapper\n"}
+,{"stream_name":"stdout","time":6615.152317052,"data":"    return func(*args, **kwargs)\n"}
+,{"stream_name":"stdout","time":6615.152321175,"data":"  File \"/usr/local/lib/python3.13/dist-packages/jax/_src/array.py\", line 642, in _value\n"}
+,{"stream_name":"stdout","time":6615.152324389,"data":"    npy_value, did_copy = self._single_device_array_to_np_array_did_copy()\n"}
+,{"stream_name":"stdout","time":6615.152327445,"data":"                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\n"}
+,{"stream_name":"stdout","time":6615.152330422,"data":"jax.errors.JaxRuntimeError: INTERNAL: jaxlib/gpu/solver_handle_pool.cc:37: operation gpusolverDnCreate(\u0026handle) failed: cuSolver internal error [executable_name='jit__mean']\n"}
+,{"stream_name":"stdout","time":6615.152333705,"data":"\n"}
+,{"stream_name":"stdout","time":6615.154065099,"data":"=== Running slac | triangulation | seed=1 ===\n"}
+,{"stream_name":"stdout","time":6636.673304885,"data":"  done in 21.52s | rc=1 | final=None\n"}
+,{"stream_name":"stdout","time":6636.67334539,"data":"  STDERR: t-packages/jax/_src/profiler.py\", line 420, in wrapper\n"}
+,{"stream_name":"stdout","time":6636.673349847,"data":"    return func(*args, **kwargs)\n"}
+,{"stream_name":"stdout","time":6636.673352777,"data":"  File \"/usr/local/lib/python3.13/dist-packages/jax/_src/array.py\", line 642, in _value\n"}
+,{"stream_name":"stdout","time":6636.673356118,"data":"    npy_value, did_copy = self._single_device_array_to_np_array_did_copy()\n"}
+,{"stream_name":"stdout","time":6636.673359109,"data":"                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\n"}
+,{"stream_name":"stdout","time":6636.673362084,"data":"jax.errors.JaxRuntimeError: INTERNAL: jaxlib/gpu/solver_handle_pool.cc:37: operation gpusolverDnCreate(\u0026handle) failed: cuSolver internal error [executable_name='jit__mean']\n"}
+,{"stream_name":"stdout","time":6636.673365587,"data":"\n"}
+,{"stream_name":"stdout","time":6636.6751103,"data":"=== Running dsmc | triangulation | seed=0 ===\n"}
+,{"stream_name":"stdout","time":7837.053991539,"data":"=== Running dsmc | triangulation | seed=1 ===\n"}
+,{"stream_name":"stdout","time":9037.423137138,"data":"BASELINES DONE. total_sec= 9036.49\n"}
+,{"stream_name":"stderr","time":9039.455514191,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":9039.455542164,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":9039.664173574,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":9039.664201974,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":9040.465156452,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":9040.98996112,"data":"[NbConvertApp] Writing 293493 bytes to __results__.html\n"}
+]

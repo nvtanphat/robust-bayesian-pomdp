@@ -1,0 +1,5 @@
+date,query,source,filters,n_results,n_screened,candidates_kept,exclusion_reasons,unresolved,notes
+2026-12-08,"ti:""POMDP"" AND (ti:""Monte Carlo"" OR ti:""particle"" OR ti:""belief"")",arXiv,2023-2026,15,15,15,pre-2023 or off-topic,,arXiv API descending
+2026-12-08,"(ti:""Bayesian experimental design"" OR ti:""active data acquisition"") AND (abs:""sequential"" OR abs:""amortized"" OR abs:""misspecification"")",arXiv,2023-2026,15,15,15,pre-2023 or off-topic,,arXiv API descending
+2026-12-08,"(ti:""Bayes-adaptive"" OR ti:""Bayesian reinforcement learning"" OR ti:""epistemic"") AND (ti:""world model"" OR ti:""MCTS"" OR ti:""POMDP"" OR ti:""RL"")",arXiv,2023-2026,14,14,9,pre-2023 or off-topic,,arXiv API descending
+2026-12-08,"(ti:""active perception"" OR ti:""active vision"" OR ti:""next-best-view"") AND (abs:""uncertainty"" OR abs:""Bayesian"" OR abs:""POMDP"" OR abs:""belief"")",arXiv,2023-2026,15,15,15,pre-2023 or off-topic,,arXiv API descending

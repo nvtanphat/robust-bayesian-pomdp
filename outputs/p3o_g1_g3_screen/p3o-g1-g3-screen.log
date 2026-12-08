@@ -1,0 +1,172 @@
+[{"stream_name":"stderr","time":1.252033559,"data":"Cloning into '/kaggle/temp/particle-pomdp'...\n"}
+,{"stream_name":"stderr","time":17.083862116,"data":"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\n"}
+,{"stream_name":"stderr","time":17.083903131,"data":"dopamine-rl 4.1.2 requires gym\u003c=0.25.2, but you have gym 0.26.2 which is incompatible.\n"}
+,{"stream_name":"stderr","time":17.083909517,"data":"ydf 0.15.0 requires protobuf\u003c7.0.0,\u003e=5.29.1, but you have protobuf 7.36.2 which is incompatible.\n"}
+,{"stream_name":"stdout","time":57.727579578,"data":"=== G1: Running pytest ===\n"}
+,{"stream_name":"stdout","time":68.255500664,"data":"\n"}
+,{"stream_name":"stdout","time":68.255539646,"data":"==================================== ERRORS ====================================\n"}
+,{"stream_name":"stdout","time":68.255546177,"data":"______________________ ERROR collecting tests/test_smc.py ______________________\n"}
+,{"stream_name":"stdout","time":68.255558332,"data":"ImportError while importing test module '/kaggle/temp/particle-pomdp/tests/test_smc.py'.\n"}
+,{"stream_name":"stdout","time":68.255562449,"data":"Hint: make sure your test modules/packages have valid Python names.\n"}
+,{"stream_name":"stdout","time":68.255565946,"data":"Traceback:\n"}
+,{"stream_name":"stdout","time":68.255569284,"data":"/usr/lib/python3.13/importlib/__init__.py:88: in import_module\n"}
+,{"stream_name":"stdout","time":68.255572822,"data":"    return _bootstrap._gcd_import(name[level:], package, level)\n"}
+,{"stream_name":"stdout","time":68.255576203,"data":"           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":68.255579467,"data":"tests/test_smc.py:25: in \u003cmodule\u003e\n"}
+,{"stream_name":"stdout","time":68.255600672,"data":"    from ppomdp.policy import (\n"}
+,{"stream_name":"stdout","time":68.255607139,"data":"E   ImportError: cannot import name 'LSTM' from 'ppomdp.policy' (/kaggle/temp/particle-pomdp/ppomdp/policy/__init__.py)\n"}
+,{"stream_name":"stdout","time":68.25561291,"data":"=============================== warnings summary ===============================\n"}
+,{"stream_name":"stdout","time":68.255618771,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:64\n"}
+,{"stream_name":"stdout","time":68.255624575,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:64: PyparsingDeprecationWarning: 'oneOf' deprecated - use 'one_of'\n"}
+,{"stream_name":"stdout","time":68.255629888,"data":"    prop = Group((name + Suppress(\"=\") + comma_separated(value)) | oneOf(_CONSTANTS))\n"}
+,{"stream_name":"stdout","time":68.25563506,"data":"\n"}
+,{"stream_name":"stdout","time":68.255639634,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":68.25564464,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":68.255652057,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":68.255661228,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":68.255664773,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":68.255668142,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":68.255671501,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85: PyparsingDeprecationWarning: 'parseString' deprecated - use 'parse_string'\n"}
+,{"stream_name":"stdout","time":68.255687653,"data":"    parse = parser.parseString(pattern)\n"}
+,{"stream_name":"stdout","time":68.255707606,"data":"\n"}
+,{"stream_name":"stdout","time":68.255712044,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":68.255716427,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":68.255722489,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":68.255727012,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":68.255730888,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":68.255734727,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":68.25573852,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89: PyparsingDeprecationWarning: 'resetCache' deprecated - use 'reset_cache'\n"}
+,{"stream_name":"stdout","time":68.255742597,"data":"    parser.resetCache()\n"}
+,{"stream_name":"stdout","time":68.25574617,"data":"\n"}
+,{"stream_name":"stdout","time":68.255749731,"data":"../../../usr/local/lib/python3.13/dist-packages/matplotlib/_mathtext.py:45\n"}
+,{"stream_name":"stdout","time":68.255753552,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_mathtext.py:45: PyparsingDeprecationWarning: 'enablePackrat' deprecated - use 'enable_packrat'\n"}
+,{"stream_name":"stdout","time":68.255757598,"data":"    ParserElement.enablePackrat()\n"}
+,{"stream_name":"stdout","time":68.255761179,"data":"\n"}
+,{"stream_name":"stdout","time":68.255764769,"data":"../../../usr/local/lib/python3.13/dist-packages/tensorflow_probability/python/internal/backend/jax/ops.py:684\n"}
+,{"stream_name":"stdout","time":68.255768702,"data":"  /usr/local/lib/python3.13/dist-packages/tensorflow_probability/python/internal/backend/jax/ops.py:684: DeprecationWarning: jax.core.pytype_aval_mappings is deprecated.\n"}
+,{"stream_name":"stdout","time":68.255774672,"data":"    jax.core.pytype_aval_mappings[onp.ndarray])\n"}
+,{"stream_name":"stdout","time":68.255782526,"data":"\n"}
+,{"stream_name":"stdout","time":68.255788302,"data":"-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n"}
+,{"stream_name":"stdout","time":68.255791442,"data":"=========================== short test summary info ============================\n"}
+,{"stream_name":"stdout","time":68.255810036,"data":"ERROR tests/test_smc.py\n"}
+,{"stream_name":"stdout","time":68.255814965,"data":"!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n"}
+,{"stream_name":"stdout","time":68.255819414,"data":"15 warnings, 1 error in 6.20s\n"}
+,{"stream_name":"stdout","time":68.255823997,"data":" \n"}
+,{"stream_name":"stdout","time":85.168090044,"data":"[light-dark-2d][attention][seed=0] Step 0 | return=-180.057\n"}
+,{"stream_name":"stdout","time":111.213628223,"data":"[light-dark-2d][attention][seed=0] Epoch  10 Step  79360 | return=-12.524\n"}
+,{"stream_name":"stdout","time":123.144062324,"data":"[light-dark-2d][attention][seed=0] Epoch  20 Step 158720 | return=-12.268\n"}
+,{"stream_name":"stdout","time":135.233381026,"data":"[light-dark-2d][attention][seed=0] Epoch  30 Step 238080 | return=-11.732\n"}
+,{"stream_name":"stdout","time":147.476692582,"data":"[light-dark-2d][attention][seed=0] Epoch  40 Step 317440 | return=-11.990\n"}
+,{"stream_name":"stdout","time":159.880400743,"data":"[light-dark-2d][attention][seed=0] Epoch  50 Step 396800 | return=-11.839\n"}
+,{"stream_name":"stdout","time":172.467212662,"data":"[light-dark-2d][attention][seed=0] Epoch  60 Step 476160 | return=-12.283\n"}
+,{"stream_name":"stdout","time":178.235295372,"data":"[light-dark-2d][attention][seed=0] Epoch  64 Step 507904 | return=-12.344\n"}
+,{"stream_name":"stdout","time":187.926070528,"data":"  [G3] light-dark-2d attention s0 clean            standard_bayes  -\u003e ret=  -11.67 b_rmse= 1.449 col=0.207\n"}
+,{"stream_name":"stdout","time":197.993889855,"data":"  [G3] light-dark-2d attention s0 outlier_10pct    standard_bayes  -\u003e ret=  -11.85 b_rmse= 1.474 col=0.219\n"}
+,{"stream_name":"stdout","time":208.561730339,"data":"  [G3] light-dark-2d attention s0 outlier_10pct    tempered_a0.25  -\u003e ret=  -13.56 b_rmse= 1.513 col=0.219\n"}
+,{"stream_name":"stdout","time":218.887196462,"data":"  [G3] light-dark-2d attention s0 outlier_10pct    student_t_nu2.5 -\u003e ret=  -14.56 b_rmse= 1.773 col=0.340\n"}
+,{"stream_name":"stdout","time":229.238801211,"data":"  [G3] light-dark-2d attention s0 outlier_20pct    standard_bayes  -\u003e ret=  -12.08 b_rmse= 1.539 col=0.245\n"}
+,{"stream_name":"stdout","time":239.565849627,"data":"  [G3] light-dark-2d attention s0 outlier_20pct    tempered_a0.25  -\u003e ret=  -13.66 b_rmse= 1.531 col=0.233\n"}
+,{"stream_name":"stdout","time":250.117510685,"data":"  [G3] light-dark-2d attention s0 outlier_20pct    student_t_nu2.5 -\u003e ret=  -16.34 b_rmse= 1.969 col=0.460\n"}
+,{"stream_name":"stdout","time":262.704524362,"data":"  [G3] light-dark-2d attention s0 student_t_df2.5  standard_bayes  -\u003e ret=  -28.92 b_rmse= 2.523 col=0.654\n"}
+,{"stream_name":"stdout","time":275.081284475,"data":"  [G3] light-dark-2d attention s0 student_t_df2.5  tempered_a0.25  -\u003e ret=  -25.06 b_rmse= 2.366 col=0.618\n"}
+,{"stream_name":"stdout","time":287.864557349,"data":"  [G3] light-dark-2d attention s0 student_t_df2.5  student_t_nu2.5 -\u003e ret=  -13.34 b_rmse= 1.559 col=0.231\n"}
+,{"stream_name":"stdout","time":297.728656792,"data":"  [G3] light-dark-2d attention s0 scale_mismatch_3x standard_bayes  -\u003e ret=  -59.53 b_rmse= 3.703 col=0.988\n"}
+,{"stream_name":"stdout","time":307.395028811,"data":"  [G3] light-dark-2d attention s0 scale_mismatch_3x tempered_a0.25  -\u003e ret=  -43.95 b_rmse= 3.336 col=0.940\n"}
+,{"stream_name":"stdout","time":317.135555838,"data":"  [G3] light-dark-2d attention s0 scale_mismatch_3x student_t_nu2.5 -\u003e ret=  -34.38 b_rmse= 2.895 col=0.847\n"}
+,{"stream_name":"stdout","time":327.424519851,"data":"[light-dark-2d][attention][seed=1] Step 0 | return=-500.101\n"}
+,{"stream_name":"stdout","time":349.256208108,"data":"[light-dark-2d][attention][seed=1] Epoch  10 Step  79360 | return=-13.209\n"}
+,{"stream_name":"stdout","time":362.006507307,"data":"[light-dark-2d][attention][seed=1] Epoch  20 Step 158720 | return=-12.077\n"}
+,{"stream_name":"stdout","time":374.828184526,"data":"[light-dark-2d][attention][seed=1] Epoch  30 Step 238080 | return=-11.919\n"}
+,{"stream_name":"stdout","time":387.476277053,"data":"[light-dark-2d][attention][seed=1] Epoch  40 Step 317440 | return=-12.219\n"}
+,{"stream_name":"stdout","time":399.979736012,"data":"[light-dark-2d][attention][seed=1] Epoch  50 Step 396800 | return=-12.284\n"}
+,{"stream_name":"stdout","time":412.393929508,"data":"[light-dark-2d][attention][seed=1] Epoch  60 Step 476160 | return=-12.825\n"}
+,{"stream_name":"stdout","time":418.048060519,"data":"[light-dark-2d][attention][seed=1] Epoch  64 Step 507904 | return=-11.996\n"}
+,{"stream_name":"stdout","time":427.698886328,"data":"  [G3] light-dark-2d attention s1 clean            standard_bayes  -\u003e ret=  -12.06 b_rmse= 1.477 col=0.199\n"}
+,{"stream_name":"stdout","time":438.037878905,"data":"  [G3] light-dark-2d attention s1 outlier_10pct    standard_bayes  -\u003e ret=  -12.57 b_rmse= 1.501 col=0.239\n"}
+,{"stream_name":"stdout","time":448.368410755,"data":"  [G3] light-dark-2d attention s1 outlier_10pct    tempered_a0.25  -\u003e ret=  -14.56 b_rmse= 1.546 col=0.251\n"}
+,{"stream_name":"stdout","time":459.138173178,"data":"  [G3] light-dark-2d attention s1 outlier_10pct    student_t_nu2.5 -\u003e ret=  -16.42 b_rmse= 1.833 col=0.391\n"}
+,{"stream_name":"stdout","time":469.624207794,"data":"  [G3] light-dark-2d attention s1 outlier_20pct    standard_bayes  -\u003e ret=  -12.89 b_rmse= 1.552 col=0.243\n"}
+,{"stream_name":"stdout","time":480.057393705,"data":"  [G3] light-dark-2d attention s1 outlier_20pct    tempered_a0.25  -\u003e ret=  -14.61 b_rmse= 1.567 col=0.263\n"}
+,{"stream_name":"stdout","time":490.478995651,"data":"  [G3] light-dark-2d attention s1 outlier_20pct    student_t_nu2.5 -\u003e ret=  -18.43 b_rmse= 2.017 col=0.470\n"}
+,{"stream_name":"stdout","time":503.411609281,"data":"  [G3] light-dark-2d attention s1 student_t_df2.5  standard_bayes  -\u003e ret=  -29.42 b_rmse= 2.528 col=0.682\n"}
+,{"stream_name":"stdout","time":515.835653504,"data":"  [G3] light-dark-2d attention s1 student_t_df2.5  tempered_a0.25  -\u003e ret=  -25.96 b_rmse= 2.394 col=0.634\n"}
+,{"stream_name":"stdout","time":528.297358349,"data":"  [G3] light-dark-2d attention s1 student_t_df2.5  student_t_nu2.5 -\u003e ret=  -13.58 b_rmse= 1.572 col=0.259\n"}
+,{"stream_name":"stdout","time":538.254270571,"data":"  [G3] light-dark-2d attention s1 scale_mismatch_3x standard_bayes  -\u003e ret=  -61.10 b_rmse= 3.776 col=0.981\n"}
+,{"stream_name":"stdout","time":548.232401641,"data":"  [G3] light-dark-2d attention s1 scale_mismatch_3x tempered_a0.25  -\u003e ret=  -44.34 b_rmse= 3.386 col=0.931\n"}
+,{"stream_name":"stdout","time":558.416342436,"data":"  [G3] light-dark-2d attention s1 scale_mismatch_3x student_t_nu2.5 -\u003e ret=  -34.38 b_rmse= 2.949 col=0.849\n"}
+,{"stream_name":"stdout","time":570.415020418,"data":"ERROR in light-dark-2d recurrent seed=0: INTERNAL: jaxlib/gpu/solver_handle_pool.cc:37: operation gpusolverDnCreate(\u0026handle) failed: cuSolver internal error [executable_name='jit__mean']\n"}
+,{"stream_name":"stdout","time":578.595769454,"data":"ERROR in light-dark-2d recurrent seed=1: INTERNAL: jaxlib/gpu/solver_handle_pool.cc:37: operation gpusolverDnCreate(\u0026handle) failed: cuSolver internal error [executable_name='jit__mean']\n"}
+,{"stream_name":"stdout","time":591.912580551,"data":"[triangulation][attention][seed=0] Step 0 | return=-21480.398\n"}
+,{"stream_name":"stdout","time":612.541863296,"data":"[triangulation][attention][seed=0] Epoch  10 Step  39680 | return=-6070.630\n"}
+,{"stream_name":"stdout","time":619.425766253,"data":"[triangulation][attention][seed=0] Epoch  20 Step  79360 | return=-6108.978\n"}
+,{"stream_name":"stdout","time":626.371887883,"data":"[triangulation][attention][seed=0] Epoch  30 Step 119040 | return=-6068.121\n"}
+,{"stream_name":"stdout","time":633.398158995,"data":"[triangulation][attention][seed=0] Epoch  40 Step 158720 | return=-5750.215\n"}
+,{"stream_name":"stdout","time":640.472054444,"data":"[triangulation][attention][seed=0] Epoch  50 Step 198400 | return=-115.414\n"}
+,{"stream_name":"stdout","time":647.516952906,"data":"[triangulation][attention][seed=0] Epoch  60 Step 238080 | return=-80.039\n"}
+,{"stream_name":"stdout","time":654.505179735,"data":"[triangulation][attention][seed=0] Epoch  70 Step 277760 | return=-63.963\n"}
+,{"stream_name":"stdout","time":661.455938117,"data":"[triangulation][attention][seed=0] Epoch  80 Step 317440 | return=-74.343\n"}
+,{"stream_name":"stdout","time":668.35552745,"data":"[triangulation][attention][seed=0] Epoch  90 Step 357120 | return=-55.317\n"}
+,{"stream_name":"stdout","time":675.213694882,"data":"[triangulation][attention][seed=0] Epoch 100 Step 396800 | return=-55.366\n"}
+,{"stream_name":"stdout","time":682.072768393,"data":"[triangulation][attention][seed=0] Epoch 110 Step 436480 | return=-67.589\n"}
+,{"stream_name":"stdout","time":688.931012386,"data":"[triangulation][attention][seed=0] Epoch 120 Step 476160 | return=-63.579\n"}
+,{"stream_name":"stdout","time":694.070441565,"data":"[triangulation][attention][seed=0] Epoch 127 Step 503936 | return=-59.125\n"}
+,{"stream_name":"stdout","time":703.491902045,"data":"  [G3] triangulation attention s0 clean            standard_bayes  -\u003e ret=  -59.36 b_rmse= 7.659 col=0.034\n"}
+,{"stream_name":"stdout","time":713.781458199,"data":"  [G3] triangulation attention s0 outlier_10pct    standard_bayes  -\u003e ret= -119.20 b_rmse=11.373 col=0.138\n"}
+,{"stream_name":"stdout","time":724.198211515,"data":"  [G3] triangulation attention s0 outlier_10pct    tempered_a0.25  -\u003e ret=  -50.64 b_rmse= 9.107 col=0.072\n"}
+,{"stream_name":"stdout","time":734.985291212,"data":"  [G3] triangulation attention s0 outlier_10pct    student_t_nu2.5 -\u003e ret=  -49.79 b_rmse= 7.743 col=0.034\n"}
+,{"stream_name":"stdout","time":745.28916805,"data":"  [G3] triangulation attention s0 outlier_20pct    standard_bayes  -\u003e ret= -165.88 b_rmse=13.992 col=0.230\n"}
+,{"stream_name":"stdout","time":755.620909612,"data":"  [G3] triangulation attention s0 outlier_20pct    tempered_a0.25  -\u003e ret=  -58.28 b_rmse= 9.988 col=0.094\n"}
+,{"stream_name":"stdout","time":765.956153672,"data":"  [G3] triangulation attention s0 outlier_20pct    student_t_nu2.5 -\u003e ret=  -50.09 b_rmse= 8.092 col=0.040\n"}
+,{"stream_name":"stdout","time":777.638669502,"data":"  [G3] triangulation attention s0 student_t_df2.5  standard_bayes  -\u003e ret= -106.63 b_rmse=10.576 col=0.117\n"}
+,{"stream_name":"stdout","time":789.813441882,"data":"  [G3] triangulation attention s0 student_t_df2.5  tempered_a0.25  -\u003e ret=  -47.83 b_rmse= 8.677 col=0.056\n"}
+,{"stream_name":"stdout","time":801.780254843,"data":"  [G3] triangulation attention s0 student_t_df2.5  student_t_nu2.5 -\u003e ret=  -53.49 b_rmse= 8.013 col=0.033\n"}
+,{"stream_name":"stdout","time":811.35736089,"data":"  [G3] triangulation attention s0 scale_mismatch_3x standard_bayes  -\u003e ret= -164.86 b_rmse=14.886 col=0.255\n"}
+,{"stream_name":"stdout","time":820.876435975,"data":"  [G3] triangulation attention s0 scale_mismatch_3x tempered_a0.25  -\u003e ret=  -58.16 b_rmse=10.646 col=0.091\n"}
+,{"stream_name":"stdout","time":830.809630317,"data":"  [G3] triangulation attention s0 scale_mismatch_3x student_t_nu2.5 -\u003e ret=  -69.02 b_rmse=11.718 col=0.130\n"}
+,{"stream_name":"stdout","time":840.576659727,"data":"[triangulation][attention][seed=1] Step 0 | return=-7462.698\n"}
+,{"stream_name":"stdout","time":857.011880421,"data":"[triangulation][attention][seed=1] Epoch  10 Step  39680 | return=-184.575\n"}
+,{"stream_name":"stdout","time":863.945139827,"data":"[triangulation][attention][seed=1] Epoch  20 Step  79360 | return=-80.563\n"}
+,{"stream_name":"stdout","time":870.947812835,"data":"[triangulation][attention][seed=1] Epoch  30 Step 119040 | return=-72.350\n"}
+,{"stream_name":"stdout","time":878.011137017,"data":"[triangulation][attention][seed=1] Epoch  40 Step 158720 | return=-67.581\n"}
+,{"stream_name":"stdout","time":885.097583962,"data":"[triangulation][attention][seed=1] Epoch  50 Step 198400 | return=-70.887\n"}
+,{"stream_name":"stdout","time":892.131851901,"data":"[triangulation][attention][seed=1] Epoch  60 Step 238080 | return=-107.437\n"}
+,{"stream_name":"stdout","time":899.109208436,"data":"[triangulation][attention][seed=1] Epoch  70 Step 277760 | return=-79.916\n"}
+,{"stream_name":"stdout","time":906.042530652,"data":"[triangulation][attention][seed=1] Epoch  80 Step 317440 | return=-94.967\n"}
+,{"stream_name":"stdout","time":912.915969729,"data":"[triangulation][attention][seed=1] Epoch  90 Step 357120 | return=-63.281\n"}
+,{"stream_name":"stdout","time":919.784368512,"data":"[triangulation][attention][seed=1] Epoch 100 Step 396800 | return=-120.557\n"}
+,{"stream_name":"stdout","time":926.645744418,"data":"[triangulation][attention][seed=1] Epoch 110 Step 436480 | return=-99.350\n"}
+,{"stream_name":"stdout","time":933.508001175,"data":"[triangulation][attention][seed=1] Epoch 120 Step 476160 | return=-80.155\n"}
+,{"stream_name":"stdout","time":938.65979161,"data":"[triangulation][attention][seed=1] Epoch 127 Step 503936 | return=-80.921\n"}
+,{"stream_name":"stdout","time":948.161388828,"data":"  [G3] triangulation attention s1 clean            standard_bayes  -\u003e ret=  -86.51 b_rmse= 7.257 col=0.048\n"}
+,{"stream_name":"stdout","time":958.508528912,"data":"  [G3] triangulation attention s1 outlier_10pct    standard_bayes  -\u003e ret= -156.79 b_rmse=11.809 col=0.174\n"}
+,{"stream_name":"stdout","time":968.935410471,"data":"  [G3] triangulation attention s1 outlier_10pct    tempered_a0.25  -\u003e ret=  -65.80 b_rmse= 8.935 col=0.075\n"}
+,{"stream_name":"stdout","time":979.858697893,"data":"  [G3] triangulation attention s1 outlier_10pct    student_t_nu2.5 -\u003e ret=  -73.35 b_rmse= 7.641 col=0.038\n"}
+,{"stream_name":"stdout","time":990.312186938,"data":"  [G3] triangulation attention s1 outlier_20pct    standard_bayes  -\u003e ret= -231.78 b_rmse=14.389 col=0.251\n"}
+,{"stream_name":"stdout","time":1000.802924654,"data":"  [G3] triangulation attention s1 outlier_20pct    tempered_a0.25  -\u003e ret=  -86.16 b_rmse=10.116 col=0.105\n"}
+,{"stream_name":"stdout","time":1011.199495518,"data":"  [G3] triangulation attention s1 outlier_20pct    student_t_nu2.5 -\u003e ret=  -76.35 b_rmse= 8.164 col=0.045\n"}
+,{"stream_name":"stdout","time":1023.154300187,"data":"  [G3] triangulation attention s1 student_t_df2.5  standard_bayes  -\u003e ret= -145.71 b_rmse=10.616 col=0.130\n"}
+,{"stream_name":"stdout","time":1035.494005533,"data":"  [G3] triangulation attention s1 student_t_df2.5  tempered_a0.25  -\u003e ret=  -62.67 b_rmse= 8.332 col=0.056\n"}
+,{"stream_name":"stdout","time":1047.413314094,"data":"  [G3] triangulation attention s1 student_t_df2.5  student_t_nu2.5 -\u003e ret=  -74.53 b_rmse= 7.987 col=0.046\n"}
+,{"stream_name":"stdout","time":1057.113076523,"data":"  [G3] triangulation attention s1 scale_mismatch_3x standard_bayes  -\u003e ret= -222.04 b_rmse=14.176 col=0.224\n"}
+,{"stream_name":"stdout","time":1066.781601266,"data":"  [G3] triangulation attention s1 scale_mismatch_3x tempered_a0.25  -\u003e ret=  -83.01 b_rmse=10.374 col=0.099\n"}
+,{"stream_name":"stdout","time":1076.410434817,"data":"  [G3] triangulation attention s1 scale_mismatch_3x student_t_nu2.5 -\u003e ret=  -93.17 b_rmse=11.190 col=0.112\n"}
+,{"stream_name":"stdout","time":1087.108360321,"data":"ERROR in triangulation recurrent seed=0: INTERNAL: jaxlib/gpu/solver_handle_pool.cc:37: operation gpusolverDnCreate(\u0026handle) failed: cuSolver internal error [executable_name='jit__mean']\n"}
+,{"stream_name":"stdout","time":1095.025808905,"data":"ERROR in triangulation recurrent seed=1: INTERNAL: jaxlib/gpu/solver_handle_pool.cc:37: operation gpusolverDnCreate(\u0026handle) failed: cuSolver internal error [executable_name='jit__mean']\n"}
+,{"stream_name":"stdout","time":1109.417686684,"data":"[cartpole][attention][seed=0] Step 0 | return=-465.148\n"}
+,{"stream_name":"stdout","time":1143.257000175,"data":"[cartpole][attention][seed=0] Epoch  10 Step 129280 | return=-147.044\n"}
+,{"stream_name":"stdout","time":1163.127563478,"data":"[cartpole][attention][seed=0] Epoch  20 Step 258560 | return=-156.375\n"}
+,{"stream_name":"stdout","time":1182.696544726,"data":"[cartpole][attention][seed=0] Epoch  30 Step 387840 | return=-143.957\n"}
+,{"stream_name":"stdout","time":1187.450694281,"data":"[cartpole][attention][seed=0] Epoch  31 Step 400768 | return=-144.361\n"}
+,{"stream_name":"stdout","time":1199.2315583,"data":"[cartpole][attention][seed=1] Step 0 | return=-464.305\n"}
+,{"stream_name":"stdout","time":1228.204297659,"data":"[cartpole][attention][seed=1] Epoch  10 Step 129280 | return=-178.075\n"}
+,{"stream_name":"stdout","time":1247.98668039,"data":"[cartpole][attention][seed=1] Epoch  20 Step 258560 | return=-159.477\n"}
+,{"stream_name":"stdout","time":1267.701772033,"data":"[cartpole][attention][seed=1] Epoch  30 Step 387840 | return=-140.499\n"}
+,{"stream_name":"stdout","time":1272.50190609,"data":"[cartpole][attention][seed=1] Epoch  31 Step 400768 | return=-140.551\n"}
+,{"stream_name":"stdout","time":1272.50420901,"data":"ALL DONE. Total wall_sec: 1271.3\n"}
+,{"stream_name":"stderr","time":1282.135566535,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":1282.135605826,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":1282.392526106,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":1282.392552897,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":1283.247959312,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":1283.886337258,"data":"[NbConvertApp] Writing 366988 bytes to __results__.html\n"}
+]

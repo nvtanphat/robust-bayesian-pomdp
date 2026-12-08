@@ -1,0 +1,16 @@
+{
+  "g2_baseline": [
+    {
+      "task": "ces_B100",
+      "mode": "clean",
+      "lookahead": 0,
+      "n_trials": 3,
+      "mean_final_eig": 2.8371798197428384,
+      "se_final_eig": 1.8048577244331845,
+      "wall_sec": 579.18
+    }
+  ],
+  "g3_misspec": [],
+  "errors": [],
+  "elapsed_sec": 593.54
+}

@@ -1,0 +1,20 @@
+# Python & cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Large temporary downloads & archives
+scratch/pdfs/
+*.zip
+
+# Secrets & credentials (never commit)
+.env
+kaggle.json
+*.pem
+*.key

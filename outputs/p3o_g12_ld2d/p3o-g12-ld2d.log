@@ -1,0 +1,120 @@
+[{"stream_name":"stderr","time":1.343967967,"data":"Cloning into '/kaggle/temp/particle-pomdp'...\n"}
+,{"stream_name":"stderr","time":2.636742537,"data":"Note: switching to 'f700fc759eb805f7dacefe5363a804ef1d2d4df3'.\n"}
+,{"stream_name":"stderr","time":2.636777588,"data":"\n"}
+,{"stream_name":"stderr","time":2.636781692,"data":"You are in 'detached HEAD' state. You can look around, make experimental\n"}
+,{"stream_name":"stderr","time":2.636785231,"data":"changes and commit them, and you can discard any commits you make in this\n"}
+,{"stream_name":"stderr","time":2.636788682,"data":"state without impacting any branches by switching back to a branch.\n"}
+,{"stream_name":"stderr","time":2.636792052,"data":"\n"}
+,{"stream_name":"stderr","time":2.636795152,"data":"If you want to create a new branch to retain commits you create, you may\n"}
+,{"stream_name":"stderr","time":2.636798506,"data":"do so (now or later) by using -c with the switch command. Example:\n"}
+,{"stream_name":"stderr","time":2.6368019609999997,"data":"\n"}
+,{"stream_name":"stderr","time":2.6368050629999997,"data":"  git switch -c \u003cnew-branch-name\u003e\n"}
+,{"stream_name":"stderr","time":2.636808609,"data":"\n"}
+,{"stream_name":"stderr","time":2.636813266,"data":"Or undo this operation with:\n"}
+,{"stream_name":"stderr","time":2.636820904,"data":"\n"}
+,{"stream_name":"stderr","time":2.636823343,"data":"  git switch -\n"}
+,{"stream_name":"stderr","time":2.636825988,"data":"\n"}
+,{"stream_name":"stderr","time":2.636828139,"data":"Turn off this advice by setting config variable advice.detachedHead to false\n"}
+,{"stream_name":"stderr","time":2.636830544,"data":"\n"}
+,{"stream_name":"stderr","time":2.636832686,"data":"HEAD is now at f700fc7 Add citation file\n"}
+,{"stream_name":"stderr","time":16.879329496,"data":"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\n"}
+,{"stream_name":"stderr","time":16.879356482,"data":"dopamine-rl 4.1.2 requires gym\u003c=0.25.2, but you have gym 0.26.2 which is incompatible.\n"}
+,{"stream_name":"stderr","time":16.87936287,"data":"ydf 0.15.0 requires protobuf\u003c7.0.0,\u003e=5.29.1, but you have protobuf 7.36.2 which is incompatible.\n"}
+,{"stream_name":"stdout","time":60.56416187,"data":"=== G12 LD2D | seed=0 ===\n"}
+,{"stream_name":"stdout","time":278.761120938,"data":"  [G12-LD2D] s=0 clean                        | B0=-10.78 B7p=-14.26 M2=-11.22\n"}
+,{"stream_name":"stdout","time":415.291397911,"data":"  [G12-LD2D] s=0 outlier_20pct                | B0=-11.91 B7p=-17.88 M2=-13.18\n"}
+,{"stream_name":"stdout","time":580.849883855,"data":"  [G12-LD2D] s=0 student_t_df2.5              | B0=-28.69 B7p=-13.00 M2=-14.01\n"}
+,{"stream_name":"stdout","time":711.569074332,"data":"  [G12-LD2D] s=0 scale_mismatch_3x            | B0=-65.94 B7p=-41.12 M2=-33.15\n"}
+,{"stream_name":"stdout","time":842.817091393,"data":"  [G12-LD2D] s=0 unseen_skewed_burst_t5_12    | B0=-27.43 B7p=-14.37 M2=-12.39\n"}
+,{"stream_name":"stdout","time":1009.082431504,"data":"  [G12-LD2D] s=0 unseen_student_t_df3         | B0=-23.93 B7p=-12.33 M2=-13.28\n"}
+,{"stream_name":"stdout","time":1139.917577688,"data":"  [G12-LD2D] s=0 unseen_scale_mismatch_4x     | B0=-82.97 B7p=-55.13 M2=-37.43\n"}
+,{"stream_name":"stdout","time":1272.855486582,"data":"  [G12-LD2D] s=0 unseen_gradual_drift_1_to_4x | B0=-54.32 B7p=-28.16 M2=-24.33\n"}
+,{"stream_name":"stdout","time":1272.857005713,"data":"=== G12 LD2D | seed=1 ===\n"}
+,{"stream_name":"stdout","time":1363.597735284,"data":"  [G12-LD2D] s=1 clean                        | B0=-10.60 B7p=-11.12 M2=-10.28\n"}
+,{"stream_name":"stdout","time":1378.646231748,"data":"  [G12-LD2D] s=1 outlier_20pct                | B0=-11.33 B7p=-11.80 M2=-11.18\n"}
+,{"stream_name":"stdout","time":1393.844707095,"data":"  [G12-LD2D] s=1 student_t_df2.5              | B0=-24.16 B7p=-12.45 M2=-13.10\n"}
+,{"stream_name":"stdout","time":1408.739050385,"data":"  [G12-LD2D] s=1 scale_mismatch_3x            | B0=-50.43 B7p=-30.08 M2=-25.75\n"}
+,{"stream_name":"stdout","time":1423.614874085,"data":"  [G12-LD2D] s=1 unseen_skewed_burst_t5_12    | B0=-26.05 B7p=-15.62 M2=-13.18\n"}
+,{"stream_name":"stdout","time":1438.667459848,"data":"  [G12-LD2D] s=1 unseen_student_t_df3         | B0=-20.03 B7p=-11.75 M2=-12.51\n"}
+,{"stream_name":"stdout","time":1453.550920502,"data":"  [G12-LD2D] s=1 unseen_scale_mismatch_4x     | B0=-68.55 B7p=-41.47 M2=-30.59\n"}
+,{"stream_name":"stdout","time":1468.51354758,"data":"  [G12-LD2D] s=1 unseen_gradual_drift_1_to_4x | B0=-38.64 B7p=-22.07 M2=-20.81\n"}
+,{"stream_name":"stdout","time":1468.515539224,"data":"=== G12 LD2D | seed=2 ===\n"}
+,{"stream_name":"stdout","time":1559.025988537,"data":"  [G12-LD2D] s=2 clean                        | B0=-10.50 B7p=-10.72 M2=-10.48\n"}
+,{"stream_name":"stdout","time":1573.970968306,"data":"  [G12-LD2D] s=2 outlier_20pct                | B0=-11.22 B7p=-11.92 M2=-11.08\n"}
+,{"stream_name":"stdout","time":1589.06102696,"data":"  [G12-LD2D] s=2 student_t_df2.5              | B0=-21.90 B7p=-12.08 M2=-12.29\n"}
+,{"stream_name":"stdout","time":1603.995282236,"data":"  [G12-LD2D] s=2 scale_mismatch_3x            | B0=-44.56 B7p=-25.91 M2=-22.80\n"}
+,{"stream_name":"stdout","time":1618.948314033,"data":"  [G12-LD2D] s=2 unseen_skewed_burst_t5_12    | B0=-27.23 B7p=-15.91 M2=-13.29\n"}
+,{"stream_name":"stdout","time":1634.051076412,"data":"  [G12-LD2D] s=2 unseen_student_t_df3         | B0=-18.57 B7p=-11.46 M2=-11.76\n"}
+,{"stream_name":"stdout","time":1649.003880182,"data":"  [G12-LD2D] s=2 unseen_scale_mismatch_4x     | B0=-61.53 B7p=-35.08 M2=-27.22\n"}
+,{"stream_name":"stdout","time":1663.985938668,"data":"  [G12-LD2D] s=2 unseen_gradual_drift_1_to_4x | B0=-32.03 B7p=-19.89 M2=-19.36\n"}
+,{"stream_name":"stdout","time":1663.988609703,"data":"=== G12 LD2D | seed=3 ===\n"}
+,{"stream_name":"stdout","time":1754.214679179,"data":"  [G12-LD2D] s=3 clean                        | B0=-12.43 B7p=-16.87 M2=-13.14\n"}
+,{"stream_name":"stdout","time":1768.989010463,"data":"  [G12-LD2D] s=3 outlier_20pct                | B0=-13.81 B7p=-21.24 M2=-16.13\n"}
+,{"stream_name":"stdout","time":1783.940353961,"data":"  [G12-LD2D] s=3 student_t_df2.5              | B0=-30.33 B7p=-14.55 M2=-15.65\n"}
+,{"stream_name":"stdout","time":1798.749066413,"data":"  [G12-LD2D] s=3 scale_mismatch_3x            | B0=-64.10 B7p=-39.51 M2=-30.85\n"}
+,{"stream_name":"stdout","time":1813.533449287,"data":"  [G12-LD2D] s=3 unseen_skewed_burst_t5_12    | B0=-31.56 B7p=-16.10 M2=-14.00\n"}
+,{"stream_name":"stdout","time":1828.487465562,"data":"  [G12-LD2D] s=3 unseen_student_t_df3         | B0=-25.28 B7p=-14.15 M2=-15.12\n"}
+,{"stream_name":"stdout","time":1843.302977581,"data":"  [G12-LD2D] s=3 unseen_scale_mismatch_4x     | B0=-79.80 B7p=-51.80 M2=-34.01\n"}
+,{"stream_name":"stdout","time":1858.180128729,"data":"  [G12-LD2D] s=3 unseen_gradual_drift_1_to_4x | B0=-47.56 B7p=-24.53 M2=-22.06\n"}
+,{"stream_name":"stdout","time":1858.183263868,"data":"=== G12 LD2D | seed=4 ===\n"}
+,{"stream_name":"stdout","time":1948.465623005,"data":"  [G12-LD2D] s=4 clean                        | B0=-11.48 B7p=-15.32 M2=-12.07\n"}
+,{"stream_name":"stdout","time":1963.310061883,"data":"  [G12-LD2D] s=4 outlier_20pct                | B0=-12.76 B7p=-19.62 M2=-14.60\n"}
+,{"stream_name":"stdout","time":1978.290133436,"data":"  [G12-LD2D] s=4 student_t_df2.5              | B0=-28.69 B7p=-13.87 M2=-14.92\n"}
+,{"stream_name":"stdout","time":1993.052032047,"data":"  [G12-LD2D] s=4 scale_mismatch_3x            | B0=-62.17 B7p=-38.46 M2=-30.83\n"}
+,{"stream_name":"stdout","time":2007.855034274,"data":"  [G12-LD2D] s=4 unseen_skewed_burst_t5_12    | B0=-28.58 B7p=-15.38 M2=-13.12\n"}
+,{"stream_name":"stdout","time":2022.851902872,"data":"  [G12-LD2D] s=4 unseen_student_t_df3         | B0=-24.10 B7p=-12.96 M2=-13.91\n"}
+,{"stream_name":"stdout","time":2037.586956855,"data":"  [G12-LD2D] s=4 unseen_scale_mismatch_4x     | B0=-79.30 B7p=-50.98 M2=-34.09\n"}
+,{"stream_name":"stdout","time":2052.395144096,"data":"  [G12-LD2D] s=4 unseen_gradual_drift_1_to_4x | B0=-48.92 B7p=-26.21 M2=-23.00\n"}
+,{"stream_name":"stdout","time":2052.398898895,"data":"=== G12 LD2D | seed=5 ===\n"}
+,{"stream_name":"stdout","time":2142.845150786,"data":"  [G12-LD2D] s=5 clean                        | B0=-11.31 B7p=-12.33 M2=-11.39\n"}
+,{"stream_name":"stdout","time":2157.752999913,"data":"  [G12-LD2D] s=5 outlier_20pct                | B0=-11.08 B7p=-14.71 M2=-11.93\n"}
+,{"stream_name":"stdout","time":2172.772346648,"data":"  [G12-LD2D] s=5 student_t_df2.5              | B0=-28.21 B7p=-13.35 M2=-14.60\n"}
+,{"stream_name":"stdout","time":2187.608897805,"data":"  [G12-LD2D] s=5 scale_mismatch_3x            | B0=-60.04 B7p=-36.75 M2=-31.98\n"}
+,{"stream_name":"stdout","time":2202.488330223,"data":"  [G12-LD2D] s=5 unseen_skewed_burst_t5_12    | B0=-30.05 B7p=-16.78 M2=-13.99\n"}
+,{"stream_name":"stdout","time":2217.550520794,"data":"  [G12-LD2D] s=5 unseen_student_t_df3         | B0=-23.82 B7p=-12.26 M2=-13.70\n"}
+,{"stream_name":"stdout","time":2232.403146499,"data":"  [G12-LD2D] s=5 unseen_scale_mismatch_4x     | B0=-77.36 B7p=-48.66 M2=-36.57\n"}
+,{"stream_name":"stdout","time":2247.314037002,"data":"  [G12-LD2D] s=5 unseen_gradual_drift_1_to_4x | B0=-45.92 B7p=-24.92 M2=-23.91\n"}
+,{"stream_name":"stdout","time":2247.318244732,"data":"=== G12 LD2D | seed=6 ===\n"}
+,{"stream_name":"stdout","time":2337.53164661,"data":"  [G12-LD2D] s=6 clean                        | B0=-12.23 B7p=-15.86 M2=-12.54\n"}
+,{"stream_name":"stdout","time":2352.327676196,"data":"  [G12-LD2D] s=6 outlier_20pct                | B0=-12.97 B7p=-20.19 M2=-15.03\n"}
+,{"stream_name":"stdout","time":2367.278101174,"data":"  [G12-LD2D] s=6 student_t_df2.5              | B0=-33.06 B7p=-14.93 M2=-16.10\n"}
+,{"stream_name":"stdout","time":2382.051948921,"data":"  [G12-LD2D] s=6 scale_mismatch_3x            | B0=-67.89 B7p=-42.07 M2=-32.52\n"}
+,{"stream_name":"stdout","time":2396.871030909,"data":"  [G12-LD2D] s=6 unseen_skewed_burst_t5_12    | B0=-32.99 B7p=-16.82 M2=-14.18\n"}
+,{"stream_name":"stdout","time":2411.838439712,"data":"  [G12-LD2D] s=6 unseen_student_t_df3         | B0=-27.52 B7p=-13.74 M2=-15.42\n"}
+,{"stream_name":"stdout","time":2426.605100378,"data":"  [G12-LD2D] s=6 unseen_scale_mismatch_4x     | B0=-84.79 B7p=-55.07 M2=-35.73\n"}
+,{"stream_name":"stdout","time":2441.459859726,"data":"  [G12-LD2D] s=6 unseen_gradual_drift_1_to_4x | B0=-49.70 B7p=-26.42 M2=-23.23\n"}
+,{"stream_name":"stdout","time":2441.464471833,"data":"=== G12 LD2D | seed=7 ===\n"}
+,{"stream_name":"stdout","time":2531.89691087,"data":"  [G12-LD2D] s=7 clean                        | B0=-12.24 B7p=-13.56 M2=-12.14\n"}
+,{"stream_name":"stdout","time":2546.777073818,"data":"  [G12-LD2D] s=7 outlier_20pct                | B0=-12.55 B7p=-15.15 M2=-12.96\n"}
+,{"stream_name":"stdout","time":2561.785452,"data":"  [G12-LD2D] s=7 student_t_df2.5              | B0=-26.74 B7p=-14.02 M2=-15.13\n"}
+,{"stream_name":"stdout","time":2576.611563814,"data":"  [G12-LD2D] s=7 scale_mismatch_3x            | B0=-57.60 B7p=-33.66 M2=-28.53\n"}
+,{"stream_name":"stdout","time":2591.496845973,"data":"  [G12-LD2D] s=7 unseen_skewed_burst_t5_12    | B0=-28.22 B7p=-16.56 M2=-14.74\n"}
+,{"stream_name":"stdout","time":2606.539705361,"data":"  [G12-LD2D] s=7 unseen_student_t_df3         | B0=-23.00 B7p=-13.48 M2=-14.38\n"}
+,{"stream_name":"stdout","time":2621.360427676,"data":"  [G12-LD2D] s=7 unseen_scale_mismatch_4x     | B0=-74.99 B7p=-45.60 M2=-33.25\n"}
+,{"stream_name":"stdout","time":2636.234924057,"data":"  [G12-LD2D] s=7 unseen_gradual_drift_1_to_4x | B0=-41.20 B7p=-23.50 M2=-22.21\n"}
+,{"stream_name":"stdout","time":2636.240487214,"data":"=== G12 LD2D | seed=8 ===\n"}
+,{"stream_name":"stdout","time":2726.721030627,"data":"  [G12-LD2D] s=8 clean                        | B0=-12.39 B7p=-16.13 M2=-13.05\n"}
+,{"stream_name":"stdout","time":2741.575825496,"data":"  [G12-LD2D] s=8 outlier_20pct                | B0=-13.57 B7p=-20.05 M2=-15.05\n"}
+,{"stream_name":"stdout","time":2756.557775921,"data":"  [G12-LD2D] s=8 student_t_df2.5              | B0=-31.52 B7p=-15.01 M2=-16.47\n"}
+,{"stream_name":"stdout","time":2771.363350434,"data":"  [G12-LD2D] s=8 scale_mismatch_3x            | B0=-64.36 B7p=-40.46 M2=-32.19\n"}
+,{"stream_name":"stdout","time":2786.206432045,"data":"  [G12-LD2D] s=8 unseen_skewed_burst_t5_12    | B0=-31.07 B7p=-17.20 M2=-13.88\n"}
+,{"stream_name":"stdout","time":2801.195670709,"data":"  [G12-LD2D] s=8 unseen_student_t_df3         | B0=-26.10 B7p=-14.15 M2=-15.53\n"}
+,{"stream_name":"stdout","time":2816.015977326,"data":"  [G12-LD2D] s=8 unseen_scale_mismatch_4x     | B0=-81.35 B7p=-53.68 M2=-36.12\n"}
+,{"stream_name":"stdout","time":2830.89670312,"data":"  [G12-LD2D] s=8 unseen_gradual_drift_1_to_4x | B0=-50.89 B7p=-27.54 M2=-23.85\n"}
+,{"stream_name":"stdout","time":2830.902586075,"data":"=== G12 LD2D | seed=9 ===\n"}
+,{"stream_name":"stdout","time":2921.143443224,"data":"  [G12-LD2D] s=9 clean                        | B0=-11.71 B7p=-13.73 M2=-11.97\n"}
+,{"stream_name":"stdout","time":2935.973381539,"data":"  [G12-LD2D] s=9 outlier_20pct                | B0=-12.36 B7p=-16.63 M2=-13.28\n"}
+,{"stream_name":"stdout","time":2950.946652537,"data":"  [G12-LD2D] s=9 student_t_df2.5              | B0=-31.41 B7p=-14.17 M2=-15.85\n"}
+,{"stream_name":"stdout","time":2965.710771039,"data":"  [G12-LD2D] s=9 scale_mismatch_3x            | B0=-65.28 B7p=-40.36 M2=-32.54\n"}
+,{"stream_name":"stdout","time":2980.517293623,"data":"  [G12-LD2D] s=9 unseen_skewed_burst_t5_12    | B0=-30.94 B7p=-16.28 M2=-13.82\n"}
+,{"stream_name":"stdout","time":2995.492546287,"data":"  [G12-LD2D] s=9 unseen_student_t_df3         | B0=-25.88 B7p=-13.42 M2=-14.69\n"}
+,{"stream_name":"stdout","time":3010.207886058,"data":"  [G12-LD2D] s=9 unseen_scale_mismatch_4x     | B0=-81.72 B7p=-53.22 M2=-36.27\n"}
+,{"stream_name":"stdout","time":3025.006881086,"data":"  [G12-LD2D] s=9 unseen_gradual_drift_1_to_4x | B0=-51.15 B7p=-27.41 M2=-23.56\n"}
+,{"stream_name":"stdout","time":3025.013408904,"data":"G12 LD2D DONE.\n"}
+,{"stream_name":"stderr","time":3041.020493491,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":3041.02053086,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":3041.299855653,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":3041.299890513,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":3042.152100188,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":3042.77638386,"data":"[NbConvertApp] Writing 379570 bytes to __results__.html\n"}
+]

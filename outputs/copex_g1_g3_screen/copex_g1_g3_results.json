@@ -1,0 +1,159 @@
+{
+  "g2_baseline": [
+    {
+      "task": "location_finding",
+      "mode": "clean",
+      "lookahead": 0,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 16.94
+    },
+    {
+      "task": "location_finding",
+      "mode": "clean",
+      "lookahead": 1,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.7
+    },
+    {
+      "task": "location_finding",
+      "mode": "clean",
+      "lookahead": 2,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.61
+    },
+    {
+      "task": "ces_B100",
+      "mode": "clean",
+      "lookahead": 0,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.56
+    },
+    {
+      "task": "ces_B100",
+      "mode": "clean",
+      "lookahead": 1,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.49
+    },
+    {
+      "task": "ces_B100",
+      "mode": "clean",
+      "lookahead": 2,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.54
+    }
+  ],
+  "g3_misspec": [
+    {
+      "task": "location_finding",
+      "mode": "outlier_15pct",
+      "lookahead": 0,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.6
+    },
+    {
+      "task": "location_finding",
+      "mode": "outlier_15pct",
+      "lookahead": 1,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.62
+    },
+    {
+      "task": "location_finding",
+      "mode": "outlier_15pct",
+      "lookahead": 2,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.61
+    },
+    {
+      "task": "location_finding",
+      "mode": "student_t_df2.5",
+      "lookahead": 0,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.55
+    },
+    {
+      "task": "location_finding",
+      "mode": "student_t_df2.5",
+      "lookahead": 1,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.57
+    },
+    {
+      "task": "location_finding",
+      "mode": "student_t_df2.5",
+      "lookahead": 2,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.52
+    },
+    {
+      "task": "ces_B100",
+      "mode": "outlier_15pct",
+      "lookahead": 0,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.67
+    },
+    {
+      "task": "ces_B100",
+      "mode": "outlier_15pct",
+      "lookahead": 1,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.57
+    },
+    {
+      "task": "ces_B100",
+      "mode": "outlier_15pct",
+      "lookahead": 2,
+      "n_trials": 0,
+      "mean_final_eig": null,
+      "se_final_eig": null,
+      "wall_sec": 3.7
+    }
+  ],
+  "errors": [
+    "loc/clean/L0/t0: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "loc/clean/L1/t0: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "loc/clean/L2/t0: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "loc/outlier_15pct/L0/t0: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "loc/outlier_15pct/L1/t0: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "loc/outlier_15pct/L2/t0: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "loc/student_t_df2.5/L0/t0: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "loc/student_t_df2.5/L1/t0: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "loc/student_t_df2.5/L2/t0: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "ces/clean/L0/t100: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "ces/clean/L1/t100: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "ces/clean/L2/t100: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "ces/outlier_15pct/L0/t100: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "ces/outlier_15pct/L1/t100: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n",
+    "ces/outlier_15pct/L2/t100: rc=1 Primary config module 'config' not found.\nCheck that it's correct and contains an __init__.py file\n\nSet the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"
+  ],
+  "elapsed_sec": 81.66
+}

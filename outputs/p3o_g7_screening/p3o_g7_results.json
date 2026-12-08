@@ -1,0 +1,14 @@
+{
+  "device": "[CudaDevice(id=0), CudaDevice(id=1)]",
+  "training_runs": [
+    {
+      "env": "light-dark-2d",
+      "seed": 0,
+      "wall_sec": 104.82,
+      "num_steps": 503936,
+      "final_train_return": -11.759160053853641
+    }
+  ],
+  "g7_evals": [],
+  "elapsed_sec": 163.8
+}

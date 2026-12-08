@@ -1,0 +1,11 @@
+exp_id,stage,dataset,method,target_tau,coverage,mean_pinball,mean_width,runtime_sec,status
+E01,Baseline,AMD,ERM,0.90,0.8842,0.030061,0.2640,11.59,DONE
+E02,Baseline,AMD,OGD_lr1,0.90,0.8999,0.028252,0.2831,11.59,DONE
+E03,Baseline,AMD,Bayes_Quant100,0.90,0.8978,0.030118,0.2787,11.59,DONE
+E04,Baseline,AMD,Bayes_Disc99,0.90,0.9539,0.031854,0.3773,11.59,DONE
+E05,Baseline,NVDA,OGD_lr1,0.90,0.8999,0.025763,0.2648,6.79,DONE
+E06,Baseline,NVDA,Bayes_Disc99,0.90,0.9576,0.029586,0.3590,6.79,DONE
+E07,Pilot,AMD,BMA_DiscBayes,0.90,0.8894,0.029016,0.2675,7.74,DONE
+E08,Pilot,NVDA,BMA_DiscBayes,0.90,0.9122,0.027073,0.2820,4.57,DONE
+E09,Pilot,Synthetic_AbruptSwitch,ACI_g0.05,0.90,0.8962,0.019863,0.4778,3.25,DONE
+E10,Pilot,Synthetic_AbruptSwitch,BMA_DiscBayes,0.90,0.8720,0.024353,0.4770,3.25,DONE

@@ -1,0 +1,21 @@
+[{"stream_name":"stderr","time":1.098180891,"data":"Cloning into '/kaggle/temp/particle-pomdp'...\n"}
+,{"stream_name":"stderr","time":16.284817022,"data":"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\n"}
+,{"stream_name":"stderr","time":16.284852342,"data":"dopamine-rl 4.1.2 requires gym\u003c=0.25.2, but you have gym 0.26.2 which is incompatible.\n"}
+,{"stream_name":"stderr","time":16.284859944,"data":"ydf 0.15.0 requires protobuf\u003c7.0.0,\u003e=5.29.1, but you have protobuf 7.36.2 which is incompatible.\n"}
+,{"stream_name":"stdout","time":58.585646201,"data":"=== Training P3O Attention | light-dark-2d | seed=0 ===\n"}
+,{"stream_name":"stderr","time":58.670052505,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stderr","time":58.670770557,"data":"  File \"/kaggle/src/script.py\", line 230, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":58.670810996,"data":"    encoder = AttentionEncoder(\n"}
+,{"stream_name":"stderr","time":58.67081955,"data":"        num_layers=2, num_heads=4, qkv_features=64, out_features=32, mlp_features=128\n"}
+,{"stream_name":"stderr","time":58.670824471,"data":"    )\n"}
+,{"stream_name":"stderr","time":58.670828807,"data":"  File \"/usr/local/lib/python3.13/dist-packages/flax/linen/kw_only_dataclasses.py\", line 243, in init_wrapper\n"}
+,{"stream_name":"stderr","time":58.670833283,"data":"    dataclass_init(self, *args, **kwargs)\n"}
+,{"stream_name":"stderr","time":58.670837595,"data":"    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stderr","time":58.670843754,"data":"TypeError: AttentionEncoder.__init__() got an unexpected keyword argument 'num_layers'\n"}
+,{"stream_name":"stderr","time":66.940956477,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":66.940996048,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":67.177719478,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":67.177769781,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":68.030907795,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":68.601906846,"data":"[NbConvertApp] Writing 340286 bytes to __results__.html\n"}
+]

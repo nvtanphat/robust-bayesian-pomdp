@@ -1,0 +1,50 @@
+[{"stream_name":"stderr","time":1.177890517,"data":"Cloning into '/kaggle/temp/particle-pomdp'...\n"}
+,{"stream_name":"stderr","time":17.511153676,"data":"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\n"}
+,{"stream_name":"stderr","time":17.511181949,"data":"dopamine-rl 4.1.2 requires gym\u003c=0.25.2, but you have gym 0.26.2 which is incompatible.\n"}
+,{"stream_name":"stderr","time":17.511188391,"data":"ydf 0.15.0 requires protobuf\u003c7.0.0,\u003e=5.29.1, but you have protobuf 7.36.2 which is incompatible.\n"}
+,{"stream_name":"stdout","time":60.121156235,"data":"=== Training P3O Attention | light-dark-2d | seed=0 ===\n"}
+,{"stream_name":"stdout","time":164.939324807,"data":"  trained in 104.82s | eval_ret=-11.76\n"}
+,{"stream_name":"stdout","time":174.432555744,"data":"  [G7] light-dark-2d s=0 clean             | B0_standard_bayes  -\u003e ret=-11.83, b_rmse=1.183, col=0.217\n"}
+,{"stream_name":"stdout","time":183.740859696,"data":"  [G7] light-dark-2d s=0 clean             | B1_fixed_tempered  -\u003e ret=-13.48, b_rmse=1.249, col=0.246\n"}
+,{"stream_name":"stdout","time":193.545488468,"data":"  [G7] light-dark-2d s=0 clean             | B2_student_t       -\u003e ret=-14.64, b_rmse=1.283, col=0.295\n"}
+,{"stream_name":"stdout","time":203.060382051,"data":"  [G7] light-dark-2d s=0 clean             | B3_beta_div        -\u003e ret=-13.97, b_rmse=1.267, col=0.255\n"}
+,{"stream_name":"stdout","time":212.72013266,"data":"  [G7] light-dark-2d s=0 clean             | B4_iae_scale       -\u003e ret=-19.37, b_rmse=1.428, col=0.449\n"}
+,{"stream_name":"stderr","time":212.857812239,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stderr","time":212.859563768,"data":"  File \"/kaggle/src/script.py\", line 314, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":212.859583928,"data":"    m = eval_policy_filter(\n"}
+,{"stream_name":"stderr","time":212.859589433,"data":"        subk, env_obj, env_name, policy, learner.params,\n"}
+,{"stream_name":"stderr","time":212.85959398,"data":"        num_trajectories=1024, num_belief_particles=nb,\n"}
+,{"stream_name":"stderr","time":212.859598429,"data":"        corruption_mode=cmode, filter_mode=fmode,\n"}
+,{"stream_name":"stderr","time":212.859602864,"data":"    )\n"}
+,{"stream_name":"stderr","time":212.859607047,"data":"  File \"/kaggle/src/script.py\", line 239, in eval_policy_filter\n"}
+,{"stream_name":"stderr","time":212.85961157,"data":"    rewards, b_errs, ess_ratios, all_states, alphas = run_eval(rng_key)\n"}
+,{"stream_name":"stderr","time":212.85962049,"data":"                                                      ~~~~~~~~^^^^^^^^^\n"}
+,{"stream_name":"stderr","time":212.859623855,"data":"  File \"/kaggle/src/script.py\", line 231, in run_eval\n"}
+,{"stream_name":"stderr","time":212.859626986,"data":"    init_beliefs, init_trks = jax.vmap(init_belief_fn)(bk, init_obs)\n"}
+,{"stream_name":"stderr","time":212.859630033,"data":"                              ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stderr","time":212.859633072,"data":"  File \"/kaggle/src/script.py\", line 190, in init_belief_fn\n"}
+,{"stream_name":"stderr","time":212.85963603,"data":"    lw, w, _, trk = compute_log_weights(obs, particles, prior_lw, jnp.array(1.0))\n"}
+,{"stream_name":"stderr","time":212.859639145,"data":"                    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stderr","time":212.859642087,"data":"  File \"/kaggle/src/script.py\", line 125, in compute_log_weights\n"}
+,{"stream_name":"stderr","time":212.859645407,"data":"    alpha_t = ess_bisect(quad_ll + log_det, prior_lw)\n"}
+,{"stream_name":"stderr","time":212.859661096,"data":"  File \"/kaggle/src/script.py\", line 88, in ess_bisect\n"}
+,{"stream_name":"stderr","time":212.859663735,"data":"    lo, hi = jax.lax.fori_loop(0, 8, step, (lo, hi))\n"}
+,{"stream_name":"stderr","time":212.85966606,"data":"             ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stderr","time":212.859668366,"data":"  File \"/kaggle/src/script.py\", line 87, in step\n"}
+,{"stream_name":"stderr","time":212.859670621,"data":"    return jnp.where(ess_at(m) \u003e= target, (m, h), (l, m))\n"}
+,{"stream_name":"stderr","time":212.85967298,"data":"           ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stderr","time":212.859675265,"data":"  File \"/usr/local/lib/python3.13/dist-packages/jax/_src/numpy/lax_numpy.py\", line 2796, in where\n"}
+,{"stream_name":"stderr","time":212.859677764,"data":"    util.check_arraylike(\"where\", condition, x, y)\n"}
+,{"stream_name":"stderr","time":212.859680058,"data":"    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stderr","time":212.859682328,"data":"  File \"/usr/local/lib/python3.13/dist-packages/jax/_src/numpy/util.py\", line 182, in check_arraylike\n"}
+,{"stream_name":"stderr","time":212.859697075,"data":"    raise TypeError(msg.format(fun_name, type(arg), pos))\n"}
+,{"stream_name":"stderr","time":212.85970113,"data":"TypeError: where requires ndarray or scalar arguments, got \u003cclass 'tuple'\u003e at position 1.\n"}
+,{"stream_name":"stderr","time":212.859704974,"data":"--------------------\n"}
+,{"stream_name":"stderr","time":212.859708595,"data":"For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stderr","time":220.824970615,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":220.824996213,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":221.060182281,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":221.060204915,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":221.866735035,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":222.46096436,"data":"[NbConvertApp] Writing 362347 bytes to __results__.html\n"}
+]

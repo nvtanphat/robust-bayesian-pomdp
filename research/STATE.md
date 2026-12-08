@@ -1,0 +1,48 @@
+# Research State
+
+Last updated: 2026-12-08 (G12 Complete -> FINAL GO, No G13 Required)
+
+## Contract
+- Research mode / authorized actions / budget (`research/config.yaml`): `REPRODUCTION_AND_PILOT` (local read/write + Kaggle CLI T4 execution on `qucthai` & `khnhduyhua`; **G12 complete, execution concluded**).
+- Working title: *Epistemic-Normalized Deadzone-Gated Covariance Scaling for Misspecification-Robust Active Perception in Continuous SMC-POMDPs*.
+- Research question (locked): Under heteroscedastic observation misspecification (heavy-tailed outliers, scale mismatch) in continuous active-perception POMDPs (`P3O` / `PF-MCTQ`), why do both standard Bayes SMC and static robustification (`student_t`, static tempering) fail or degrade clean/inlier performance, and can causal predictive-NIS deadzone-gated covariance scaling ($\alpha_t$) prevent collapse while preserving active information gathering?
+- Contribution type: Diagnostic failure reproduction + principled causal covariance-scaling SMC method (`M2_asg_nis_dz`).
+- Primary metric, direction and unit of analysis: Expected cumulative task return & belief RMSE (higher return / lower error; per training seed & multi-episode evaluation).
+- Constraints: Local CPU (Python 3.12, `torch 2.13+cpu`), Kaggle Tesla T4 GPU (`qucthai` & `khnhduyhua`), zero paid APIs, open-source only.
+
+## Current position
+- Current gate: **G12 Complete — `FINAL GO` (`D1–D8` Resolved, `54`-Paper Full-Text/Metadata Audit Complete, No `G13` Required)**
+- Final locked method: `M2_asg_nis_dz` (`tau_fast=3.0`, `tau_slow=1.8`, `gamma_up=0.20`, `gamma_down=0.50`, `c_cap=25.0`, `alpha_min=0.05`, unscaled `log_det`, algebraically equivalent to adaptive scalar covariance inflation $R_t(s)=R(s)/\alpha_t$).
+- Final reports: `research/G12_FINAL_VALIDATION.md`, `research/GO_NO_GO_REPORT.md`, `research/FINAL_CONTRIBUTIONS.md`, `research/FINAL_SCIENTIFIC_AUDIT.md`, `research/LITERATURE_REVIEW.md`, `research/LITERATURE_REVIEW.csv` (`54` papers × `21` cols), `research/PRIOR_ART_AUDIT.md`.
+
+## Decision log (append-only)
+| Date | Gate | Decision | Evidence | Notes |
+|---|---|---|---|---|
+| 2026-12-07 | Prior G0/G3 | `NO-GO` (`Bayesian-Conformal` `BMA_DiscBayes`) | `SCIENTIFIC_AUDIT.md`, `DECISION_LOG.md` | Underperforms `Fixed_0.95` & `ACI`; overlaps `arXiv:2607.20239`. Preserved as retired. |
+| 2026-12-08 | Prior Toy Fallback | `Coursework-Only` (`src/lightdark_pomdp_pilot.py`) | `research/reports/2026-12-08_lightdark_pomdp.md` | Pure NumPy heuristic toy; insufficient for serious research/CV/paper goal. |
+| 2026-12-08 | G0 Restart | **Screen 15+ candidates -> Top 3 Routes -> Recommend Route 1 (`P3O` + `PF-MCTQ`)** | `research/candidates.csv`, `research/literature_matrix.csv`, `research/reports/2026-12-08_g0_topic_selection.md` | Full literature, code, counter-evidence, and T4 feasibility audit completed. |
+| 2026-12-08 | G1-G3 Screen | **`NO-GO` Route 2 (`COPEx`) / `GO` Route 1 (`P3O` + `PF-MCTQ`)** | `outputs/copex_g1_g3_screen_v3/copex_g1_g3_results.json`, `outputs/p3o_g1_g3_screen/p3o_g1_g3_results.json`, `outputs/pfcontrol_smoke_v2/pfcontrol_smoke_results.json` | `COPEx` `CES B=100 L=0` took `579.18s` (3 trials) & `L=1` timed out `600s` (1 trial) on T4. `P3O` trains in `85-112s`/seed; `ESS` is blind to misspecification while static robustifiers hurt `light-dark-2d` outliers (`-15.49/-14.06` vs `-12.21`). `pf_control` passed `129/129` active tests (`9 skipped`) + `CartPole` & `MuJoCo Ant` (`eval_mean_return=892.34`). |
+
+## Ideas considered (Scoring: Evidence / Significance / Novelty / Feasibility / Identifiability / Headroom / Venue, 1-5)
+| Idea / Route | Scores (E/S/N/F/I/H/V) | Status | Kill or keep reason |
+|---|---|---|---|
+| **Route 1: Robust & Learned-Model SMC-POMDPs (`P3O` + `PF-MCTQ`)** | `5/5/4/5/5/4/5` (33) | **KEEP (TOP 1)** | Official JAX code verified; T4 smoke already ran (`2.15s/ep`); crisp failures (oracle likelihood collapse + `d=0` QMDP active-sensing myopia); top CV/paper upside. |
+| **Route 2: Robust Constrained Sequential BED (`COPEx` + `Maximin BED` + `POLAR`)** | `4/4/3/5/4/4/5` (29) | **KEEP (TOP 2)** | Official PyTorch repos + ckpts verified; real `HPO-B`/`Dockstring` benchmarks; higher scoop risk due to dense Oxford/Aalto/Helsinki 2025-26 output. |
+| **Route 3: Visual/Factored Active Inference (`rho_aif` + `SR-AIF`)** | `4/4/3/3/4/3/4` (25) | **KEEP (BACKUP 3)** | `rho_aif` is discrete CPU tabular; `SR-AIF` requires headless MuJoCo pixel rendering & lacks strong SMC POMDP comparators. |
+| **Route 4: Epistemic World Models (`LeWM` vs `DreamerV3`, `2611.34830`)** | `4/5/3/2/3/3/4` (24) | KILL | No public repo released in preprint; 10 pixel-control world models exceed lightweight T4 screening budget. |
+| **Route 5: Visual Perception-Based Beliefs (`PBP`, `2602.05679`)** | `3/3/3/3/3/3/3` (21) | KILL | Tabular discrete HSVI solver; `POMCP` baseline degraded; repo link external/unverified. |
+| **Route 6: Offline `BA-MCTS` (`2410.11234`, `Offline-RL-Kit`)** | `4/4/2/2/3/2/4` (21) | KILL | Saturated D4RL MuJoCo leaderboard (`80.3` across 19 baselines); C++ build + GDrive ckpts; Tokamak simulator restricted. |
+| **Route 7: `ESCORT` SVGD Belief (`2510.21107`)** | `4/4/3/2/3/3/4` (23) | KILL | Requires Python>=3.14 & PyTorch>=2.11; no end-to-end policy learning; known model only. |
+| **Route 8: `GenNBV` / `Hestia-NBV` (3D NBV)** | `3/4/3/1/2/3/4` (20) | KILL | Requires NVIDIA Isaac Sim / Isaac Gym (blocked on Kaggle T4 headless container). |
+| **Route 9: `TRU-POMDP` / `ROMA` / `BOPRO` / `BED-LLM` / `Pinductor`** | `3/4/2/1/2/3/3` (18) | KILL | Requires paid LLM APIs or >7B LLM training/inference loops. |
+| **Route 10: `Bayesian-Conformal` (`BMA_DiscBayes`)** | `1/3/1/5/4/1/2` (17) | KILLED (Prior) | Reproduced locally: loses to `Fixed_0.95` & `ACI`; overlaps `arXiv:2607.20239`. |
+
+## Verified assets
+| Asset | Version / Commit | Verification evidence | Status |
+|---|---|---|---|
+| `Sahel13/particle-pomdp` (`P3O`) | `main` (`external/particle-pomdp/`) | Read `ppomdp/`, `envs/`; Kaggle T4 smoke log `outputs/p3o_smoke/p3o-smoke.log` | VERIFIED |
+| `pypomp/pf_control` (`PF-MCTQ`) | `main` (needs `pypomp@96fe070`) | Inspected GitHub tree, `README.md`, `configs/mujoco_ant_no_position.yaml` | VERIFIED (online) |
+| `yujiag21/COPEx` | `budget-al` | Inspected GitHub tree, `requirements.txt`, `multi_step_lookahead.py` | VERIFIED (online) |
+| `huangdaolang/POLAR` | `main` | Inspected GitHub tree, `pyproject.toml`, `docs/experiment_recipes.md` | VERIFIED (online) |
+| `PatrickAllenCooper/rho_aif` | `main` | Inspected GitHub `README.md`, `requirements.txt` | VERIFIED (online) |
+| Kaggle CLI (`qucthai`) | `v2.2.4` | `kaggle kernels list --mine` returned HTTP 200 & user kernels | VERIFIED |

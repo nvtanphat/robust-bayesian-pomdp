@@ -1,0 +1,108 @@
+[{"stream_name":"stderr","time":1.884937622,"data":"Cloning into '/kaggle/temp/particle-pomdp'...\n"}
+,{"stream_name":"stderr","time":20.241325336,"data":"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\n"}
+,{"stream_name":"stderr","time":20.241379041,"data":"dopamine-rl 4.1.2 requires gym\u003c=0.25.2, but you have gym 0.26.2 which is incompatible.\n"}
+,{"stream_name":"stderr","time":20.241386917,"data":"ydf 0.15.0 requires protobuf\u003c7.0.0,\u003e=5.29.1, but you have protobuf 7.36.2 which is incompatible.\n"}
+,{"stream_name":"stdout","time":86.957121714,"data":"=== G9 Protocol A | seed=0 ===\n"}
+,{"stream_name":"stdout","time":189.184675278,"data":"  [ProtA] s=0 clean             | standard_bayes  -\u003e ret=-11.50, strip=0.018, t_strip=1.50, frr=0.000\n"}
+,{"stream_name":"stdout","time":198.842968118,"data":"  [ProtA] s=0 clean             | student_t_nu2.5 -\u003e ret=-14.31, strip=0.019, t_strip=1.58, frr=0.000\n"}
+,{"stream_name":"stdout","time":208.502388012,"data":"  [ProtA] s=0 clean             | tempered_a0.25  -\u003e ret=-12.76, strip=0.019, t_strip=1.74, frr=1.000\n"}
+,{"stream_name":"stdout","time":218.58959909,"data":"  [ProtA] s=0 clean             | beta_div_0.2    -\u003e ret=-13.40, strip=0.019, t_strip=1.74, frr=0.000\n"}
+,{"stream_name":"stdout","time":228.794043823,"data":"  [ProtA] s=0 clean             | asg_nis         -\u003e ret=-13.86, strip=0.018, t_strip=1.50, frr=0.010\n"}
+,{"stream_name":"stdout","time":239.125098762,"data":"  [ProtA] s=0 outlier_20pct     | standard_bayes  -\u003e ret=-12.91, strip=0.017, t_strip=1.47, frr=0.000\n"}
+,{"stream_name":"stdout","time":249.348388725,"data":"  [ProtA] s=0 outlier_20pct     | student_t_nu2.5 -\u003e ret=-19.74, strip=0.017, t_strip=1.41, frr=0.000\n"}
+,{"stream_name":"stdout","time":259.900476878,"data":"  [ProtA] s=0 outlier_20pct     | tempered_a0.25  -\u003e ret=-13.34, strip=0.019, t_strip=1.79, frr=1.000\n"}
+,{"stream_name":"stdout","time":270.224572467,"data":"  [ProtA] s=0 outlier_20pct     | beta_div_0.2    -\u003e ret=-14.20, strip=0.019, t_strip=1.79, frr=0.000\n"}
+,{"stream_name":"stdout","time":280.816936496,"data":"  [ProtA] s=0 outlier_20pct     | asg_nis         -\u003e ret=-18.14, strip=0.017, t_strip=1.47, frr=0.019\n"}
+,{"stream_name":"stdout","time":290.872811047,"data":"  [ProtA] s=0 scale_mismatch_3x | standard_bayes  -\u003e ret=-65.92, strip=0.112, t_strip=21.35, frr=0.000\n"}
+,{"stream_name":"stdout","time":301.087329337,"data":"  [ProtA] s=0 scale_mismatch_3x | student_t_nu2.5 -\u003e ret=-38.58, strip=0.031, t_strip=11.78, frr=0.000\n"}
+,{"stream_name":"stdout","time":310.956439901,"data":"  [ProtA] s=0 scale_mismatch_3x | tempered_a0.25  -\u003e ret=-49.05, strip=0.042, t_strip=15.09, frr=1.000\n"}
+,{"stream_name":"stdout","time":320.911021572,"data":"  [ProtA] s=0 scale_mismatch_3x | beta_div_0.2    -\u003e ret=-33.22, strip=0.029, t_strip=10.87, frr=0.000\n"}
+,{"stream_name":"stdout","time":330.963584685,"data":"  [ProtA] s=0 scale_mismatch_3x | asg_nis         -\u003e ret=-28.10, strip=0.021, t_strip=2.23, frr=0.089\n"}
+,{"stream_name":"stdout","time":330.967335225,"data":"=== G9 Protocol A | seed=1 ===\n"}
+,{"stream_name":"stdout","time":424.666842689,"data":"  [ProtA] s=1 clean             | standard_bayes  -\u003e ret=-11.70, strip=0.224, t_strip=7.82, frr=0.000\n"}
+,{"stream_name":"stdout","time":434.69080239,"data":"  [ProtA] s=1 clean             | student_t_nu2.5 -\u003e ret=-11.59, strip=0.217, t_strip=7.79, frr=0.000\n"}
+,{"stream_name":"stdout","time":444.830370293,"data":"  [ProtA] s=1 clean             | tempered_a0.25  -\u003e ret=-13.71, strip=0.257, t_strip=7.95, frr=1.000\n"}
+,{"stream_name":"stdout","time":455.381991095,"data":"  [ProtA] s=1 clean             | beta_div_0.2    -\u003e ret=-13.48, strip=0.258, t_strip=7.97, frr=0.000\n"}
+,{"stream_name":"stdout","time":465.812359064,"data":"  [ProtA] s=1 clean             | asg_nis         -\u003e ret=-12.04, strip=0.220, t_strip=7.80, frr=0.262\n"}
+,{"stream_name":"stdout","time":476.356248013,"data":"  [ProtA] s=1 outlier_20pct     | standard_bayes  -\u003e ret=-12.00, strip=0.225, t_strip=7.86, frr=0.000\n"}
+,{"stream_name":"stdout","time":486.917426545,"data":"  [ProtA] s=1 outlier_20pct     | student_t_nu2.5 -\u003e ret=-12.40, strip=0.232, t_strip=7.88, frr=0.000\n"}
+,{"stream_name":"stdout","time":497.914664392,"data":"  [ProtA] s=1 outlier_20pct     | tempered_a0.25  -\u003e ret=-14.20, strip=0.269, t_strip=8.09, frr=1.000\n"}
+,{"stream_name":"stdout","time":508.487848837,"data":"  [ProtA] s=1 outlier_20pct     | beta_div_0.2    -\u003e ret=-13.55, strip=0.260, t_strip=7.98, frr=0.000\n"}
+,{"stream_name":"stdout","time":519.161923946,"data":"  [ProtA] s=1 outlier_20pct     | asg_nis         -\u003e ret=-12.76, strip=0.226, t_strip=7.85, frr=0.402\n"}
+,{"stream_name":"stdout","time":529.157710019,"data":"  [ProtA] s=1 scale_mismatch_3x | standard_bayes  -\u003e ret=-51.43, strip=0.337, t_strip=10.17, frr=0.000\n"}
+,{"stream_name":"stdout","time":539.593596342,"data":"  [ProtA] s=1 scale_mismatch_3x | student_t_nu2.5 -\u003e ret=-29.06, strip=0.271, t_strip=8.36, frr=0.000\n"}
+,{"stream_name":"stdout","time":549.624385598,"data":"  [ProtA] s=1 scale_mismatch_3x | tempered_a0.25  -\u003e ret=-40.50, strip=0.300, t_strip=8.81, frr=1.000\n"}
+,{"stream_name":"stdout","time":559.950673967,"data":"  [ProtA] s=1 scale_mismatch_3x | beta_div_0.2    -\u003e ret=-29.70, strip=0.259, t_strip=8.20, frr=0.000\n"}
+,{"stream_name":"stdout","time":570.340083967,"data":"  [ProtA] s=1 scale_mismatch_3x | asg_nis         -\u003e ret=-24.57, strip=0.267, t_strip=8.27, frr=0.254\n"}
+,{"stream_name":"stdout","time":570.3470247,"data":"=== G9 Protocol A | seed=2 ===\n"}
+,{"stream_name":"stdout","time":664.342072534,"data":"  [ProtA] s=2 clean             | standard_bayes  -\u003e ret=-10.74, strip=0.318, t_strip=8.21, frr=0.000\n"}
+,{"stream_name":"stdout","time":674.37960758,"data":"  [ProtA] s=2 clean             | student_t_nu2.5 -\u003e ret=-10.93, strip=0.323, t_strip=8.28, frr=0.000\n"}
+,{"stream_name":"stdout","time":684.582327829,"data":"  [ProtA] s=2 clean             | tempered_a0.25  -\u003e ret=-12.67, strip=0.417, t_strip=8.70, frr=1.000\n"}
+,{"stream_name":"stdout","time":694.624207417,"data":"  [ProtA] s=2 clean             | beta_div_0.2    -\u003e ret=-12.24, strip=0.418, t_strip=8.72, frr=0.000\n"}
+,{"stream_name":"stdout","time":705.178786664,"data":"  [ProtA] s=2 clean             | asg_nis         -\u003e ret=-11.04, strip=0.308, t_strip=8.10, frr=0.231\n"}
+,{"stream_name":"stdout","time":715.789891039,"data":"  [ProtA] s=2 outlier_20pct     | standard_bayes  -\u003e ret=-12.04, strip=0.312, t_strip=8.11, frr=0.000\n"}
+,{"stream_name":"stdout","time":726.473512345,"data":"  [ProtA] s=2 outlier_20pct     | student_t_nu2.5 -\u003e ret=-11.80, strip=0.300, t_strip=7.97, frr=0.000\n"}
+,{"stream_name":"stdout","time":737.581265689,"data":"  [ProtA] s=2 outlier_20pct     | tempered_a0.25  -\u003e ret=-14.56, strip=0.417, t_strip=8.70, frr=1.000\n"}
+,{"stream_name":"stdout","time":748.439968663,"data":"  [ProtA] s=2 outlier_20pct     | beta_div_0.2    -\u003e ret=-12.74, strip=0.416, t_strip=8.68, frr=0.000\n"}
+,{"stream_name":"stdout","time":759.468566534,"data":"  [ProtA] s=2 outlier_20pct     | asg_nis         -\u003e ret=-12.60, strip=0.300, t_strip=7.95, frr=0.425\n"}
+,{"stream_name":"stdout","time":769.656319837,"data":"  [ProtA] s=2 scale_mismatch_3x | standard_bayes  -\u003e ret=-44.35, strip=0.521, t_strip=10.00, frr=0.000\n"}
+,{"stream_name":"stdout","time":780.144383873,"data":"  [ProtA] s=2 scale_mismatch_3x | student_t_nu2.5 -\u003e ret=-24.23, strip=0.493, t_strip=9.31, frr=0.000\n"}
+,{"stream_name":"stdout","time":790.161241256,"data":"  [ProtA] s=2 scale_mismatch_3x | tempered_a0.25  -\u003e ret=-38.24, strip=0.512, t_strip=9.45, frr=1.000\n"}
+,{"stream_name":"stdout","time":800.398513322,"data":"  [ProtA] s=2 scale_mismatch_3x | beta_div_0.2    -\u003e ret=-28.12, strip=0.480, t_strip=9.16, frr=0.000\n"}
+,{"stream_name":"stdout","time":810.684251844,"data":"  [ProtA] s=2 scale_mismatch_3x | asg_nis         -\u003e ret=-21.36, strip=0.476, t_strip=9.22, frr=0.306\n"}
+,{"stream_name":"stdout","time":810.691067406,"data":"=== G9 Protocol B | train_filter=standard_bayes | seed=0 ===\n"}
+,{"stream_name":"stdout","time":904.193507143,"data":"  [ProtB] tf=standard_bayes  s=0 clean             -\u003e ret=-11.50, strip=0.018, succ=0.394\n"}
+,{"stream_name":"stdout","time":914.666364983,"data":"  [ProtB] tf=standard_bayes  s=0 outlier_20pct     -\u003e ret=-12.91, strip=0.017, succ=0.334\n"}
+,{"stream_name":"stdout","time":924.684313441,"data":"  [ProtB] tf=standard_bayes  s=0 scale_mismatch_3x -\u003e ret=-65.92, strip=0.112, succ=0.001\n"}
+,{"stream_name":"stdout","time":924.690923543,"data":"=== G9 Protocol B | train_filter=standard_bayes | seed=1 ===\n"}
+,{"stream_name":"stdout","time":1018.28409617,"data":"  [ProtB] tf=standard_bayes  s=1 clean             -\u003e ret=-11.70, strip=0.224, succ=0.377\n"}
+,{"stream_name":"stdout","time":1029.017399169,"data":"  [ProtB] tf=standard_bayes  s=1 outlier_20pct     -\u003e ret=-12.00, strip=0.225, succ=0.368\n"}
+,{"stream_name":"stdout","time":1039.146377298,"data":"  [ProtB] tf=standard_bayes  s=1 scale_mismatch_3x -\u003e ret=-51.43, strip=0.337, succ=0.018\n"}
+,{"stream_name":"stdout","time":1039.152944814,"data":"=== G9 Protocol B | train_filter=standard_bayes | seed=2 ===\n"}
+,{"stream_name":"stdout","time":1132.62887138,"data":"  [ProtB] tf=standard_bayes  s=2 clean             -\u003e ret=-10.74, strip=0.318, succ=0.415\n"}
+,{"stream_name":"stdout","time":1143.237413876,"data":"  [ProtB] tf=standard_bayes  s=2 outlier_20pct     -\u003e ret=-12.04, strip=0.312, succ=0.395\n"}
+,{"stream_name":"stdout","time":1153.55257913,"data":"  [ProtB] tf=standard_bayes  s=2 scale_mismatch_3x -\u003e ret=-44.35, strip=0.521, succ=0.024\n"}
+,{"stream_name":"stdout","time":1153.558589265,"data":"=== G9 Protocol B | train_filter=student_t_nu2.5 | seed=0 ===\n"}
+,{"stream_name":"stdout","time":1247.633145168,"data":"  [ProtB] tf=student_t_nu2.5 s=0 clean             -\u003e ret=-13.93, strip=0.029, succ=0.312\n"}
+,{"stream_name":"stdout","time":1258.430828865,"data":"  [ProtB] tf=student_t_nu2.5 s=0 outlier_20pct     -\u003e ret=-18.22, strip=0.035, succ=0.207\n"}
+,{"stream_name":"stdout","time":1268.969895924,"data":"  [ProtB] tf=student_t_nu2.5 s=0 scale_mismatch_3x -\u003e ret=-34.53, strip=0.076, succ=0.055\n"}
+,{"stream_name":"stdout","time":1268.976786223,"data":"=== G9 Protocol B | train_filter=student_t_nu2.5 | seed=1 ===\n"}
+,{"stream_name":"stdout","time":1362.988837596,"data":"  [ProtB] tf=student_t_nu2.5 s=1 clean             -\u003e ret=-16.56, strip=0.016, succ=0.245\n"}
+,{"stream_name":"stdout","time":1373.844912832,"data":"  [ProtB] tf=student_t_nu2.5 s=1 outlier_20pct     -\u003e ret=-20.32, strip=0.016, succ=0.201\n"}
+,{"stream_name":"stdout","time":1384.179619501,"data":"  [ProtB] tf=student_t_nu2.5 s=1 scale_mismatch_3x -\u003e ret=-34.83, strip=0.021, succ=0.067\n"}
+,{"stream_name":"stdout","time":1384.185973359,"data":"=== G9 Protocol B | train_filter=student_t_nu2.5 | seed=2 ===\n"}
+,{"stream_name":"stdout","time":1479.135949643,"data":"  [ProtB] tf=student_t_nu2.5 s=2 clean             -\u003e ret=-17.71, strip=0.021, succ=0.245\n"}
+,{"stream_name":"stdout","time":1490.031621389,"data":"  [ProtB] tf=student_t_nu2.5 s=2 outlier_20pct     -\u003e ret=-23.10, strip=0.021, succ=0.157\n"}
+,{"stream_name":"stdout","time":1500.379115832,"data":"  [ProtB] tf=student_t_nu2.5 s=2 scale_mismatch_3x -\u003e ret=-26.34, strip=0.021, succ=0.135\n"}
+,{"stream_name":"stdout","time":1500.385934437,"data":"=== G9 Protocol B | train_filter=tempered_a0.25 | seed=0 ===\n"}
+,{"stream_name":"stdout","time":1595.002846305,"data":"  [ProtB] tf=tempered_a0.25  s=0 clean             -\u003e ret=-13.73, strip=0.016, succ=0.312\n"}
+,{"stream_name":"stdout","time":1605.689733273,"data":"  [ProtB] tf=tempered_a0.25  s=0 outlier_20pct     -\u003e ret=-14.12, strip=0.016, succ=0.308\n"}
+,{"stream_name":"stdout","time":1615.848979469,"data":"  [ProtB] tf=tempered_a0.25  s=0 scale_mismatch_3x -\u003e ret=-48.10, strip=0.041, succ=0.020\n"}
+,{"stream_name":"stdout","time":1615.85523368,"data":"=== G9 Protocol B | train_filter=tempered_a0.25 | seed=1 ===\n"}
+,{"stream_name":"stdout","time":1710.040544649,"data":"  [ProtB] tf=tempered_a0.25  s=1 clean             -\u003e ret=-15.74, strip=0.016, succ=0.272\n"}
+,{"stream_name":"stdout","time":1720.936248514,"data":"  [ProtB] tf=tempered_a0.25  s=1 outlier_20pct     -\u003e ret=-15.58, strip=0.016, succ=0.279\n"}
+,{"stream_name":"stdout","time":1731.699670098,"data":"  [ProtB] tf=tempered_a0.25  s=1 scale_mismatch_3x -\u003e ret=-50.35, strip=0.042, succ=0.019\n"}
+,{"stream_name":"stdout","time":1731.706771129,"data":"=== G9 Protocol B | train_filter=tempered_a0.25 | seed=2 ===\n"}
+,{"stream_name":"stdout","time":1826.007209198,"data":"  [ProtB] tf=tempered_a0.25  s=2 clean             -\u003e ret=-12.66, strip=0.336, succ=0.321\n"}
+,{"stream_name":"stdout","time":1836.761488487,"data":"  [ProtB] tf=tempered_a0.25  s=2 outlier_20pct     -\u003e ret=-13.73, strip=0.326, succ=0.319\n"}
+,{"stream_name":"stdout","time":1847.063096287,"data":"  [ProtB] tf=tempered_a0.25  s=2 scale_mismatch_3x -\u003e ret=-38.51, strip=0.504, succ=0.031\n"}
+,{"stream_name":"stdout","time":1847.070416153,"data":"=== G9 Protocol B | train_filter=asg_nis_inst | seed=0 ===\n"}
+,{"stream_name":"stdout","time":1941.922709237,"data":"  [ProtB] tf=asg_nis_inst    s=0 clean             -\u003e ret=-13.54, strip=0.022, succ=0.323\n"}
+,{"stream_name":"stdout","time":1952.753922105,"data":"  [ProtB] tf=asg_nis_inst    s=0 outlier_20pct     -\u003e ret=-16.91, strip=0.027, succ=0.237\n"}
+,{"stream_name":"stdout","time":1963.163415083,"data":"  [ProtB] tf=asg_nis_inst    s=0 scale_mismatch_3x -\u003e ret=-25.04, strip=0.048, succ=0.110\n"}
+,{"stream_name":"stdout","time":1963.170611493,"data":"=== G9 Protocol B | train_filter=asg_nis_inst | seed=1 ===\n"}
+,{"stream_name":"stdout","time":2057.410704163,"data":"  [ProtB] tf=asg_nis_inst    s=1 clean             -\u003e ret=-15.27, strip=0.016, succ=0.283\n"}
+,{"stream_name":"stdout","time":2068.21205312,"data":"  [ProtB] tf=asg_nis_inst    s=1 outlier_20pct     -\u003e ret=-18.00, strip=0.016, succ=0.232\n"}
+,{"stream_name":"stdout","time":2078.609532908,"data":"  [ProtB] tf=asg_nis_inst    s=1 scale_mismatch_3x -\u003e ret=-28.16, strip=0.018, succ=0.111\n"}
+,{"stream_name":"stdout","time":2078.617476154,"data":"=== G9 Protocol B | train_filter=asg_nis_inst | seed=2 ===\n"}
+,{"stream_name":"stdout","time":2172.528313502,"data":"  [ProtB] tf=asg_nis_inst    s=2 clean             -\u003e ret=-12.59, strip=0.079, succ=0.355\n"}
+,{"stream_name":"stdout","time":2183.274501046,"data":"  [ProtB] tf=asg_nis_inst    s=2 outlier_20pct     -\u003e ret=-14.50, strip=0.073, succ=0.299\n"}
+,{"stream_name":"stdout","time":2194.137278785,"data":"  [ProtB] tf=asg_nis_inst    s=2 scale_mismatch_3x -\u003e ret=-25.62, strip=0.159, succ=0.097\n"}
+,{"stream_name":"stdout","time":2194.144364491,"data":"P3O G9 ACTIVE PERCEPTION DONE.\n"}
+,{"stream_name":"stderr","time":2208.658672557,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":2208.658717439,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":2209.04631095,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":2209.046351782,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":2210.058306334,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":2210.702049597,"data":"[NbConvertApp] Writing 359881 bytes to __results__.html\n"}
+]

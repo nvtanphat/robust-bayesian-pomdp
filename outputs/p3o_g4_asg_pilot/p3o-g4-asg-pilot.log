@@ -1,0 +1,120 @@
+[{"stream_name":"stderr","time":0.797197813,"data":"Cloning into '/kaggle/temp/particle-pomdp'...\n"}
+,{"stream_name":"stderr","time":17.56222563,"data":"ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.\n"}
+,{"stream_name":"stderr","time":17.56225737,"data":"dopamine-rl 4.1.2 requires gym\u003c=0.25.2, but you have gym 0.26.2 which is incompatible.\n"}
+,{"stream_name":"stderr","time":17.562264591,"data":"ydf 0.15.0 requires protobuf\u003c7.0.0,\u003e=5.29.1, but you have protobuf 7.36.2 which is incompatible.\n"}
+,{"stream_name":"stdout","time":51.716385368,"data":"=== Training P3O Attention | light-dark-2d | seed=0 ===\n"}
+,{"stream_name":"stdout","time":153.316106736,"data":"  trained 503936 steps in 101.6s | eval_ret=-11.76\n"}
+,{"stream_name":"stdout","time":162.450488792,"data":"  [G4] light-dark-2d s=0 clean             | standard_bayes  -\u003e ret=-11.07, b_rmse=1.166, col=0.204, alpha=1.000\n"}
+,{"stream_name":"stdout","time":171.47443173,"data":"  [G4] light-dark-2d s=0 clean             | student_t_nu2.5 -\u003e ret=-14.73, b_rmse=1.299, col=0.297, alpha=1.000\n"}
+,{"stream_name":"stdout","time":180.898568343,"data":"  [G4] light-dark-2d s=0 clean             | tempered_a0.25  -\u003e ret=-13.10, b_rmse=1.247, col=0.234, alpha=0.250\n"}
+,{"stream_name":"stdout","time":190.158031259,"data":"  [G4] light-dark-2d s=0 clean             | asg_full_tau3   -\u003e ret=-12.49, b_rmse=1.197, col=0.220, alpha=0.991\n"}
+,{"stream_name":"stdout","time":199.415384698,"data":"  [G4] light-dark-2d s=0 clean             | asg_quad_tau3   -\u003e ret=-12.20, b_rmse=1.195, col=0.218, alpha=0.991\n"}
+,{"stream_name":"stdout","time":209.133113602,"data":"  [G4] light-dark-2d s=0 outlier_10pct     | standard_bayes  -\u003e ret=-12.19, b_rmse=1.206, col=0.214, alpha=1.000\n"}
+,{"stream_name":"stdout","time":219.15947209,"data":"  [G4] light-dark-2d s=0 outlier_10pct     | student_t_nu2.5 -\u003e ret=-17.09, b_rmse=1.368, col=0.379, alpha=1.000\n"}
+,{"stream_name":"stdout","time":228.789456673,"data":"  [G4] light-dark-2d s=0 outlier_10pct     | tempered_a0.25  -\u003e ret=-12.87, b_rmse=1.234, col=0.221, alpha=0.250\n"}
+,{"stream_name":"stdout","time":238.547822907,"data":"  [G4] light-dark-2d s=0 outlier_10pct     | asg_full_tau3   -\u003e ret=-12.32, b_rmse=1.212, col=0.230, alpha=0.990\n"}
+,{"stream_name":"stdout","time":248.614317042,"data":"  [G4] light-dark-2d s=0 outlier_10pct     | asg_quad_tau3   -\u003e ret=-12.48, b_rmse=1.202, col=0.218, alpha=0.989\n"}
+,{"stream_name":"stdout","time":258.252823107,"data":"  [G4] light-dark-2d s=0 outlier_20pct     | standard_bayes  -\u003e ret=-13.25, b_rmse=1.238, col=0.250, alpha=1.000\n"}
+,{"stream_name":"stdout","time":268.055985659,"data":"  [G4] light-dark-2d s=0 outlier_20pct     | student_t_nu2.5 -\u003e ret=-19.57, b_rmse=1.447, col=0.481, alpha=1.000\n"}
+,{"stream_name":"stdout","time":277.731426162,"data":"  [G4] light-dark-2d s=0 outlier_20pct     | tempered_a0.25  -\u003e ret=-13.10, b_rmse=1.238, col=0.246, alpha=0.250\n"}
+,{"stream_name":"stdout","time":287.762779006,"data":"  [G4] light-dark-2d s=0 outlier_20pct     | asg_full_tau3   -\u003e ret=-13.80, b_rmse=1.265, col=0.273, alpha=0.989\n"}
+,{"stream_name":"stdout","time":297.576393326,"data":"  [G4] light-dark-2d s=0 outlier_20pct     | asg_quad_tau3   -\u003e ret=-13.48, b_rmse=1.240, col=0.278, alpha=0.989\n"}
+,{"stream_name":"stdout","time":309.245966409,"data":"  [G4] light-dark-2d s=0 student_t_df2.5   | standard_bayes  -\u003e ret=-30.41, b_rmse=1.838, col=0.681, alpha=1.000\n"}
+,{"stream_name":"stdout","time":320.90033408,"data":"  [G4] light-dark-2d s=0 student_t_df2.5   | student_t_nu2.5 -\u003e ret=-13.27, b_rmse=1.251, col=0.253, alpha=1.000\n"}
+,{"stream_name":"stdout","time":332.747766995,"data":"  [G4] light-dark-2d s=0 student_t_df2.5   | tempered_a0.25  -\u003e ret=-27.59, b_rmse=1.724, col=0.613, alpha=0.250\n"}
+,{"stream_name":"stdout","time":344.51359175,"data":"  [G4] light-dark-2d s=0 student_t_df2.5   | asg_full_tau3   -\u003e ret=-20.56, b_rmse=1.573, col=0.472, alpha=0.936\n"}
+,{"stream_name":"stdout","time":356.35198642,"data":"  [G4] light-dark-2d s=0 student_t_df2.5   | asg_quad_tau3   -\u003e ret=-21.08, b_rmse=1.591, col=0.486, alpha=0.936\n"}
+,{"stream_name":"stdout","time":365.80745019,"data":"  [G4] light-dark-2d s=0 scale_mismatch_3x | standard_bayes  -\u003e ret=-66.99, b_rmse=2.736, col=0.979, alpha=1.000\n"}
+,{"stream_name":"stdout","time":375.448109205,"data":"  [G4] light-dark-2d s=0 scale_mismatch_3x | student_t_nu2.5 -\u003e ret=-38.27, b_rmse=2.096, col=0.851, alpha=1.000\n"}
+,{"stream_name":"stdout","time":384.68460528,"data":"  [G4] light-dark-2d s=0 scale_mismatch_3x | tempered_a0.25  -\u003e ret=-49.99, b_rmse=2.436, col=0.938, alpha=0.250\n"}
+,{"stream_name":"stdout","time":394.048542899,"data":"  [G4] light-dark-2d s=0 scale_mismatch_3x | asg_full_tau3   -\u003e ret=-59.06, b_rmse=2.568, col=0.961, alpha=0.857\n"}
+,{"stream_name":"stdout","time":403.24625267,"data":"  [G4] light-dark-2d s=0 scale_mismatch_3x | asg_quad_tau3   -\u003e ret=-56.62, b_rmse=2.551, col=0.944, alpha=0.855\n"}
+,{"stream_name":"stdout","time":403.253058574,"data":"=== Training P3O Attention | light-dark-2d | seed=1 ===\n"}
+,{"stream_name":"stdout","time":495.449385081,"data":"  trained 503936 steps in 92.2s | eval_ret=-11.40\n"}
+,{"stream_name":"stdout","time":504.550860507,"data":"  [G4] light-dark-2d s=1 clean             | standard_bayes  -\u003e ret=-11.27, b_rmse=1.128, col=0.187, alpha=1.000\n"}
+,{"stream_name":"stdout","time":513.719777917,"data":"  [G4] light-dark-2d s=1 clean             | student_t_nu2.5 -\u003e ret=-11.59, b_rmse=1.166, col=0.224, alpha=1.000\n"}
+,{"stream_name":"stdout","time":523.220007623,"data":"  [G4] light-dark-2d s=1 clean             | tempered_a0.25  -\u003e ret=-13.29, b_rmse=1.170, col=0.208, alpha=0.250\n"}
+,{"stream_name":"stdout","time":532.485269083,"data":"  [G4] light-dark-2d s=1 clean             | asg_full_tau3   -\u003e ret=-11.20, b_rmse=1.124, col=0.170, alpha=0.989\n"}
+,{"stream_name":"stdout","time":541.8891047340001,"data":"  [G4] light-dark-2d s=1 clean             | asg_quad_tau3   -\u003e ret=-10.89, b_rmse=1.124, col=0.179, alpha=0.990\n"}
+,{"stream_name":"stdout","time":551.602836901,"data":"  [G4] light-dark-2d s=1 outlier_10pct     | standard_bayes  -\u003e ret=-11.60, b_rmse=1.156, col=0.215, alpha=1.000\n"}
+,{"stream_name":"stdout","time":561.69322275,"data":"  [G4] light-dark-2d s=1 outlier_10pct     | student_t_nu2.5 -\u003e ret=-11.64, b_rmse=1.193, col=0.258, alpha=1.000\n"}
+,{"stream_name":"stdout","time":571.538208397,"data":"  [G4] light-dark-2d s=1 outlier_10pct     | tempered_a0.25  -\u003e ret=-13.51, b_rmse=1.192, col=0.211, alpha=0.250\n"}
+,{"stream_name":"stdout","time":581.419303899,"data":"  [G4] light-dark-2d s=1 outlier_10pct     | asg_full_tau3   -\u003e ret=-11.08, b_rmse=1.120, col=0.188, alpha=0.988\n"}
+,{"stream_name":"stdout","time":591.250609655,"data":"  [G4] light-dark-2d s=1 outlier_10pct     | asg_quad_tau3   -\u003e ret=-11.41, b_rmse=1.134, col=0.197, alpha=0.988\n"}
+,{"stream_name":"stdout","time":601.342103952,"data":"  [G4] light-dark-2d s=1 outlier_20pct     | standard_bayes  -\u003e ret=-12.22, b_rmse=1.165, col=0.207, alpha=1.000\n"}
+,{"stream_name":"stdout","time":611.171222971,"data":"  [G4] light-dark-2d s=1 outlier_20pct     | student_t_nu2.5 -\u003e ret=-11.98, b_rmse=1.238, col=0.284, alpha=1.000\n"}
+,{"stream_name":"stdout","time":620.9520592,"data":"  [G4] light-dark-2d s=1 outlier_20pct     | tempered_a0.25  -\u003e ret=-13.20, b_rmse=1.175, col=0.198, alpha=0.250\n"}
+,{"stream_name":"stdout","time":630.890258895,"data":"  [G4] light-dark-2d s=1 outlier_20pct     | asg_full_tau3   -\u003e ret=-11.18, b_rmse=1.140, col=0.213, alpha=0.986\n"}
+,{"stream_name":"stdout","time":641.126324262,"data":"  [G4] light-dark-2d s=1 outlier_20pct     | asg_quad_tau3   -\u003e ret=-10.90, b_rmse=1.138, col=0.195, alpha=0.986\n"}
+,{"stream_name":"stdout","time":652.665386975,"data":"  [G4] light-dark-2d s=1 student_t_df2.5   | standard_bayes  -\u003e ret=-25.09, b_rmse=1.708, col=0.560, alpha=1.000\n"}
+,{"stream_name":"stdout","time":664.570530639,"data":"  [G4] light-dark-2d s=1 student_t_df2.5   | student_t_nu2.5 -\u003e ret=-11.79, b_rmse=1.178, col=0.199, alpha=1.000\n"}
+,{"stream_name":"stdout","time":676.439552256,"data":"  [G4] light-dark-2d s=1 student_t_df2.5   | tempered_a0.25  -\u003e ret=-22.02, b_rmse=1.564, col=0.517, alpha=0.250\n"}
+,{"stream_name":"stdout","time":688.71083523,"data":"  [G4] light-dark-2d s=1 student_t_df2.5   | asg_full_tau3   -\u003e ret=-18.81, b_rmse=1.485, col=0.414, alpha=0.941\n"}
+,{"stream_name":"stdout","time":700.609268338,"data":"  [G4] light-dark-2d s=1 student_t_df2.5   | asg_quad_tau3   -\u003e ret=-15.69, b_rmse=1.414, col=0.350, alpha=0.939\n"}
+,{"stream_name":"stdout","time":709.995697595,"data":"  [G4] light-dark-2d s=1 scale_mismatch_3x | standard_bayes  -\u003e ret=-50.55, b_rmse=2.530, col=0.957, alpha=1.000\n"}
+,{"stream_name":"stdout","time":719.278637477,"data":"  [G4] light-dark-2d s=1 scale_mismatch_3x | student_t_nu2.5 -\u003e ret=-28.66, b_rmse=1.900, col=0.746, alpha=1.000\n"}
+,{"stream_name":"stdout","time":728.830072422,"data":"  [G4] light-dark-2d s=1 scale_mismatch_3x | tempered_a0.25  -\u003e ret=-40.83, b_rmse=2.291, col=0.929, alpha=0.250\n"}
+,{"stream_name":"stdout","time":738.286277998,"data":"  [G4] light-dark-2d s=1 scale_mismatch_3x | asg_full_tau3   -\u003e ret=-44.68, b_rmse=2.397, col=0.920, alpha=0.875\n"}
+,{"stream_name":"stdout","time":747.663015637,"data":"  [G4] light-dark-2d s=1 scale_mismatch_3x | asg_quad_tau3   -\u003e ret=-41.66, b_rmse=2.317, col=0.913, alpha=0.868\n"}
+,{"stream_name":"stdout","time":747.670120461,"data":"=== Training P3O Attention | triangulation | seed=0 ===\n"}
+,{"stream_name":"stdout","time":841.441421515,"data":"  trained 503936 steps in 93.77s | eval_ret=-73.06\n"}
+,{"stream_name":"stdout","time":850.705161971,"data":"  [G4] triangulation s=0 clean             | standard_bayes  -\u003e ret=-70.14, b_rmse=10.416, col=0.919, alpha=1.000\n"}
+,{"stream_name":"stdout","time":859.795328555,"data":"  [G4] triangulation s=0 clean             | student_t_nu2.5 -\u003e ret=-57.15, b_rmse=10.512, col=0.907, alpha=1.000\n"}
+,{"stream_name":"stdout","time":869.052677167,"data":"  [G4] triangulation s=0 clean             | tempered_a0.25  -\u003e ret=-40.67, b_rmse=11.035, col=0.916, alpha=0.250\n"}
+,{"stream_name":"stdout","time":878.314463626,"data":"  [G4] triangulation s=0 clean             | asg_full_tau3   -\u003e ret=-66.30, b_rmse=10.598, col=0.896, alpha=0.972\n"}
+,{"stream_name":"stdout","time":887.941414782,"data":"  [G4] triangulation s=0 clean             | asg_quad_tau3   -\u003e ret=-68.41, b_rmse=10.606, col=0.921, alpha=0.972\n"}
+,{"stream_name":"stdout","time":897.847627202,"data":"  [G4] triangulation s=0 outlier_10pct     | standard_bayes  -\u003e ret=-132.21, b_rmse=13.210, col=0.952, alpha=1.000\n"}
+,{"stream_name":"stdout","time":907.838562248,"data":"  [G4] triangulation s=0 outlier_10pct     | student_t_nu2.5 -\u003e ret=-56.64, b_rmse=10.784, col=0.919, alpha=1.000\n"}
+,{"stream_name":"stdout","time":917.742326812,"data":"  [G4] triangulation s=0 outlier_10pct     | tempered_a0.25  -\u003e ret=-56.72, b_rmse=12.034, col=0.928, alpha=0.250\n"}
+,{"stream_name":"stdout","time":928.041303469,"data":"  [G4] triangulation s=0 outlier_10pct     | asg_full_tau3   -\u003e ret=-68.82, b_rmse=10.875, col=0.917, alpha=0.916\n"}
+,{"stream_name":"stdout","time":938.067153357,"data":"  [G4] triangulation s=0 outlier_10pct     | asg_quad_tau3   -\u003e ret=-61.07, b_rmse=10.963, col=0.922, alpha=0.916\n"}
+,{"stream_name":"stdout","time":948.015227792,"data":"  [G4] triangulation s=0 outlier_20pct     | standard_bayes  -\u003e ret=-179.51, b_rmse=15.040, col=0.977, alpha=1.000\n"}
+,{"stream_name":"stdout","time":958.009280809,"data":"  [G4] triangulation s=0 outlier_20pct     | student_t_nu2.5 -\u003e ret=-55.92, b_rmse=11.018, col=0.931, alpha=1.000\n"}
+,{"stream_name":"stdout","time":967.943630158,"data":"  [G4] triangulation s=0 outlier_20pct     | tempered_a0.25  -\u003e ret=-65.95, b_rmse=12.434, col=0.952, alpha=0.250\n"}
+,{"stream_name":"stdout","time":978.383663604,"data":"  [G4] triangulation s=0 outlier_20pct     | asg_full_tau3   -\u003e ret=-62.67, b_rmse=10.920, col=0.921, alpha=0.855\n"}
+,{"stream_name":"stdout","time":988.457488583,"data":"  [G4] triangulation s=0 outlier_20pct     | asg_quad_tau3   -\u003e ret=-69.71, b_rmse=11.120, col=0.938, alpha=0.859\n"}
+,{"stream_name":"stdout","time":999.717250123,"data":"  [G4] triangulation s=0 student_t_df2.5   | standard_bayes  -\u003e ret=-113.32, b_rmse=13.010, col=0.951, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1010.916349506,"data":"  [G4] triangulation s=0 student_t_df2.5   | student_t_nu2.5 -\u003e ret=-58.92, b_rmse=10.788, col=0.932, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1022.141435088,"data":"  [G4] triangulation s=0 student_t_df2.5   | tempered_a0.25  -\u003e ret=-48.96, b_rmse=11.269, col=0.942, alpha=0.250\n"}
+,{"stream_name":"stdout","time":1033.871408711,"data":"  [G4] triangulation s=0 student_t_df2.5   | asg_full_tau3   -\u003e ret=-68.25, b_rmse=10.813, col=0.934, alpha=0.902\n"}
+,{"stream_name":"stdout","time":1045.215414304,"data":"  [G4] triangulation s=0 student_t_df2.5   | asg_quad_tau3   -\u003e ret=-69.79, b_rmse=11.141, col=0.918, alpha=0.898\n"}
+,{"stream_name":"stdout","time":1054.468793701,"data":"  [G4] triangulation s=0 scale_mismatch_3x | standard_bayes  -\u003e ret=-196.71, b_rmse=15.469, col=0.980, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1063.652361689,"data":"  [G4] triangulation s=0 scale_mismatch_3x | student_t_nu2.5 -\u003e ret=-81.00, b_rmse=12.893, col=0.970, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1073.09766201,"data":"  [G4] triangulation s=0 scale_mismatch_3x | tempered_a0.25  -\u003e ret=-63.66, b_rmse=12.259, col=0.960, alpha=0.250\n"}
+,{"stream_name":"stdout","time":1082.263371095,"data":"  [G4] triangulation s=0 scale_mismatch_3x | asg_full_tau3   -\u003e ret=-96.14, b_rmse=13.663, col=0.980, alpha=0.663\n"}
+,{"stream_name":"stdout","time":1091.505891057,"data":"  [G4] triangulation s=0 scale_mismatch_3x | asg_quad_tau3   -\u003e ret=-90.54, b_rmse=13.145, col=0.967, alpha=0.663\n"}
+,{"stream_name":"stdout","time":1091.513258905,"data":"=== Training P3O Attention | triangulation | seed=1 ===\n"}
+,{"stream_name":"stdout","time":1181.952173304,"data":"  trained 503936 steps in 90.44s | eval_ret=-64.96\n"}
+,{"stream_name":"stdout","time":1191.32766618,"data":"  [G4] triangulation s=1 clean             | standard_bayes  -\u003e ret=-61.14, b_rmse=10.496, col=0.907, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1200.56608515,"data":"  [G4] triangulation s=1 clean             | student_t_nu2.5 -\u003e ret=-54.76, b_rmse=10.378, col=0.920, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1209.75728982,"data":"  [G4] triangulation s=1 clean             | tempered_a0.25  -\u003e ret=-44.04, b_rmse=11.278, col=0.944, alpha=0.250\n"}
+,{"stream_name":"stdout","time":1219.046613984,"data":"  [G4] triangulation s=1 clean             | asg_full_tau3   -\u003e ret=-61.55, b_rmse=10.567, col=0.905, alpha=0.972\n"}
+,{"stream_name":"stdout","time":1228.723177574,"data":"  [G4] triangulation s=1 clean             | asg_quad_tau3   -\u003e ret=-60.04, b_rmse=10.606, col=0.908, alpha=0.972\n"}
+,{"stream_name":"stdout","time":1238.538690705,"data":"  [G4] triangulation s=1 outlier_10pct     | standard_bayes  -\u003e ret=-114.80, b_rmse=13.109, col=0.964, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1248.431561273,"data":"  [G4] triangulation s=1 outlier_10pct     | student_t_nu2.5 -\u003e ret=-55.85, b_rmse=10.833, col=0.918, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1258.28883656,"data":"  [G4] triangulation s=1 outlier_10pct     | tempered_a0.25  -\u003e ret=-50.24, b_rmse=11.478, col=0.936, alpha=0.250\n"}
+,{"stream_name":"stdout","time":1268.300705537,"data":"  [G4] triangulation s=1 outlier_10pct     | asg_full_tau3   -\u003e ret=-56.22, b_rmse=10.800, col=0.924, alpha=0.920\n"}
+,{"stream_name":"stdout","time":1278.688187419,"data":"  [G4] triangulation s=1 outlier_10pct     | asg_quad_tau3   -\u003e ret=-55.61, b_rmse=10.750, col=0.911, alpha=0.917\n"}
+,{"stream_name":"stdout","time":1288.728165242,"data":"  [G4] triangulation s=1 outlier_20pct     | standard_bayes  -\u003e ret=-148.85, b_rmse=14.943, col=0.979, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1298.918878059,"data":"  [G4] triangulation s=1 outlier_20pct     | student_t_nu2.5 -\u003e ret=-52.91, b_rmse=11.227, col=0.927, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1308.828018063,"data":"  [G4] triangulation s=1 outlier_20pct     | tempered_a0.25  -\u003e ret=-58.62, b_rmse=12.076, col=0.959, alpha=0.250\n"}
+,{"stream_name":"stdout","time":1318.838660455,"data":"  [G4] triangulation s=1 outlier_20pct     | asg_full_tau3   -\u003e ret=-56.16, b_rmse=10.920, col=0.948, alpha=0.860\n"}
+,{"stream_name":"stdout","time":1329.282535762,"data":"  [G4] triangulation s=1 outlier_20pct     | asg_quad_tau3   -\u003e ret=-57.89, b_rmse=11.029, col=0.939, alpha=0.857\n"}
+,{"stream_name":"stdout","time":1340.617180022,"data":"  [G4] triangulation s=1 student_t_df2.5   | standard_bayes  -\u003e ret=-104.80, b_rmse=12.425, col=0.962, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1352.12742793,"data":"  [G4] triangulation s=1 student_t_df2.5   | student_t_nu2.5 -\u003e ret=-50.75, b_rmse=10.754, col=0.934, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1363.444071378,"data":"  [G4] triangulation s=1 student_t_df2.5   | tempered_a0.25  -\u003e ret=-47.27, b_rmse=11.631, col=0.952, alpha=0.250\n"}
+,{"stream_name":"stdout","time":1374.94238252,"data":"  [G4] triangulation s=1 student_t_df2.5   | asg_full_tau3   -\u003e ret=-65.51, b_rmse=11.133, col=0.933, alpha=0.898\n"}
+,{"stream_name":"stdout","time":1386.746043175,"data":"  [G4] triangulation s=1 student_t_df2.5   | asg_quad_tau3   -\u003e ret=-59.05, b_rmse=10.974, col=0.917, alpha=0.899\n"}
+,{"stream_name":"stdout","time":1396.236055104,"data":"  [G4] triangulation s=1 scale_mismatch_3x | standard_bayes  -\u003e ret=-160.27, b_rmse=15.890, col=0.989, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1405.4932083,"data":"  [G4] triangulation s=1 scale_mismatch_3x | student_t_nu2.5 -\u003e ret=-71.29, b_rmse=12.599, col=0.968, alpha=1.000\n"}
+,{"stream_name":"stdout","time":1414.796780653,"data":"  [G4] triangulation s=1 scale_mismatch_3x | tempered_a0.25  -\u003e ret=-60.23, b_rmse=12.323, col=0.961, alpha=0.250\n"}
+,{"stream_name":"stdout","time":1424.512151859,"data":"  [G4] triangulation s=1 scale_mismatch_3x | asg_full_tau3   -\u003e ret=-84.84, b_rmse=13.329, col=0.978, alpha=0.661\n"}
+,{"stream_name":"stdout","time":1433.891090475,"data":"  [G4] triangulation s=1 scale_mismatch_3x | asg_quad_tau3   -\u003e ret=-90.06, b_rmse=13.224, col=0.983, alpha=0.663\n"}
+,{"stream_name":"stdout","time":1433.897804678,"data":"P3O G4 ASG PILOT DONE.\n"}
+,{"stream_name":"stderr","time":1440.88388806,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":1440.883916017,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":1441.077809612,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":1441.077834739,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":1441.845130293,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":1442.447126578,"data":"[NbConvertApp] Writing 348635 bytes to __results__.html\n"}
+]

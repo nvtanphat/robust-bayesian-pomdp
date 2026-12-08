@@ -1,0 +1,18 @@
+# Project Research Operating Config
+mode: REPRODUCTION_AND_PILOT
+constraints:
+  local_cpu: true
+  gpu: "Kaggle Nvidia Tesla T4 (16 GB VRAM)"
+  kaggle_cli: "v2.2.4 (user: qucthai)"
+  pilot_gpu_hours: 4.0
+  max_review_rounds: 2
+  max_recovery_rounds: 1
+permissions:
+  local_read: true
+  local_write: true
+  public_literature_lookup: true
+  launch_training: true  # Authorized by Advisor on 2026-12-08 ("t có rat nhùi gpu cư tu nghin kanggle cli đó")
+  paid_services: false
+  heldout_access: false
+  external_private_data_transfer: false
+  submission: false

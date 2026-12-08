@@ -1,0 +1,114 @@
+[{"stream_name":"stderr","time":1.387782455,"data":"Cloning into '/kaggle/temp/COPEx'...\n"}
+,{"stream_name":"stdout","time":15.753982834,"data":"=== Location Finding | mode=clean | L=0 ===\n"}
+,{"stream_name":"stdout","time":32.689488482,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":32.68953072,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":32.689535088,"data":"\n"}
+,{"stream_name":"stdout","time":32.689538238,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":32.689541563,"data":"\n"}
+,{"stream_name":"stdout","time":32.689882075,"data":"  -\u003e {'task': 'location_finding', 'mode': 'clean', 'lookahead': 0, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 16.94}\n"}
+,{"stream_name":"stdout","time":32.690173134,"data":"=== Location Finding | mode=clean | L=1 ===\n"}
+,{"stream_name":"stdout","time":36.388790708,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":36.388827382,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":36.388833199,"data":"\n"}
+,{"stream_name":"stdout","time":36.388837665,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":36.388842399,"data":"\n"}
+,{"stream_name":"stdout","time":36.388962103,"data":"  -\u003e {'task': 'location_finding', 'mode': 'clean', 'lookahead': 1, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.7}\n"}
+,{"stream_name":"stdout","time":36.389413664,"data":"=== Location Finding | mode=clean | L=2 ===\n"}
+,{"stream_name":"stdout","time":39.994901427,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":39.994964238,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":39.994971912,"data":"\n"}
+,{"stream_name":"stdout","time":39.994977911,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":39.994988567,"data":"\n"}
+,{"stream_name":"stdout","time":39.995033316,"data":"  -\u003e {'task': 'location_finding', 'mode': 'clean', 'lookahead': 2, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.61}\n"}
+,{"stream_name":"stdout","time":39.995339902,"data":"=== Location Finding | mode=outlier_15pct | L=0 ===\n"}
+,{"stream_name":"stdout","time":43.597057035,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":43.597094339,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":43.597101139,"data":"\n"}
+,{"stream_name":"stdout","time":43.597106219,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":43.597111324,"data":"\n"}
+,{"stream_name":"stdout","time":43.59714034,"data":"  -\u003e {'task': 'location_finding', 'mode': 'outlier_15pct', 'lookahead': 0, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.6}\n"}
+,{"stream_name":"stdout","time":43.597531528,"data":"=== Location Finding | mode=outlier_15pct | L=1 ===\n"}
+,{"stream_name":"stdout","time":47.221526212,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":47.221561752,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":47.22158073,"data":"\n"}
+,{"stream_name":"stdout","time":47.221586284,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":47.221607551,"data":"\n"}
+,{"stream_name":"stdout","time":47.22165733,"data":"  -\u003e {'task': 'location_finding', 'mode': 'outlier_15pct', 'lookahead': 1, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.62}\n"}
+,{"stream_name":"stdout","time":47.222054166,"data":"=== Location Finding | mode=outlier_15pct | L=2 ===\n"}
+,{"stream_name":"stdout","time":50.833527217,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":50.833564648,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":50.833570069,"data":"\n"}
+,{"stream_name":"stdout","time":50.833578965,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":50.833582206,"data":"\n"}
+,{"stream_name":"stdout","time":50.833710236,"data":"  -\u003e {'task': 'location_finding', 'mode': 'outlier_15pct', 'lookahead': 2, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.61}\n"}
+,{"stream_name":"stdout","time":50.83402796,"data":"=== Location Finding | mode=student_t_df2.5 | L=0 ===\n"}
+,{"stream_name":"stdout","time":54.386348489,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":54.386419615,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":54.386428968,"data":"\n"}
+,{"stream_name":"stdout","time":54.386434614,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":54.386439895,"data":"\n"}
+,{"stream_name":"stdout","time":54.386466991,"data":"  -\u003e {'task': 'location_finding', 'mode': 'student_t_df2.5', 'lookahead': 0, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.55}\n"}
+,{"stream_name":"stdout","time":54.386841546,"data":"=== Location Finding | mode=student_t_df2.5 | L=1 ===\n"}
+,{"stream_name":"stdout","time":57.952955709,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":57.95299711,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":57.953001804,"data":"\n"}
+,{"stream_name":"stdout","time":57.953018412,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":57.953023082,"data":"\n"}
+,{"stream_name":"stdout","time":57.953068704,"data":"  -\u003e {'task': 'location_finding', 'mode': 'student_t_df2.5', 'lookahead': 1, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.57}\n"}
+,{"stream_name":"stdout","time":57.95344685,"data":"=== Location Finding | mode=student_t_df2.5 | L=2 ===\n"}
+,{"stream_name":"stdout","time":61.470967451,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":61.471008009,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":61.471013774,"data":"\n"}
+,{"stream_name":"stdout","time":61.471017745,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":61.471036124,"data":"\n"}
+,{"stream_name":"stdout","time":61.471097779,"data":"  -\u003e {'task': 'location_finding', 'mode': 'student_t_df2.5', 'lookahead': 2, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.52}\n"}
+,{"stream_name":"stdout","time":61.471448358,"data":"=== CES B=100 | mode=clean | L=0 ===\n"}
+,{"stream_name":"stdout","time":65.031767957,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":65.031834392,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":65.031839823,"data":"\n"}
+,{"stream_name":"stdout","time":65.0318442,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":65.031848084,"data":"\n"}
+,{"stream_name":"stdout","time":65.031885242,"data":"  -\u003e {'task': 'ces_B100', 'mode': 'clean', 'lookahead': 0, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.56}\n"}
+,{"stream_name":"stdout","time":65.032223402,"data":"=== CES B=100 | mode=clean | L=1 ===\n"}
+,{"stream_name":"stdout","time":68.517222253,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":68.517257545,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":68.517260991,"data":"\n"}
+,{"stream_name":"stdout","time":68.517263375,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":68.517265997,"data":"\n"}
+,{"stream_name":"stdout","time":68.517360967,"data":"  -\u003e {'task': 'ces_B100', 'mode': 'clean', 'lookahead': 1, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.49}\n"}
+,{"stream_name":"stdout","time":68.517725479,"data":"=== CES B=100 | mode=clean | L=2 ===\n"}
+,{"stream_name":"stdout","time":72.057471628,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":72.057529403,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":72.057534155,"data":"\n"}
+,{"stream_name":"stdout","time":72.057536789,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":72.057539959,"data":"\n"}
+,{"stream_name":"stdout","time":72.057612787,"data":"  -\u003e {'task': 'ces_B100', 'mode': 'clean', 'lookahead': 2, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.54}\n"}
+,{"stream_name":"stdout","time":72.058037326,"data":"=== CES B=100 | mode=outlier_15pct | L=0 ===\n"}
+,{"stream_name":"stdout","time":75.727123634,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":75.727168906,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":75.727173582,"data":"\n"}
+,{"stream_name":"stdout","time":75.727189606,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":75.727193906,"data":"\n"}
+,{"stream_name":"stdout","time":75.727239715,"data":"  -\u003e {'task': 'ces_B100', 'mode': 'outlier_15pct', 'lookahead': 0, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.67}\n"}
+,{"stream_name":"stdout","time":75.727701759,"data":"=== CES B=100 | mode=outlier_15pct | L=1 ===\n"}
+,{"stream_name":"stdout","time":79.298323589,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":79.298369874,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":79.298375166,"data":"\n"}
+,{"stream_name":"stdout","time":79.298379149,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":79.298404832,"data":"\n"}
+,{"stream_name":"stdout","time":79.298500488,"data":"  -\u003e {'task': 'ces_B100', 'mode': 'outlier_15pct', 'lookahead': 1, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.57}\n"}
+,{"stream_name":"stdout","time":79.298871505,"data":"=== CES B=100 | mode=outlier_15pct | L=2 ===\n"}
+,{"stream_name":"stdout","time":82.994312787,"data":"  ERR: Primary config module 'config' not found.\n"}
+,{"stream_name":"stdout","time":82.994356698,"data":"Check that it's correct and contains an __init__.py file\n"}
+,{"stream_name":"stdout","time":82.99436151,"data":"\n"}
+,{"stream_name":"stdout","time":82.994402503,"data":"Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.\n"}
+,{"stream_name":"stdout","time":82.994411287,"data":"\n"}
+,{"stream_name":"stdout","time":82.994459372,"data":"  -\u003e {'task': 'ces_B100', 'mode': 'outlier_15pct', 'lookahead': 2, 'n_trials': 0, 'mean_final_eig': None, 'se_final_eig': None, 'wall_sec': 3.7}\n"}
+,{"stream_name":"stdout","time":82.995000621,"data":"COPEX SCREEN DONE.\n"}
+,{"stream_name":"stderr","time":85.256904079,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":85.256937583,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":85.593428159,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":85.593453149,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":86.419106523,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":87.596117877,"data":"[NbConvertApp] Writing 302866 bytes to __results__.html\n"}
+]

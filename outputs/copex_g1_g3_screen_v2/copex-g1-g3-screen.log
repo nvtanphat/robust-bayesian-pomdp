@@ -1,0 +1,16 @@
+[{"stream_name":"stderr","time":1.378085045,"data":"Cloning into '/kaggle/temp/COPEx'...\n"}
+,{"stream_name":"stdout","time":18.247836493,"data":"=== Location Finding | mode=clean | L=0 ===\n"}
+,{"stream_name":"stderr","time":2004.486262074,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stderr","time":2004.486847824,"data":"  File \"/kaggle/src/script.py\", line 101, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":2004.4868662,"data":"    vals = collect_final_eigs(f\"results/location_finding/{save_folder}/{group}/eig_X/eig_X_*.txt\")\n"}
+,{"stream_name":"stderr","time":2004.486892255,"data":"  File \"/kaggle/src/script.py\", line 70, in collect_final_eigs\n"}
+,{"stream_name":"stderr","time":2004.486898804,"data":"    arr = np.loadtxt(p)\n"}
+,{"stream_name":"stderr","time":2004.486903931,"data":"          ^^\n"}
+,{"stream_name":"stderr","time":2004.486909455,"data":"NameError: name 'np' is not defined. Did you mean: 'p'?\n"}
+,{"stream_name":"stderr","time":2007.576008734,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":2007.576054758,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":2008.026128368,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":2008.026163106,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":2009.22183521,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":2011.023439207,"data":"[NbConvertApp] Writing 303651 bytes to __results__.html\n"}
+]

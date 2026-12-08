@@ -1,0 +1,108 @@
+[{"stream_name":"stderr","time":0.910520114,"data":"Cloning into '/kaggle/temp/control'...\n"}
+,{"stream_name":"stdout","time":265.767260633,"data":"PYTEST: 0 .........sssssss.s......s............................................... [ 52%]\n"}
+,{"stream_name":"stdout","time":265.767312204,"data":"..................................................................       [100%]\n"}
+,{"stream_name":"stdout","time":265.767319577,"data":"=============================== warnings summary ===============================\n"}
+,{"stream_name":"stdout","time":265.767325021,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:64\n"}
+,{"stream_name":"stdout","time":265.767329704,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:64: PyparsingDeprecationWarning: 'oneOf' deprecated - use 'one_of'\n"}
+,{"stream_name":"stdout","time":265.767334547,"data":"    prop = Group((name + Suppress(\"=\") + comma_separated(value)) | oneOf(_CONSTANTS))\n"}
+,{"stream_name":"stdout","time":265.767339097,"data":"\n"}
+,{"stream_name":"stdout","time":265.767343234,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":265.767349618,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":265.767353984,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":265.767384458,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":265.767391252,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":265.767395771,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":265.767400121,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85: PyparsingDeprecationWarning: 'parseString' deprecated - use 'parse_string'\n"}
+,{"stream_name":"stdout","time":265.76740489,"data":"    parse = parser.parseString(pattern)\n"}
+,{"stream_name":"stdout","time":265.76740919,"data":"\n"}
+,{"stream_name":"stdout","time":265.767413404,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":265.767417771,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":265.767422135,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":265.767426729,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":265.767437001,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":265.767440358,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":265.767443367,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89: PyparsingDeprecationWarning: 'resetCache' deprecated - use 'reset_cache'\n"}
+,{"stream_name":"stdout","time":265.767446958,"data":"    parser.resetCache()\n"}
+,{"stream_name":"stdout","time":265.767463338,"data":"\n"}
+,{"stream_name":"stdout","time":265.767468472,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_mathtext.py:45\n"}
+,{"stream_name":"stdout","time":265.767475418,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_mathtext.py:45: PyparsingDeprecationWarning: 'enablePackrat' deprecated - use 'enable_packrat'\n"}
+,{"stream_name":"stdout","time":265.767493356,"data":"    ParserElement.enablePackrat()\n"}
+,{"stream_name":"stdout","time":265.767497512,"data":"\n"}
+,{"stream_name":"stdout","time":265.76750148,"data":"-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n"}
+,{"stream_name":"stdout","time":265.767504678,"data":"129 passed, 9 skipped, 14 warnings in 231.33s (0:03:51)\n"}
+,{"stream_name":"stdout","time":265.767508228,"data":" \n"}
+,{"stream_name":"stdout","time":265.7675473,"data":"=== Running cartpole_default ===\n"}
+,{"stream_name":"stdout","time":809.069074637,"data":"  rc=0 wall=543.3s\n"}
+,{"stream_name":"stdout","time":809.069132581,"data":"  tail=_steps\": 1000.0,\n"}
+,{"stream_name":"stdout","time":809.069137345,"data":"      \"mean_recent_return\": 22.0,\n"}
+,{"stream_name":"stdout","time":809.069140732,"data":"      \"episodes_completed\": 48.0,\n"}
+,{"stream_name":"stdout","time":809.069143739,"data":"      \"eval_mean_return\": null,\n"}
+,{"stream_name":"stdout","time":809.069146699,"data":"      \"eval_mean_length\": null,\n"}
+,{"stream_name":"stdout","time":809.069149645,"data":"      \"eval_runtime_sec\": null,\n"}
+,{"stream_name":"stdout","time":809.069152533,"data":"      \"model_loss\": 12.178545951843262,\n"}
+,{"stream_name":"stdout","time":809.069155475,"data":"      \"actor_loss\": -5.764791011810303,\n"}
+,{"stream_name":"stdout","time":809.069158436,"data":"      \"critic_loss\": 0.5392293334007263,\n"}
+,{"stream_name":"stdout","time":809.069161414,"data":"      \"entropy_alpha\": 0.13606581091880798,\n"}
+,{"stream_name":"stdout","time":809.069164369,"data":"      \"policy_entropy\": 0.3905402719974518,\n"}
+,{"stream_name":"stdout","time":809.069167309,"data":"      \"model_updates\": 20,\n"}
+,{"stream_name":"stdout","time":809.069170273,"data":"      \"model_update_total\": 607.0,\n"}
+,{"stream_name":"stdout","time":809.069173207,"data":"      \"policy_updates\": 200,\n"}
+,{"stream_name":"stdout","time":809.069176396,"data":"      \"model_buffer_size\": 10800,\n"}
+,{"stream_name":"stdout","time":809.069179385,"data":"      \"policy_buffer_size\": 1000,\n"}
+,{"stream_name":"stdout","time":809.069182312,"data":"      \"last_plan_value\": 1.0059905052185059,\n"}
+,{"stream_name":"stdout","time":809.069185218,"data":"      \"last_plan_candidates\": 2.0,\n"}
+,{"stream_name":"stdout","time":809.069188209,"data":"      \"model_early_stop_triggered\": 1.0,\n"}
+,{"stream_name":"stdout","time":809.069191157,"data":"      \"model_best_loss\": 7.741369247436523,\n"}
+,{"stream_name":"stdout","time":809.069194249,"data":"      \"epoch_runtime_sec\": 21.857809718999988,\n"}
+,{"stream_name":"stdout","time":809.06919716,"data":"      \"runtime_sec\": 119.77994217700007,\n"}
+,{"stream_name":"stdout","time":809.069200061,"data":"      \"use_recurrent_bptt\": 1.0,\n"}
+,{"stream_name":"stdout","time":809.069202978,"data":"      \"recurrent_bptt_size\": 32.0,\n"}
+,{"stream_name":"stdout","time":809.069205906,"data":"      \"recurrent_lookback\": 1.0,\n"}
+,{"stream_name":"stdout","time":809.069208794,"data":"      \"model_subsequence_length\": null\n"}
+,{"stream_name":"stdout","time":809.069212527,"data":"    }\n"}
+,{"stream_name":"stdout","time":809.069215365,"data":"  ],\n"}
+,{"stream_name":"stdout","time":809.069218201,"data":"  \"num_episodes\": 48,\n"}
+,{"stream_name":"stdout","time":809.069221161,"data":"  \"final_return\": 12.0\n"}
+,{"stream_name":"stdout","time":809.069224055,"data":"}\n"}
+,{"stream_name":"stdout","time":809.069226846,"data":"\n"}
+,{"stream_name":"stdout","time":809.069440914,"data":"=== Running mujoco_ant_no_pos_10ep ===\n"}
+,{"stream_name":"stdout","time":1350.806740406,"data":"  rc=0 wall=541.74s\n"}
+,{"stream_name":"stdout","time":1350.806787164,"data":"  tail=turn\": 708.4720895886421,\n"}
+,{"stream_name":"stdout","time":1350.806791639,"data":"      \"episodes_completed\": 3.0,\n"}
+,{"stream_name":"stdout","time":1350.8067951,"data":"      \"eval_mean_return\": 892.3420779252425,\n"}
+,{"stream_name":"stdout","time":1350.806798004,"data":"      \"eval_mean_length\": 1000.0,\n"}
+,{"stream_name":"stdout","time":1350.806800858,"data":"      \"eval_runtime_sec\": 206.5255130359999,\n"}
+,{"stream_name":"stdout","time":1350.806803673,"data":"      \"model_loss\": 851.1982421875,\n"}
+,{"stream_name":"stdout","time":1350.806806489,"data":"      \"actor_loss\": -4.301009654998779,\n"}
+,{"stream_name":"stdout","time":1350.806809155,"data":"      \"critic_loss\": 0.04955155774950981,\n"}
+,{"stream_name":"stdout","time":1350.806811939,"data":"      \"entropy_alpha\": 0.183584526181221,\n"}
+,{"stream_name":"stdout","time":1350.806814612,"data":"      \"policy_entropy\": 5.4492268562316895,\n"}
+,{"stream_name":"stdout","time":1350.806817415,"data":"      \"model_updates\": 9,\n"}
+,{"stream_name":"stdout","time":1350.8068201,"data":"      \"model_update_total\": 2092.0,\n"}
+,{"stream_name":"stdout","time":1350.806822855,"data":"      \"policy_updates\": 30,\n"}
+,{"stream_name":"stdout","time":1350.806825552,"data":"      \"model_buffer_size\": 3700,\n"}
+,{"stream_name":"stdout","time":1350.806829255,"data":"      \"policy_buffer_size\": 3000,\n"}
+,{"stream_name":"stdout","time":1350.80684624,"data":"      \"last_plan_value\": 9.23509407043457,\n"}
+,{"stream_name":"stdout","time":1350.80685096,"data":"      \"last_plan_candidates\": 16.0,\n"}
+,{"stream_name":"stdout","time":1350.8068555,"data":"      \"model_early_stop_triggered\": 1.0,\n"}
+,{"stream_name":"stdout","time":1350.806860338,"data":"      \"model_best_loss\": 360.1836242675781,\n"}
+,{"stream_name":"stdout","time":1350.806864542,"data":"      \"epoch_runtime_sec\": 219.89993907800022,\n"}
+,{"stream_name":"stdout","time":1350.806868797,"data":"      \"runtime_sec\": 344.197743833,\n"}
+,{"stream_name":"stdout","time":1350.806872951,"data":"      \"use_recurrent_bptt\": 1.0,\n"}
+,{"stream_name":"stdout","time":1350.806876962,"data":"      \"recurrent_bptt_size\": 32.0,\n"}
+,{"stream_name":"stdout","time":1350.806881057,"data":"      \"recurrent_lookback\": 1.0,\n"}
+,{"stream_name":"stdout","time":1350.806886899,"data":"      \"model_subsequence_length\": 32.0\n"}
+,{"stream_name":"stdout","time":1350.806894033,"data":"    }\n"}
+,{"stream_name":"stdout","time":1350.806896827,"data":"  ],\n"}
+,{"stream_name":"stdout","time":1350.806899595,"data":"  \"num_episodes\": 3,\n"}
+,{"stream_name":"stdout","time":1350.806902479,"data":"  \"final_return\": 915.243427246809\n"}
+,{"stream_name":"stdout","time":1350.806905321,"data":"}\n"}
+,{"stream_name":"stdout","time":1350.806908089,"data":"\n"}
+,{"stream_name":"stdout","time":1350.807262887,"data":"PFCONTROL SMOKE DONE.\n"}
+,{"stream_name":"stderr","time":1352.801337895,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":1352.801379368,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":1353.012069047,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":1353.012096367,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":1353.809851087,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":1354.298125522,"data":"[NbConvertApp] Writing 288476 bytes to __results__.html\n"}
+]

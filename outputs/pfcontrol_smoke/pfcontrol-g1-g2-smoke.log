@@ -1,0 +1,723 @@
+[{"stream_name":"stderr","time":0.884859732,"data":"Cloning into '/kaggle/temp/control'...\n"}
+,{"stream_name":"stdout","time":132.395070438,"data":"PYTEST: 1 .........sssssss.sFFFF..s..FFF.......................................... [ 52%]\n"}
+,{"stream_name":"stdout","time":132.395114276,"data":"...................FF...............................F.............       [100%]\n"}
+,{"stream_name":"stdout","time":132.395120032,"data":"=================================== FAILURES ===================================\n"}
+,{"stream_name":"stdout","time":132.395124972,"data":"_____________________ test_cartpole_experiment_smoke_runs ______________________\n"}
+,{"stream_name":"stdout","time":132.395129828,"data":"\n"}
+,{"stream_name":"stdout","time":132.395134773,"data":"    def test_cartpole_experiment_smoke_runs():\n"}
+,{"stream_name":"stdout","time":132.395139459,"data":"        config = PFMBExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.395144358,"data":"            seed=0,\n"}
+,{"stream_name":"stdout","time":132.395148905,"data":"            warmup_steps=8,\n"}
+,{"stream_name":"stdout","time":132.395153454,"data":"            initial_model_updates=1,\n"}
+,{"stream_name":"stdout","time":132.395158553,"data":"            initial_policy_updates=1,\n"}
+,{"stream_name":"stdout","time":132.395163536,"data":"            epochs=1,\n"}
+,{"stream_name":"stdout","time":132.395168354,"data":"            steps_per_epoch=4,\n"}
+,{"stream_name":"stdout","time":132.395173191,"data":"            model_updates_per_epoch=1,\n"}
+,{"stream_name":"stdout","time":132.395177986,"data":"            num_particles=4,\n"}
+,{"stream_name":"stdout","time":132.395183016,"data":"            planner=PlannerConfig(depth=1, discount=0.99),\n"}
+,{"stream_name":"stdout","time":132.395187856,"data":"            sac=SACConfig(batch_size=4),\n"}
+,{"stream_name":"stdout","time":132.395192653,"data":"            model=ModelConfig(batch_size=4),\n"}
+,{"stream_name":"stdout","time":132.395205934,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.39521117,"data":"\u003e       results = run_pfmb_experiment(config, progress=False)\n"}
+,{"stream_name":"stdout","time":132.395216683,"data":"                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.395221402,"data":"\n"}
+,{"stream_name":"stdout","time":132.395225753,"data":"control/tests/test_experiment.py:28: \n"}
+,{"stream_name":"stdout","time":132.395230156,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.395235178,"data":"control/pf_pomdp/pfmb_experiment.py:462: in run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.395239631,"data":"    key = _collect_random_data(\n"}
+,{"stream_name":"stdout","time":132.39524372,"data":"control/pf_pomdp/pfmb_support.py:389: in _collect_random_data\n"}
+,{"stream_name":"stdout","time":132.395248562,"data":"    next_observation, next_state, reward, done, info = env.step(step_key, state, action)\n"}
+,{"stream_name":"stdout","time":132.395253266,"data":"                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.395258356,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.395263226,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.395269477,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.395274532,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.395279262,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.39529474,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.395299754,"data":"\n"}
+,{"stream_name":"stdout","time":132.39530375,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.395307787,"data":"\n"}
+,{"stream_name":"stdout","time":132.395311467,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.395315524,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.39531888,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.395322432,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.395326421,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.395329798,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.395333533,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.395337056,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.395355239,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.395359287,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.395362897,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.395366908,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.395370998,"data":"\n"}
+,{"stream_name":"stdout","time":132.39537409,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.395377468,"data":"___________ test_cartpole_experiment_epoch_callback_receives_summary ___________\n"}
+,{"stream_name":"stdout","time":132.395381208,"data":"\n"}
+,{"stream_name":"stdout","time":132.395384417,"data":"    def test_cartpole_experiment_epoch_callback_receives_summary():\n"}
+,{"stream_name":"stdout","time":132.395387944,"data":"        seen = []\n"}
+,{"stream_name":"stdout","time":132.395391132,"data":"        config = PFMBExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.395394575,"data":"            seed=0,\n"}
+,{"stream_name":"stdout","time":132.395397965,"data":"            warmup_steps=8,\n"}
+,{"stream_name":"stdout","time":132.395401277,"data":"            initial_model_updates=1,\n"}
+,{"stream_name":"stdout","time":132.395404497,"data":"            initial_policy_updates=1,\n"}
+,{"stream_name":"stdout","time":132.395408036,"data":"            epochs=1,\n"}
+,{"stream_name":"stdout","time":132.395410927,"data":"            steps_per_epoch=4,\n"}
+,{"stream_name":"stdout","time":132.395413933,"data":"            model_updates_per_epoch=1,\n"}
+,{"stream_name":"stdout","time":132.395417414,"data":"            num_particles=4,\n"}
+,{"stream_name":"stdout","time":132.395420525,"data":"            planner=PlannerConfig(depth=1, discount=0.99),\n"}
+,{"stream_name":"stdout","time":132.395423747,"data":"            sac=SACConfig(batch_size=4),\n"}
+,{"stream_name":"stdout","time":132.395427227,"data":"            model=ModelConfig(batch_size=4),\n"}
+,{"stream_name":"stdout","time":132.395430865,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.395434625,"data":"\u003e       results = run_pfmb_experiment(config, epoch_callback=seen.append)\n"}
+,{"stream_name":"stdout","time":132.395438262,"data":"                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.395446253,"data":"\n"}
+,{"stream_name":"stdout","time":132.395449758,"data":"control/tests/test_experiment.py:48: \n"}
+,{"stream_name":"stdout","time":132.395453103,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.395457009,"data":"control/pf_pomdp/pfmb_experiment.py:462: in run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.395460903,"data":"    key = _collect_random_data(\n"}
+,{"stream_name":"stdout","time":132.395464512,"data":"control/pf_pomdp/pfmb_support.py:389: in _collect_random_data\n"}
+,{"stream_name":"stdout","time":132.395467599,"data":"    next_observation, next_state, reward, done, info = env.step(step_key, state, action)\n"}
+,{"stream_name":"stdout","time":132.395470867,"data":"                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.395474073,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.395477253,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.395480582,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.395484157,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.395487288,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.39549042,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.395493484,"data":"\n"}
+,{"stream_name":"stdout","time":132.395497096,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.395501077,"data":"\n"}
+,{"stream_name":"stdout","time":132.395504395,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.395508388,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.395511968,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.395515082,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.395519367,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.395522842,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.395525994,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.395529142,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.395532035,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.395535514,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.395539224,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.395543487,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.395546803,"data":"\n"}
+,{"stream_name":"stdout","time":132.395549814,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.395553268,"data":"----------------------------- Captured stderr call -----------------------------\n"}
+,{"stream_name":"stdout","time":132.395556786,"data":"\n"}
+,{"stream_name":"stdout","time":132.395560142,"data":"Random Data Collection:   0%|          | 0/8 [00:00\u003c?, ?it/s]\n"}
+,{"stream_name":"stdout","time":132.395567547,"data":"                                                             \n"}
+,{"stream_name":"stdout","time":132.395571301,"data":"_____ test_cartpole_experiment_model_update_callback_receives_every_update _____\n"}
+,{"stream_name":"stdout","time":132.39559128,"data":"\n"}
+,{"stream_name":"stdout","time":132.39559518,"data":"monkeypatch = \u003c_pytest.monkeypatch.MonkeyPatch object at 0x7b6cd734f360\u003e\n"}
+,{"stream_name":"stdout","time":132.395599435,"data":"\n"}
+,{"stream_name":"stdout","time":132.395603707,"data":"    def test_cartpole_experiment_model_update_callback_receives_every_update(monkeypatch):\n"}
+,{"stream_name":"stdout","time":132.395607794,"data":"        import jax.numpy as jnp\n"}
+,{"stream_name":"stdout","time":132.395611768,"data":"    \n"}
+,{"stream_name":"stdout","time":132.395647035,"data":"        seen = []\n"}
+,{"stream_name":"stdout","time":132.395652436,"data":"        update_losses = []\n"}
+,{"stream_name":"stdout","time":132.395656265,"data":"    \n"}
+,{"stream_name":"stdout","time":132.395660234,"data":"        def fake_update_dynamics_model(_key, model_state, *_args, **_kwargs):\n"}
+,{"stream_name":"stdout","time":132.395664411,"data":"            loss = float(len(update_losses) + 1)\n"}
+,{"stream_name":"stdout","time":132.395668677,"data":"            update_losses.append(loss)\n"}
+,{"stream_name":"stdout","time":132.395672704,"data":"            return model_state, {\"model_loss\": jnp.asarray(loss)}\n"}
+,{"stream_name":"stdout","time":132.395676391,"data":"    \n"}
+,{"stream_name":"stdout","time":132.395679748,"data":"        monkeypatch.setattr(\n"}
+,{"stream_name":"stdout","time":132.395683236,"data":"            \"control.pf_pomdp.pfmb_experiment.update_dynamics_model\",\n"}
+,{"stream_name":"stdout","time":132.395686841,"data":"            fake_update_dynamics_model,\n"}
+,{"stream_name":"stdout","time":132.395690369,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.395709381,"data":"    \n"}
+,{"stream_name":"stdout","time":132.395713202,"data":"        config = PFMBExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.395715645,"data":"            seed=0,\n"}
+,{"stream_name":"stdout","time":132.39571798,"data":"            warmup_steps=8,\n"}
+,{"stream_name":"stdout","time":132.39572033,"data":"            initial_model_updates=2,\n"}
+,{"stream_name":"stdout","time":132.395722753,"data":"            initial_policy_updates=0,\n"}
+,{"stream_name":"stdout","time":132.395725116,"data":"            epochs=1,\n"}
+,{"stream_name":"stdout","time":132.395727475,"data":"            steps_per_epoch=1,\n"}
+,{"stream_name":"stdout","time":132.395729837,"data":"            model_updates_per_epoch=2,\n"}
+,{"stream_name":"stdout","time":132.39573226,"data":"            num_particles=4,\n"}
+,{"stream_name":"stdout","time":132.395734557,"data":"            hidden_dims=(32, 32),\n"}
+,{"stream_name":"stdout","time":132.3957369,"data":"            use_gru_backbone=False,\n"}
+,{"stream_name":"stdout","time":132.395739236,"data":"            planner=PlannerConfig(depth=1, discount=0.99),\n"}
+,{"stream_name":"stdout","time":132.395742023,"data":"            sac=SACConfig(batch_size=4),\n"}
+,{"stream_name":"stdout","time":132.395744444,"data":"            model=ModelConfig(batch_size=4, hidden_dims=(32, 32)),\n"}
+,{"stream_name":"stdout","time":132.395746946,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.395750963,"data":"\u003e       results = run_pfmb_experiment(\n"}
+,{"stream_name":"stdout","time":132.395753416,"data":"            config,\n"}
+,{"stream_name":"stdout","time":132.395755684,"data":"            model_update_callback=seen.append,\n"}
+,{"stream_name":"stdout","time":132.395762591,"data":"            progress=False,\n"}
+,{"stream_name":"stdout","time":132.39576501,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.395767301,"data":"\n"}
+,{"stream_name":"stdout","time":132.395769523,"data":"control/tests/test_experiment.py:87: \n"}
+,{"stream_name":"stdout","time":132.395771921,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.395774309,"data":"control/pf_pomdp/pfmb_experiment.py:462: in run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.395779927,"data":"    key = _collect_random_data(\n"}
+,{"stream_name":"stdout","time":132.395782239,"data":"control/pf_pomdp/pfmb_support.py:389: in _collect_random_data\n"}
+,{"stream_name":"stdout","time":132.395784613,"data":"    next_observation, next_state, reward, done, info = env.step(step_key, state, action)\n"}
+,{"stream_name":"stdout","time":132.395787051,"data":"                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.395789535,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.395791851,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.395794216,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.395796641,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.395799043,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.39580135,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.395803767,"data":"\n"}
+,{"stream_name":"stdout","time":132.395805981,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.395808423,"data":"\n"}
+,{"stream_name":"stdout","time":132.395810625,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.395812925,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.395815207,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.395817605,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.395819944,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.395822336,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.395824683,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.395827052,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.395829355,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.395831865,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.395834255,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.39583664,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.395839207,"data":"\n"}
+,{"stream_name":"stdout","time":132.395841417,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.395843821,"data":"___________ test_policy_update_period_controls_update_to_data_ratio ____________\n"}
+,{"stream_name":"stdout","time":132.395846231,"data":"\n"}
+,{"stream_name":"stdout","time":132.395851858,"data":"monkeypatch = \u003c_pytest.monkeypatch.MonkeyPatch object at 0x7b6cd734dba0\u003e\n"}
+,{"stream_name":"stdout","time":132.395854452,"data":"\n"}
+,{"stream_name":"stdout","time":132.395856679,"data":"    def test_policy_update_period_controls_update_to_data_ratio(monkeypatch):\n"}
+,{"stream_name":"stdout","time":132.395859091,"data":"        import jax.numpy as jnp\n"}
+,{"stream_name":"stdout","time":132.395861437,"data":"    \n"}
+,{"stream_name":"stdout","time":132.39586369,"data":"        calls = []\n"}
+,{"stream_name":"stdout","time":132.395865982,"data":"    \n"}
+,{"stream_name":"stdout","time":132.395868233,"data":"        def fake_policy_update(*, key, agent_state, **_kwargs):\n"}
+,{"stream_name":"stdout","time":132.395870622,"data":"            calls.append(1)\n"}
+,{"stream_name":"stdout","time":132.395872955,"data":"            metrics = {\n"}
+,{"stream_name":"stdout","time":132.395875541,"data":"                \"actor_loss\": jnp.asarray(0.0),\n"}
+,{"stream_name":"stdout","time":132.395878057,"data":"                \"critic_loss\": jnp.asarray(0.0),\n"}
+,{"stream_name":"stdout","time":132.39588047,"data":"                \"alpha\": jnp.asarray(0.2),\n"}
+,{"stream_name":"stdout","time":132.395882872,"data":"                \"policy_entropy\": jnp.asarray(0.0),\n"}
+,{"stream_name":"stdout","time":132.395888339,"data":"            }\n"}
+,{"stream_name":"stdout","time":132.395890591,"data":"            return key, agent_state, metrics, True\n"}
+,{"stream_name":"stdout","time":132.395892979,"data":"    \n"}
+,{"stream_name":"stdout","time":132.395895224,"data":"        monkeypatch.setattr(\n"}
+,{"stream_name":"stdout","time":132.395897569,"data":"            \"control.pf_pomdp.pfmb_experiment._maybe_apply_policy_update\",\n"}
+,{"stream_name":"stdout","time":132.395900048,"data":"            fake_policy_update,\n"}
+,{"stream_name":"stdout","time":132.395902378,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.395904631,"data":"        config = PFMBExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.395906953,"data":"            seed=0,\n"}
+,{"stream_name":"stdout","time":132.395909233,"data":"            warmup_steps=8,\n"}
+,{"stream_name":"stdout","time":132.395911565,"data":"            initial_model_updates=0,\n"}
+,{"stream_name":"stdout","time":132.395913891,"data":"            initial_policy_updates=0,\n"}
+,{"stream_name":"stdout","time":132.39591621,"data":"            policy_update_every=3,\n"}
+,{"stream_name":"stdout","time":132.395918528,"data":"            epochs=1,\n"}
+,{"stream_name":"stdout","time":132.395920815,"data":"            steps_per_epoch=6,\n"}
+,{"stream_name":"stdout","time":132.395923133,"data":"            model_updates_per_epoch=0,\n"}
+,{"stream_name":"stdout","time":132.39592545,"data":"            num_particles=4,\n"}
+,{"stream_name":"stdout","time":132.395945771,"data":"            planner=PlannerConfig(depth=1, discount=0.99),\n"}
+,{"stream_name":"stdout","time":132.395948343,"data":"            sac=SACConfig(batch_size=4),\n"}
+,{"stream_name":"stdout","time":132.395950853,"data":"            model=ModelConfig(batch_size=4),\n"}
+,{"stream_name":"stdout","time":132.39595343,"data":"            eval_every_epochs=0,\n"}
+,{"stream_name":"stdout","time":132.39595595,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.395958365,"data":"    \n"}
+,{"stream_name":"stdout","time":132.395960785,"data":"\u003e       results = run_pfmb_experiment(config, progress=False)\n"}
+,{"stream_name":"stdout","time":132.395963358,"data":"                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.395968456,"data":"\n"}
+,{"stream_name":"stdout","time":132.395970897,"data":"control/tests/test_experiment.py:140: \n"}
+,{"stream_name":"stdout","time":132.395973407,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.395975971,"data":"control/pf_pomdp/pfmb_experiment.py:462: in run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.395978529,"data":"    key = _collect_random_data(\n"}
+,{"stream_name":"stdout","time":132.395981001,"data":"control/pf_pomdp/pfmb_support.py:389: in _collect_random_data\n"}
+,{"stream_name":"stdout","time":132.395983539,"data":"    next_observation, next_state, reward, done, info = env.step(step_key, state, action)\n"}
+,{"stream_name":"stdout","time":132.395986683,"data":"                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396009285,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.396013723,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.396018093,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.396022054,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.39602568,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396029303,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.396033586,"data":"\n"}
+,{"stream_name":"stdout","time":132.396037158,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.396041259,"data":"\n"}
+,{"stream_name":"stdout","time":132.396044934,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.396048934,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.396052359,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.396056878,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.396060299,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.396064003,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.39606807,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.396071918,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.396075767,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.396079584,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.396083864,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.396088297,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.396092646,"data":"\n"}
+,{"stream_name":"stdout","time":132.396096909,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.396101248,"data":"_____ test_experiment_skips_initial_model_updates_when_warmup_is_too_small _____\n"}
+,{"stream_name":"stdout","time":132.396105863,"data":"\n"}
+,{"stream_name":"stdout","time":132.396109525,"data":"    def test_experiment_skips_initial_model_updates_when_warmup_is_too_small():\n"}
+,{"stream_name":"stdout","time":132.396117133,"data":"        config = PFMBExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.396121017,"data":"            warmup_steps=16,\n"}
+,{"stream_name":"stdout","time":132.396124524,"data":"            initial_model_updates=5,\n"}
+,{"stream_name":"stdout","time":132.39612794,"data":"            initial_policy_updates=0,\n"}
+,{"stream_name":"stdout","time":132.396131631,"data":"            epochs=1,\n"}
+,{"stream_name":"stdout","time":132.39613523,"data":"            steps_per_epoch=1,\n"}
+,{"stream_name":"stdout","time":132.396138749,"data":"            model_updates_per_epoch=0,\n"}
+,{"stream_name":"stdout","time":132.396142662,"data":"            model=ModelConfig(batch_size=32),\n"}
+,{"stream_name":"stdout","time":132.39614628,"data":"            sac=SACConfig(batch_size=8),\n"}
+,{"stream_name":"stdout","time":132.396150384,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.396153778,"data":"    \n"}
+,{"stream_name":"stdout","time":132.396157395,"data":"\u003e       results = run_pfmb_experiment(config)\n"}
+,{"stream_name":"stdout","time":132.396161308,"data":"                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396165088,"data":"\n"}
+,{"stream_name":"stdout","time":132.39616867,"data":"control/tests/test_fail_fast.py:21: \n"}
+,{"stream_name":"stdout","time":132.396172879,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.39617717,"data":"control/pf_pomdp/pfmb_experiment.py:462: in run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.39618227,"data":"    key = _collect_random_data(\n"}
+,{"stream_name":"stdout","time":132.396186096,"data":"control/pf_pomdp/pfmb_support.py:389: in _collect_random_data\n"}
+,{"stream_name":"stdout","time":132.396189603,"data":"    next_observation, next_state, reward, done, info = env.step(step_key, state, action)\n"}
+,{"stream_name":"stdout","time":132.396193518,"data":"                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396206186,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.396212082,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.3962204,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.396223381,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.39622609,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396228975,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.396231573,"data":"\n"}
+,{"stream_name":"stdout","time":132.396233963,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.3962364,"data":"\n"}
+,{"stream_name":"stdout","time":132.396238863,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.396241321,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.396243766,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.396246243,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.396248823,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.396251763,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.396254329,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.396260588,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.396263353,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.396266033,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.396268594,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.396271137,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.396273953,"data":"\n"}
+,{"stream_name":"stdout","time":132.39627636,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.396278947,"data":"----------------------------- Captured stderr call -----------------------------\n"}
+,{"stream_name":"stdout","time":132.396281533,"data":"\n"}
+,{"stream_name":"stdout","time":132.396283897,"data":"Random Data Collection:   0%|          | 0/16 [00:00\u003c?, ?it/s]\n"}
+,{"stream_name":"stdout","time":132.396286523,"data":"                                                              \n"}
+,{"stream_name":"stdout","time":132.396289095,"data":"____ test_experiment_skips_initial_policy_updates_when_warmup_is_too_small _____\n"}
+,{"stream_name":"stdout","time":132.396291657,"data":"\n"}
+,{"stream_name":"stdout","time":132.396294035,"data":"    def test_experiment_skips_initial_policy_updates_when_warmup_is_too_small():\n"}
+,{"stream_name":"stdout","time":132.39629657,"data":"        config = PFMBExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.396299128,"data":"            warmup_steps=16,\n"}
+,{"stream_name":"stdout","time":132.396301609,"data":"            initial_model_updates=0,\n"}
+,{"stream_name":"stdout","time":132.396304087,"data":"            initial_policy_updates=5,\n"}
+,{"stream_name":"stdout","time":132.396306598,"data":"            epochs=1,\n"}
+,{"stream_name":"stdout","time":132.396309059,"data":"            steps_per_epoch=1,\n"}
+,{"stream_name":"stdout","time":132.396311541,"data":"            model_updates_per_epoch=0,\n"}
+,{"stream_name":"stdout","time":132.396314025,"data":"            model=ModelConfig(batch_size=8),\n"}
+,{"stream_name":"stdout","time":132.396316525,"data":"            sac=SACConfig(batch_size=32),\n"}
+,{"stream_name":"stdout","time":132.39631904,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.396321475,"data":"    \n"}
+,{"stream_name":"stdout","time":132.39632386,"data":"\u003e       results = run_pfmb_experiment(config)\n"}
+,{"stream_name":"stdout","time":132.396326365,"data":"                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396328878,"data":"\n"}
+,{"stream_name":"stdout","time":132.396331245,"data":"control/tests/test_fail_fast.py:37: \n"}
+,{"stream_name":"stdout","time":132.396333751,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.396336289,"data":"control/pf_pomdp/pfmb_experiment.py:462: in run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.396338847,"data":"    key = _collect_random_data(\n"}
+,{"stream_name":"stdout","time":132.396341293,"data":"control/pf_pomdp/pfmb_support.py:389: in _collect_random_data\n"}
+,{"stream_name":"stdout","time":132.396343845,"data":"    next_observation, next_state, reward, done, info = env.step(step_key, state, action)\n"}
+,{"stream_name":"stdout","time":132.396346466,"data":"                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396351399,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.396353968,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.396356527,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.396359113,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.396361728,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396364991,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.396367671,"data":"\n"}
+,{"stream_name":"stdout","time":132.396370015,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.396372447,"data":"\n"}
+,{"stream_name":"stdout","time":132.396374817,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.39637727,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.396379728,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.39638221,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.396384703,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.396387244,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.396389789,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.396392308,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.39639483,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.396397498,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.396400045,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.396402577,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.396405289,"data":"\n"}
+,{"stream_name":"stdout","time":132.39640768,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.39641025,"data":"----------------------------- Captured stderr call -----------------------------\n"}
+,{"stream_name":"stdout","time":132.39641285,"data":"\n"}
+,{"stream_name":"stdout","time":132.396415239,"data":"Random Data Collection:   0%|          | 0/16 [00:00\u003c?, ?it/s]\n"}
+,{"stream_name":"stdout","time":132.396417825,"data":"                                                              \n"}
+,{"stream_name":"stdout","time":132.396420388,"data":"____________________ test_cartpole_gru_baseline_smoke_runs _____________________\n"}
+,{"stream_name":"stdout","time":132.396422967,"data":"\n"}
+,{"stream_name":"stdout","time":132.396425347,"data":"    def test_cartpole_gru_baseline_smoke_runs():\n"}
+,{"stream_name":"stdout","time":132.396427858,"data":"        config = GRUBaselineExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.396430386,"data":"            seed=0,\n"}
+,{"stream_name":"stdout","time":132.39643284,"data":"            epochs=1,\n"}
+,{"stream_name":"stdout","time":132.396435297,"data":"            steps_per_epoch=16,\n"}
+,{"stream_name":"stdout","time":132.396437778,"data":"            hidden_size=32,\n"}
+,{"stream_name":"stdout","time":132.396440263,"data":"            preprocessor_output_size=16,\n"}
+,{"stream_name":"stdout","time":132.396445285,"data":"            postprocessor_output_size=16,\n"}
+,{"stream_name":"stdout","time":132.396447869,"data":"            ppo=GRUPPOConfig(\n"}
+,{"stream_name":"stdout","time":132.396450387,"data":"                update_epochs=1,\n"}
+,{"stream_name":"stdout","time":132.396452883,"data":"                bptt_size=4,\n"}
+,{"stream_name":"stdout","time":132.396455366,"data":"                train_batch_size=16,\n"}
+,{"stream_name":"stdout","time":132.396457844,"data":"                minibatch_size=8,\n"}
+,{"stream_name":"stdout","time":132.396460353,"data":"            ),\n"}
+,{"stream_name":"stdout","time":132.396463058,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.396465485,"data":"\u003e       results = run_gru_baseline_experiment(config)\n"}
+,{"stream_name":"stdout","time":132.396468045,"data":"                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396470598,"data":"\n"}
+,{"stream_name":"stdout","time":132.396472986,"data":"control/tests/test_gru_baseline_experiment.py:28: \n"}
+,{"stream_name":"stdout","time":132.396475508,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.396478068,"data":"control/pf_pomdp/baseline_experiments.py:905: in run_gru_baseline_experiment\n"}
+,{"stream_name":"stdout","time":132.396480652,"data":"    next_observation, next_env_state, reward, done, _ = env.step(\n"}
+,{"stream_name":"stdout","time":132.396483194,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.396485708,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.39648859,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.396491219,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.396493683,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396496153,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.396498799,"data":"\n"}
+,{"stream_name":"stdout","time":132.39650118,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.396503616,"data":"\n"}
+,{"stream_name":"stdout","time":132.396505986,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.396508488,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.396510949,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.396513443,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.396515939,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.396518596,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.396521141,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.396523683,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.396526155,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.396528893,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.396531433,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.396533953,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.396539233,"data":"\n"}
+,{"stream_name":"stdout","time":132.396541705,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.396544288,"data":"----------------------------- Captured stderr call -----------------------------\n"}
+,{"stream_name":"stdout","time":132.39654872,"data":"\n"}
+,{"stream_name":"stdout","time":132.396551163,"data":"Epochs:   0%|          | 0/1 [00:00\u003c?, ?it/s]\n"}
+,{"stream_name":"stdout","time":132.396553795,"data":"\n"}
+,{"stream_name":"stdout","time":132.396556158,"data":"Collect:   0%|          | 0/16 [00:00\u003c?, ?it/s]\u001b[A\n"}
+,{"stream_name":"stdout","time":132.396558796,"data":"\n"}
+,{"stream_name":"stdout","time":132.396561349,"data":"\n"}
+,{"stream_name":"stdout","time":132.396564044,"data":"PPO Updates:   0%|          | 0/2 [00:00\u003c?, ?it/s]\u001b[A\u001b[A\n"}
+,{"stream_name":"stdout","time":132.39656677,"data":"Epochs:   0%|          | 0/1 [00:00\u003c?, ?it/s]\n"}
+,{"stream_name":"stdout","time":132.396569436,"data":"_____________ test_batched_refilter_matches_per_episode_loop[True] _____________\n"}
+,{"stream_name":"stdout","time":132.396572088,"data":"\n"}
+,{"stream_name":"stdout","time":132.396574552,"data":"monkeypatch = \u003c_pytest.monkeypatch.MonkeyPatch object at 0x7b6ba45b3530\u003e\n"}
+,{"stream_name":"stdout","time":132.396577278,"data":"use_gru_backbone = True\n"}
+,{"stream_name":"stdout","time":132.396581147,"data":"\n"}
+,{"stream_name":"stdout","time":132.396583618,"data":"    @pytest.mark.parametrize(\"use_gru_backbone\", [True, False])\n"}
+,{"stream_name":"stdout","time":132.396586365,"data":"    def test_batched_refilter_matches_per_episode_loop(monkeypatch, use_gru_backbone):\n"}
+,{"stream_name":"stdout","time":132.396621231,"data":"        from control.pf_pomdp import pfmb_support as support\n"}
+,{"stream_name":"stdout","time":132.396633545,"data":"        from control.pf_pomdp.experiments import PFMBExperimentConfig, run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.396638098,"data":"        from control.pf_pomdp.planner import PlannerConfig\n"}
+,{"stream_name":"stdout","time":132.396643846,"data":"        from control.pf_pomdp.training import ModelConfig, SACConfig\n"}
+,{"stream_name":"stdout","time":132.396651502,"data":"    \n"}
+,{"stream_name":"stdout","time":132.396654006,"data":"        original_collect = support._collect_refiltered_transitions\n"}
+,{"stream_name":"stdout","time":132.396656609,"data":"        original_batched = support._compute_refiltered_segments_batched\n"}
+,{"stream_name":"stdout","time":132.396659318,"data":"        batched_work = []\n"}
+,{"stream_name":"stdout","time":132.396662999,"data":"    \n"}
+,{"stream_name":"stdout","time":132.396665508,"data":"        def record_batched(*args, **kwargs):\n"}
+,{"stream_name":"stdout","time":132.396669659,"data":"            batched_work.append([item.entry is None for item in kwargs[\"work\"]])\n"}
+,{"stream_name":"stdout","time":132.396672429,"data":"            return original_batched(*args, **kwargs)\n"}
+,{"stream_name":"stdout","time":132.396675048,"data":"    \n"}
+,{"stream_name":"stdout","time":132.396677455,"data":"        def both_paths(*args, **kwargs):\n"}
+,{"stream_name":"stdout","time":132.396679976,"data":"            kwargs.pop(\"batched\", None)\n"}
+,{"stream_name":"stdout","time":132.396682621,"data":"            cache = kwargs.get(\"refilter_cache\")\n"}
+,{"stream_name":"stdout","time":132.396685309,"data":"            sequential_kwargs = dict(kwargs, batched=False)\n"}
+,{"stream_name":"stdout","time":132.396687896,"data":"            if cache is not None:\n"}
+,{"stream_name":"stdout","time":132.396696834,"data":"                sequential_kwargs[\"refilter_cache\"] = _copy_refilter_cache(cache)\n"}
+,{"stream_name":"stdout","time":132.396701144,"data":"            sequential_key, sequential = original_collect(*args, **sequential_kwargs)\n"}
+,{"stream_name":"stdout","time":132.396704466,"data":"            key, batched = original_collect(*args, **dict(kwargs, batched=True))\n"}
+,{"stream_name":"stdout","time":132.396707038,"data":"            np.testing.assert_array_equal(np.asarray(key), np.asarray(sequential_key))\n"}
+,{"stream_name":"stdout","time":132.396709605,"data":"            _assert_refilter_outputs_close(batched, sequential)\n"}
+,{"stream_name":"stdout","time":132.396712361,"data":"            return key, batched\n"}
+,{"stream_name":"stdout","time":132.396714894,"data":"    \n"}
+,{"stream_name":"stdout","time":132.396717291,"data":"        monkeypatch.setattr(support, \"_compute_refiltered_segments_batched\", record_batched)\n"}
+,{"stream_name":"stdout","time":132.396719986,"data":"        monkeypatch.setattr(support, \"_collect_refiltered_transitions\", both_paths)\n"}
+,{"stream_name":"stdout","time":132.396722629,"data":"        config = PFMBExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.396725202,"data":"            seed=0,\n"}
+,{"stream_name":"stdout","time":132.396727646,"data":"            warmup_steps=60,\n"}
+,{"stream_name":"stdout","time":132.396730119,"data":"            initial_model_updates=2,\n"}
+,{"stream_name":"stdout","time":132.396732609,"data":"            initial_policy_updates=2,\n"}
+,{"stream_name":"stdout","time":132.396735182,"data":"            epochs=2,\n"}
+,{"stream_name":"stdout","time":132.396737628,"data":"            steps_per_epoch=40,\n"}
+,{"stream_name":"stdout","time":132.396740094,"data":"            model_updates_per_epoch=1,\n"}
+,{"stream_name":"stdout","time":132.396742567,"data":"            policy_update_every=5,\n"}
+,{"stream_name":"stdout","time":132.3967451,"data":"            num_particles=4,\n"}
+,{"stream_name":"stdout","time":132.396747548,"data":"            use_gru_backbone=use_gru_backbone,\n"}
+,{"stream_name":"stdout","time":132.396750043,"data":"            hidden_size=16,\n"}
+,{"stream_name":"stdout","time":132.396752502,"data":"            preprocessor_output_size=8,\n"}
+,{"stream_name":"stdout","time":132.396754978,"data":"            postprocessor_output_size=8,\n"}
+,{"stream_name":"stdout","time":132.396757457,"data":"            recurrent_bptt_size=4,\n"}
+,{"stream_name":"stdout","time":132.396759938,"data":"            hidden_dims=(16, 16),\n"}
+,{"stream_name":"stdout","time":132.396762407,"data":"            planner=PlannerConfig(depth=1, discount=0.99),\n"}
+,{"stream_name":"stdout","time":132.396764926,"data":"            sac=SACConfig(batch_size=8),\n"}
+,{"stream_name":"stdout","time":132.396767424,"data":"            model=ModelConfig(batch_size=8, hidden_dims=(16, 16)),\n"}
+,{"stream_name":"stdout","time":132.396769984,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.396772386,"data":"\u003e       run_pfmb_experiment(config, progress=False)\n"}
+,{"stream_name":"stdout","time":132.396774946,"data":"\n"}
+,{"stream_name":"stdout","time":132.396777289,"data":"control/tests/test_perf_equivalence.py:397: \n"}
+,{"stream_name":"stdout","time":132.39677979,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.396782318,"data":"control/pf_pomdp/pfmb_experiment.py:462: in run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.396784871,"data":"    key = _collect_random_data(\n"}
+,{"stream_name":"stdout","time":132.396789886,"data":"control/pf_pomdp/pfmb_support.py:389: in _collect_random_data\n"}
+,{"stream_name":"stdout","time":132.396792834,"data":"    next_observation, next_state, reward, done, info = env.step(step_key, state, action)\n"}
+,{"stream_name":"stdout","time":132.396795496,"data":"                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396798026,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.39680049,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.396803017,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.396805587,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.396808038,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.396810496,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.396813321,"data":"\n"}
+,{"stream_name":"stdout","time":132.396815675,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.396818106,"data":"\n"}
+,{"stream_name":"stdout","time":132.396820441,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.396822956,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.396825399,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.396827844,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.396830364,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.39683291,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.396835423,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.396837916,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.396840379,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.396843019,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.396845548,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.396848054,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.396850793,"data":"\n"}
+,{"stream_name":"stdout","time":132.396853171,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.396855733,"data":"____________ test_batched_refilter_matches_per_episode_loop[False] _____________\n"}
+,{"stream_name":"stdout","time":132.396858294,"data":"\n"}
+,{"stream_name":"stdout","time":132.396860659,"data":"monkeypatch = \u003c_pytest.monkeypatch.MonkeyPatch object at 0x7b6b4519d8c0\u003e\n"}
+,{"stream_name":"stdout","time":132.396863294,"data":"use_gru_backbone = False\n"}
+,{"stream_name":"stdout","time":132.396865783,"data":"\n"}
+,{"stream_name":"stdout","time":132.396868139,"data":"    @pytest.mark.parametrize(\"use_gru_backbone\", [True, False])\n"}
+,{"stream_name":"stdout","time":132.396870744,"data":"    def test_batched_refilter_matches_per_episode_loop(monkeypatch, use_gru_backbone):\n"}
+,{"stream_name":"stdout","time":132.396873332,"data":"        from control.pf_pomdp import pfmb_support as support\n"}
+,{"stream_name":"stdout","time":132.396878479,"data":"        from control.pf_pomdp.experiments import PFMBExperimentConfig, run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.396881175,"data":"        from control.pf_pomdp.planner import PlannerConfig\n"}
+,{"stream_name":"stdout","time":132.396883682,"data":"        from control.pf_pomdp.training import ModelConfig, SACConfig\n"}
+,{"stream_name":"stdout","time":132.396886264,"data":"    \n"}
+,{"stream_name":"stdout","time":132.396888655,"data":"        original_collect = support._collect_refiltered_transitions\n"}
+,{"stream_name":"stdout","time":132.396891168,"data":"        original_batched = support._compute_refiltered_segments_batched\n"}
+,{"stream_name":"stdout","time":132.396893734,"data":"        batched_work = []\n"}
+,{"stream_name":"stdout","time":132.396896219,"data":"    \n"}
+,{"stream_name":"stdout","time":132.396898644,"data":"        def record_batched(*args, **kwargs):\n"}
+,{"stream_name":"stdout","time":132.396901507,"data":"            batched_work.append([item.entry is None for item in kwargs[\"work\"]])\n"}
+,{"stream_name":"stdout","time":132.396904235,"data":"            return original_batched(*args, **kwargs)\n"}
+,{"stream_name":"stdout","time":132.396906758,"data":"    \n"}
+,{"stream_name":"stdout","time":132.396909134,"data":"        def both_paths(*args, **kwargs):\n"}
+,{"stream_name":"stdout","time":132.396911636,"data":"            kwargs.pop(\"batched\", None)\n"}
+,{"stream_name":"stdout","time":132.396914407,"data":"            cache = kwargs.get(\"refilter_cache\")\n"}
+,{"stream_name":"stdout","time":132.396916956,"data":"            sequential_kwargs = dict(kwargs, batched=False)\n"}
+,{"stream_name":"stdout","time":132.396919491,"data":"            if cache is not None:\n"}
+,{"stream_name":"stdout","time":132.396922016,"data":"                sequential_kwargs[\"refilter_cache\"] = _copy_refilter_cache(cache)\n"}
+,{"stream_name":"stdout","time":132.396925067,"data":"            sequential_key, sequential = original_collect(*args, **sequential_kwargs)\n"}
+,{"stream_name":"stdout","time":132.396927671,"data":"            key, batched = original_collect(*args, **dict(kwargs, batched=True))\n"}
+,{"stream_name":"stdout","time":132.396930222,"data":"            np.testing.assert_array_equal(np.asarray(key), np.asarray(sequential_key))\n"}
+,{"stream_name":"stdout","time":132.3969328,"data":"            _assert_refilter_outputs_close(batched, sequential)\n"}
+,{"stream_name":"stdout","time":132.396935401,"data":"            return key, batched\n"}
+,{"stream_name":"stdout","time":132.396937884,"data":"    \n"}
+,{"stream_name":"stdout","time":132.396940289,"data":"        monkeypatch.setattr(support, \"_compute_refiltered_segments_batched\", record_batched)\n"}
+,{"stream_name":"stdout","time":132.396942957,"data":"        monkeypatch.setattr(support, \"_collect_refiltered_transitions\", both_paths)\n"}
+,{"stream_name":"stdout","time":132.396945683,"data":"        config = PFMBExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.396948154,"data":"            seed=0,\n"}
+,{"stream_name":"stdout","time":132.396950625,"data":"            warmup_steps=60,\n"}
+,{"stream_name":"stdout","time":132.396953082,"data":"            initial_model_updates=2,\n"}
+,{"stream_name":"stdout","time":132.39695561,"data":"            initial_policy_updates=2,\n"}
+,{"stream_name":"stdout","time":132.396958086,"data":"            epochs=2,\n"}
+,{"stream_name":"stdout","time":132.396960546,"data":"            steps_per_epoch=40,\n"}
+,{"stream_name":"stdout","time":132.396962996,"data":"            model_updates_per_epoch=1,\n"}
+,{"stream_name":"stdout","time":132.396965524,"data":"            policy_update_every=5,\n"}
+,{"stream_name":"stdout","time":132.39697025,"data":"            num_particles=4,\n"}
+,{"stream_name":"stdout","time":132.396972776,"data":"            use_gru_backbone=use_gru_backbone,\n"}
+,{"stream_name":"stdout","time":132.396975292,"data":"            hidden_size=16,\n"}
+,{"stream_name":"stdout","time":132.396977759,"data":"            preprocessor_output_size=8,\n"}
+,{"stream_name":"stdout","time":132.396980222,"data":"            postprocessor_output_size=8,\n"}
+,{"stream_name":"stdout","time":132.396982705,"data":"            recurrent_bptt_size=4,\n"}
+,{"stream_name":"stdout","time":132.396985164,"data":"            hidden_dims=(16, 16),\n"}
+,{"stream_name":"stdout","time":132.396987643,"data":"            planner=PlannerConfig(depth=1, discount=0.99),\n"}
+,{"stream_name":"stdout","time":132.396990166,"data":"            sac=SACConfig(batch_size=8),\n"}
+,{"stream_name":"stdout","time":132.39699265,"data":"            model=ModelConfig(batch_size=8, hidden_dims=(16, 16)),\n"}
+,{"stream_name":"stdout","time":132.396995203,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.3969976,"data":"\u003e       run_pfmb_experiment(config, progress=False)\n"}
+,{"stream_name":"stdout","time":132.397000141,"data":"\n"}
+,{"stream_name":"stdout","time":132.397002489,"data":"control/tests/test_perf_equivalence.py:397: \n"}
+,{"stream_name":"stdout","time":132.397004979,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.397007537,"data":"control/pf_pomdp/pfmb_experiment.py:462: in run_pfmb_experiment\n"}
+,{"stream_name":"stdout","time":132.397010066,"data":"    key = _collect_random_data(\n"}
+,{"stream_name":"stdout","time":132.397012526,"data":"control/pf_pomdp/pfmb_support.py:389: in _collect_random_data\n"}
+,{"stream_name":"stdout","time":132.397015254,"data":"    next_observation, next_state, reward, done, info = env.step(step_key, state, action)\n"}
+,{"stream_name":"stdout","time":132.397017939,"data":"                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.397020485,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.397022963,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.397025901,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.397028464,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.39703092,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.397033364,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.39703594,"data":"\n"}
+,{"stream_name":"stdout","time":132.397038316,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.397040754,"data":"\n"}
+,{"stream_name":"stdout","time":132.397043114,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.397045569,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.397048004,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.397050474,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.39705297,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.397055496,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.397057999,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.397062987,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.397065524,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.397068173,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.397070712,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.397073234,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.397075979,"data":"\n"}
+,{"stream_name":"stdout","time":132.397078352,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.397080924,"data":"____________________ test_cartpole_sac_baseline_smoke_runs _____________________\n"}
+,{"stream_name":"stdout","time":132.397083514,"data":"\n"}
+,{"stream_name":"stdout","time":132.397085901,"data":"    def test_cartpole_sac_baseline_smoke_runs():\n"}
+,{"stream_name":"stdout","time":132.397088433,"data":"        config = SACBaselineExperimentConfig(\n"}
+,{"stream_name":"stdout","time":132.397090928,"data":"            seed=0,\n"}
+,{"stream_name":"stdout","time":132.397093371,"data":"            warmup_steps=8,\n"}
+,{"stream_name":"stdout","time":132.397095829,"data":"            initial_policy_updates=1,\n"}
+,{"stream_name":"stdout","time":132.397098304,"data":"            epochs=1,\n"}
+,{"stream_name":"stdout","time":132.397100752,"data":"            steps_per_epoch=4,\n"}
+,{"stream_name":"stdout","time":132.397103194,"data":"            recurrent=True,\n"}
+,{"stream_name":"stdout","time":132.397119509,"data":"            sequence_length=4,\n"}
+,{"stream_name":"stdout","time":132.39712197,"data":"            hidden_size=16,\n"}
+,{"stream_name":"stdout","time":132.397124272,"data":"            preprocessor_output_size=8,\n"}
+,{"stream_name":"stdout","time":132.3971266,"data":"            postprocessor_output_size=8,\n"}
+,{"stream_name":"stdout","time":132.39712894,"data":"            hidden_dims=(32, 32),\n"}
+,{"stream_name":"stdout","time":132.397131264,"data":"            sac=SACConfig(batch_size=4),\n"}
+,{"stream_name":"stdout","time":132.397133576,"data":"            policy_buffer_capacity=32,\n"}
+,{"stream_name":"stdout","time":132.397136132,"data":"        )\n"}
+,{"stream_name":"stdout","time":132.397138366,"data":"\u003e       results = run_sac_baseline_experiment(config)\n"}
+,{"stream_name":"stdout","time":132.397140736,"data":"                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.397143102,"data":"\n"}
+,{"stream_name":"stdout","time":132.397145292,"data":"control/tests/test_sac_baseline_experiment.py:35: \n"}
+,{"stream_name":"stdout","time":132.397147642,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.397150294,"data":"control/pf_pomdp/baseline_experiments.py:379: in run_sac_baseline_experiment\n"}
+,{"stream_name":"stdout","time":132.397152678,"data":"    key = _collect_random_policy_data(\n"}
+,{"stream_name":"stdout","time":132.397155023,"data":"control/pf_pomdp/baseline_experiments.py:256: in _collect_random_policy_data\n"}
+,{"stream_name":"stdout","time":132.39715739,"data":"    next_observation, next_state, reward, done, _ = env.step(\n"}
+,{"stream_name":"stdout","time":132.397159734,"data":"control/pf_pomdp/envs.py:225: in step\n"}
+,{"stream_name":"stdout","time":132.397162086,"data":"    _, next_state, reward, done, info = self.env.step(\n"}
+,{"stream_name":"stdout","time":132.39716651,"data":"/usr/local/lib/python3.13/dist-packages/gymnax/environments/environment.py:48: in step\n"}
+,{"stream_name":"stdout","time":132.397169014,"data":"    state = jax.tree_map(\n"}
+,{"stream_name":"stdout","time":132.397171328,"data":"            ^^^^^^^^^^^^\n"}
+,{"stream_name":"stdout","time":132.39717364,"data":"_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n"}
+,{"stream_name":"stdout","time":132.397176024,"data":"\n"}
+,{"stream_name":"stdout","time":132.397178232,"data":"name = 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.397180492,"data":"\n"}
+,{"stream_name":"stdout","time":132.397182701,"data":"    @functools.cache\n"}
+,{"stream_name":"stdout","time":132.39718497,"data":"    def getattr(name):\n"}
+,{"stream_name":"stdout","time":132.397187235,"data":"      if name in deprecations:\n"}
+,{"stream_name":"stdout","time":132.39718955,"data":"        message, fn = deprecations[name]\n"}
+,{"stream_name":"stdout","time":132.397191879,"data":"        if fn is None:  # Is the deprecation accelerated?\n"}
+,{"stream_name":"stdout","time":132.397194235,"data":"          raise AttributeError(message)\n"}
+,{"stream_name":"stdout","time":132.397201222,"data":"        warnings.warn(message, DeprecationWarning, stacklevel=2)\n"}
+,{"stream_name":"stdout","time":132.397203678,"data":"        return fn\n"}
+,{"stream_name":"stdout","time":132.397205973,"data":"\u003e     raise AttributeError(f\"module {module!r} has no attribute {name!r}\")\n"}
+,{"stream_name":"stdout","time":132.39720841,"data":"E     AttributeError: module 'jax' has no attribute 'tree_map'\n"}
+,{"stream_name":"stdout","time":132.397210793,"data":"E     --------------------\n"}
+,{"stream_name":"stdout","time":132.397213134,"data":"E     For simplicity, JAX has removed its internal frames from the traceback of the following exception. Set JAX_TRACEBACK_FILTERING=off to include these.\n"}
+,{"stream_name":"stdout","time":132.397215675,"data":"\n"}
+,{"stream_name":"stdout","time":132.397217903,"data":"/usr/local/lib/python3.13/dist-packages/jax/_src/deprecations.py:57: AttributeError\n"}
+,{"stream_name":"stdout","time":132.397220294,"data":"----------------------------- Captured stderr call -----------------------------\n"}
+,{"stream_name":"stdout","time":132.397222707,"data":"\n"}
+,{"stream_name":"stdout","time":132.397224907,"data":"Random Data Collection:   0%|          | 0/8 [00:00\u003c?, ?it/s]\n"}
+,{"stream_name":"stdout","time":132.397227345,"data":"                                                             \n"}
+,{"stream_name":"stdout","time":132.397229722,"data":"=============================== warnings summary ===============================\n"}
+,{"stream_name":"stdout","time":132.397232084,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:64\n"}
+,{"stream_name":"stdout","time":132.397234636,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:64: PyparsingDeprecationWarning: 'oneOf' deprecated - use 'one_of'\n"}
+,{"stream_name":"stdout","time":132.397237134,"data":"    prop = Group((name + Suppress(\"=\") + comma_separated(value)) | oneOf(_CONSTANTS))\n"}
+,{"stream_name":"stdout","time":132.39723962,"data":"\n"}
+,{"stream_name":"stdout","time":132.39724181,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":132.397244216,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":132.397246846,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":132.397251751,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":132.397254207,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":132.39725773,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85\n"}
+,{"stream_name":"stdout","time":132.397260193,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:85: PyparsingDeprecationWarning: 'parseString' deprecated - use 'parse_string'\n"}
+,{"stream_name":"stdout","time":132.397262717,"data":"    parse = parser.parseString(pattern)\n"}
+,{"stream_name":"stdout","time":132.397265101,"data":"\n"}
+,{"stream_name":"stdout","time":132.397267297,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":132.397269665,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":132.397272038,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":132.397274468,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":132.397276835,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":132.397279224,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89\n"}
+,{"stream_name":"stdout","time":132.397281615,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_fontconfig_pattern.py:89: PyparsingDeprecationWarning: 'resetCache' deprecated - use 'reset_cache'\n"}
+,{"stream_name":"stdout","time":132.397284205,"data":"    parser.resetCache()\n"}
+,{"stream_name":"stdout","time":132.397286491,"data":"\n"}
+,{"stream_name":"stdout","time":132.3972887,"data":"../../usr/local/lib/python3.13/dist-packages/matplotlib/_mathtext.py:45\n"}
+,{"stream_name":"stdout","time":132.397291096,"data":"  /usr/local/lib/python3.13/dist-packages/matplotlib/_mathtext.py:45: PyparsingDeprecationWarning: 'enablePackrat' deprecated - use 'enable_packrat'\n"}
+,{"stream_name":"stdout","time":132.397293677,"data":"    ParserElement.enablePackrat()\n"}
+,{"stream_name":"stdout","time":132.397295986,"data":"\n"}
+,{"stream_name":"stdout","time":132.397298184,"data":"-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n"}
+,{"stream_name":"stdout","time":132.397300577,"data":"=========================== short test summary info ============================\n"}
+,{"stream_name":"stdout","time":132.397302954,"data":"FAILED control/tests/test_experiment.py::test_cartpole_experiment_smoke_runs\n"}
+,{"stream_name":"stdout","time":132.397305374,"data":"FAILED control/tests/test_experiment.py::test_cartpole_experiment_epoch_callback_receives_summary\n"}
+,{"stream_name":"stdout","time":132.397307834,"data":"FAILED control/tests/test_experiment.py::test_cartpole_experiment_model_update_callback_receives_every_update\n"}
+,{"stream_name":"stdout","time":132.39731031,"data":"FAILED control/tests/test_experiment.py::test_policy_update_period_controls_update_to_data_ratio\n"}
+,{"stream_name":"stdout","time":132.397312747,"data":"FAILED control/tests/test_fail_fast.py::test_experiment_skips_initial_model_updates_when_warmup_is_too_small\n"}
+,{"stream_name":"stdout","time":132.397315732,"data":"FAILED control/tests/test_fail_fast.py::test_experiment_skips_initial_policy_updates_when_warmup_is_too_small\n"}
+,{"stream_name":"stdout","time":132.397320307,"data":"FAILED control/tests/test_gru_baseline_experiment.py::test_cartpole_gru_baseline_smoke_runs\n"}
+,{"stream_name":"stdout","time":132.397322804,"data":"FAILED control/tests/test_perf_equivalence.py::test_batched_refilter_matches_per_episode_loop[True]\n"}
+,{"stream_name":"stdout","time":132.39732526,"data":"FAILED control/tests/test_perf_equivalence.py::test_batched_refilter_matches_per_episode_loop[False]\n"}
+,{"stream_name":"stdout","time":132.397327693,"data":"FAILED control/tests/test_sac_baseline_experiment.py::test_cartpole_sac_baseline_smoke_runs\n"}
+,{"stream_name":"stdout","time":132.397330082,"data":"10 failed, 119 passed, 9 skipped, 14 warnings in 101.82s (0:01:41)\n"}
+,{"stream_name":"stdout","time":132.397332671,"data":" \n"}
+,{"stream_name":"stdout","time":132.397334922,"data":"=== Running cartpole_default ===\n"}
+,{"stream_name":"stdout","time":135.77356906,"data":"  rc=2 wall=3.38s\n"}
+,{"stream_name":"stdout","time":135.77364409,"data":"  tail=\n"}
+,{"stream_name":"stdout","time":135.773651593,"data":"  STDERR: MPLE_ESS_THRESHOLD_RATIO]\n"}
+,{"stream_name":"stdout","time":135.773654831,"data":"                       [--particle-rejuvenation-std PARTICLE_REJUVENATION_STD]\n"}
+,{"stream_name":"stdout","time":135.773657775,"data":"                       [--use-gru-backbone] [--no-use-gru-backbone]\n"}
+,{"stream_name":"stdout","time":135.77366057,"data":"                       [--use-recurrent-bptt] [--no-use-recurrent-bptt]\n"}
+,{"stream_name":"stdout","time":135.773663396,"data":"                       [--deterministic-model-rollouts]\n"}
+,{"stream_name":"stdout","time":135.77366619,"data":"                       [--stochastic-model-rollouts] [--wandb] [--no-wandb]\n"}
+,{"stream_name":"stdout","time":135.77366891,"data":"                       [--wandb-project WANDB_PROJECT]\n"}
+,{"stream_name":"stdout","time":135.773671557,"data":"                       [--wandb-entity WANDB_ENTITY]\n"}
+,{"stream_name":"stdout","time":135.773674177,"data":"                       [--wandb-run-name WANDB_RUN_NAME]\n"}
+,{"stream_name":"stdout","time":135.773676898,"data":"                       [--wandb-group WANDB_GROUP]\n"}
+,{"stream_name":"stdout","time":135.773679538,"data":"                       [--wandb-job-type WANDB_JOB_TYPE]\n"}
+,{"stream_name":"stdout","time":135.773682267,"data":"                       [--wandb-tags WANDB_TAGS] [--wandb-mode WANDB_MODE]\n"}
+,{"stream_name":"stdout","time":135.773684934,"data":"                       [--wandb-dir WANDB_DIR]\n"}
+,{"stream_name":"stdout","time":135.773687709,"data":"                       [--wandb-log-every-episodes WANDB_LOG_EVERY_EPISODES]\n"}
+,{"stream_name":"stdout","time":135.773690415,"data":"                       [--quiet] [--output-json OUTPUT_JSON]\n"}
+,{"stream_name":"stdout","time":135.773693173,"data":"run_cartpole.py: error: unrecognized arguments: --output-dir /kaggle/working/cartpole_out\n"}
+,{"stream_name":"stdout","time":135.77369616,"data":"\n"}
+,{"stream_name":"stdout","time":135.774142196,"data":"=== Running mujoco_ant_no_pos_10ep ===\n"}
+,{"stream_name":"stdout","time":139.164416932,"data":"  rc=2 wall=3.39s\n"}
+,{"stream_name":"stdout","time":139.164455188,"data":"  tail=\n"}
+,{"stream_name":"stdout","time":139.164460283,"data":"  STDERR: --resample-ess-threshold-ratio RESAMPLE_ESS_THRESHOLD_RATIO]\n"}
+,{"stream_name":"stdout","time":139.16446434,"data":"                     [--particle-rejuvenation-std PARTICLE_REJUVENATION_STD]\n"}
+,{"stream_name":"stdout","time":139.164468385,"data":"                     [--use-gru-backbone] [--no-use-gru-backbone]\n"}
+,{"stream_name":"stdout","time":139.164472462,"data":"                     [--use-recurrent-bptt] [--no-use-recurrent-bptt]\n"}
+,{"stream_name":"stdout","time":139.164490658,"data":"                     [--deterministic-model-rollouts]\n"}
+,{"stream_name":"stdout","time":139.164495174,"data":"                     [--stochastic-model-rollouts] [--wandb] [--no-wandb]\n"}
+,{"stream_name":"stdout","time":139.164498933,"data":"                     [--wandb-project WANDB_PROJECT]\n"}
+,{"stream_name":"stdout","time":139.164502337,"data":"                     [--wandb-entity WANDB_ENTITY]\n"}
+,{"stream_name":"stdout","time":139.164505879,"data":"                     [--wandb-run-name WANDB_RUN_NAME]\n"}
+,{"stream_name":"stdout","time":139.164509867,"data":"                     [--wandb-group WANDB_GROUP]\n"}
+,{"stream_name":"stdout","time":139.164513953,"data":"                     [--wandb-job-type WANDB_JOB_TYPE]\n"}
+,{"stream_name":"stdout","time":139.164517949,"data":"                     [--wandb-tags WANDB_TAGS] [--wandb-mode WANDB_MODE]\n"}
+,{"stream_name":"stdout","time":139.16452247,"data":"                     [--wandb-dir WANDB_DIR]\n"}
+,{"stream_name":"stdout","time":139.164526382,"data":"                     [--wandb-log-every-episodes WANDB_LOG_EVERY_EPISODES]\n"}
+,{"stream_name":"stdout","time":139.164530439,"data":"                     [--quiet] [--output-json OUTPUT_JSON]\n"}
+,{"stream_name":"stdout","time":139.164534656,"data":"run_mujoco.py: error: unrecognized arguments: --output-dir /kaggle/working/ant_out\n"}
+,{"stream_name":"stdout","time":139.164538993,"data":"\n"}
+,{"stream_name":"stdout","time":139.164917665,"data":"PFCONTROL SMOKE DONE.\n"}
+,{"stream_name":"stderr","time":141.098875984,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":141.098901189,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":141.293115694,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":141.293140497,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":142.051428219,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":142.572168212,"data":"[NbConvertApp] Writing 286705 bytes to __results__.html\n"}
+]
