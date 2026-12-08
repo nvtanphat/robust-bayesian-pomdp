@@ -1,0 +1,3690 @@
+=== PAGE 1 ===
+Flow Matching Calibration for Simulation-Based Inference under Model
+Misspecification
+Pierre-Louis Ruhlmann 1 Michael Arbel 1 Florence Forbes 1 Pedro L. C. Rodrigues 1
+Abstract
+Simulation-based inference (SBI) is transform-
+ing experimental sciences by enabling parameter
+estimation in complex non-linear models from
+simulated data. A persistent challenge, however,
+is model misspecification. In a Bayesian setting,
+targeting posterior distributions, errors may arise
+from the simulator, the noise or prior modelling.
+These model components are only approximations
+of reality, and severe mismatches can yield bi-
+ased or overconfident posteriors. We address this
+issue by introducing Flow Matching Corrected
+Posterior Estimation (FMCPE), a framework that
+leverages the flow matching paradigm to refine
+simulation-trained posterior estimators using a
+small set of calibration samples. Our approach
+proceeds in two stages: first, a posterior approxi-
+mator is trained on abundant simulated data; sec-
+ond, flow matching transports its predictions to-
+ward the true posterior supported by calibration
+observations. We rely on the later to guide the
+correction, without requiring explicit knowledge
+of the misspecification form or of which model
+components are affected. This design enables
+FMCPE to combine the scalability of SBI with
+robustness to distributional shift. Across synthetic
+benchmarks and real-world datasets, we show that
+our proposal consistently mitigates the effects of
+misspecification, delivering improved inference
+accuracy and uncertainty quantification compared
+to standard SBI baselines, while remaining com-
+putationally efficient.
+1Univ. Grenoble Alpes, Inria, CNRS, Grenoble INP, LJK,
+38000 Grenoble, France. Correspondence to: Firstname Lastname
+<firsname.lastname@inria.fr>.
+Proceedings of the 43 rd International Conference on Machine
+Learning, Seoul, South Korea. PMLR 306, 2026. Copyright 2026
+by the author(s).
+1. Introduction
+Many fields of science and engineering describe complex
+phenomena using stochastic models, capturing inherent
+sources of randomness, such as measurement noise and
+probabilistic dynamics. In a Bayesian setting, these mod-
+els can be decomposed into two components, a likelihood
+over data x ∈Rd and a prior distribution over some pa-
+rameters of interest θ ∈Rp. Mechanistic simulators are
+then often used to produce synthetic data x given parame-
+ters θ, but they rarely yield tractable likelihoods, making
+classical Bayesian inference methods such as Markov chain
+Monte Carlo (MCMC) (Robert & Casella, 2005) or varia-
+tional inference (Rezende & Mohamed, 2015) inapplicable.
+Simulation-Based Inference (SBI) (Deistler et al., 2025;
+Cranmer et al., 2020) addresses this limitation by perform-
+ing Bayesian parameter inference directly from simulated
+datasets, bypassing the need for an explicit likelihood pX|Θ.
+(1)
+(2)
+FLOW MATCHING (1)
+FLOW MATCHING (2)
+Figure 1. Overview of FMCPE. The method combines two com-
+plementary flow matching steps to correct simulation-based pos-
+terior distributions under model misspecification (represented by
+ˆpΘ|X(θ|y) in grey level sets). (1) Scarce calibration data (θ, y)
+are used to learn a transport map TX that couples real observations
+y with surrogate counterparts ˜x lying in the simulator’s domain.
+(2) We then learn TΘ to transport samples from a qX|Y -weighted
+version of the simulation-based posterior ˆpΘ|X(θ|˜x) toward the
+final corrected posterior ˆpΘ|Y . Note that both transports are re-
+quired: TX addresses the mismatches between simulated data and
+real observations, while TΘ refines parameter inference to align
+with the true posterior.
+1
+arXiv:2509.23385v5  [stat.ML]  3 Jun 2026
+
+=== PAGE 2 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+In particular, we consider SBI applications where both θ
+values and observations are quantities of physical meaning
+and interest, but for which it is impractical to model every
+detail of their generative process. This may generate model
+mispecification, a notion that needs to be tailored to our SBI
+setting. The most standard definition of model misspecifi-
+cation in statistics, in both Bayesian (Walker, 2013; Kelly
+et al., 2024) and frequentist (Tomaselli et al., 2025; Park
+et al., 2025) contexts, corresponds to the so-called M-open
+setting of Bernardo & Smith (1994). A model is said to
+be misspecified (M-open scenario) if there is no θ value
+for which the assumed likelihood is able to reproduce the
+observed data. In this case, there is no such a thing as a
+true parameter θ. The inference target is then a so-called
+pseudo-true or projection parameter which minimizes a cho-
+sen discrepancy to the true data generating process, typically
+the Kullback-Leibler divergence in a maximum likekihood
+context (Tomaselli et al., 2025; Park et al., 2025; Walker,
+2013; Kelly et al., 2024). Unfortunately, this value is in
+general not practically useful or desirable in SBI contexts
+where θ has a real-world meaning. In contrast, in the con-
+verse M-closed scenario, there exists a value of θ for which
+the likelihood can reproduce the observed data but unfor-
+tunately, this property may not be a meaningful guarantee
+in SBI. As illustrated in Section 2.2 and Appendix A.2 of
+Wehenkel et al. (2025) with a simple conjugate Gaussian
+example, the simulator may be well-specified according to
+the standard M-closed definition but still provides biased
+estimates of the θ of interest when applied to real data. See
+Appendix A for more details. Other definitions of misspeci-
+fication are more inclusive such as that of Nott et al. (2024)
+where a model is said to be misspecified if we are not happy
+to act as if it is correct. See also B¨urkner et al. (2023)
+for a more extensive discussion on what is expected from
+a well-specified model. Effective approaches, particularly
+adapted to ABC settings, to robustify inference include to
+exhibit summary statistics that mitigate the full data model
+misspecification (Frazier et al., 2020; Huang et al., 2023;
+Nott et al., 2024; Kelly et al., 2025). Typically insufficient
+summary statistics may be compatible with several models
+but designing such summaries is not the focus of our work.
+We thus adapt the notion of misspecification to our SBI
+context.
+Considering real or high-fidelity observations
+y ∈Rd, we assume the existence of an unknown or ideal
+data-generating process, with a likelihood pY |Θ and prior
+pΘ over parameters of interest. SBI algorithms provide
+various approaches (Papamakarios & Murray, 2016; Lueck-
+mann et al., 2017; Boelts et al., 2022; Hermans et al.,
+2020) to obtain approximate samples from the posterior
+pΘ|Y ∝pΘ pY |Θ with the aid of deep generative models.
+In this paper, we focus on neural-based approaches that di-
+rectly approximate the posterior distribution, often called
+neural posterior estimation (NPE). This corresponds to the
+following form of posterior estimates, where the simulator’s
+likelihood pX|Θ and an assumed prior qΘ(θ) are used in
+place of the target data likelihood pY |Θ and prior pΘ,
+ˆpΘ|X(θ|y) ∝qΘ(θ)pX|Θ(y|θ) .
+(1)
+Following Schmitt et al. (2024), we use the word misspeci-
+fication to refer to the simulation gap that may occur when
+the (simulator) operational generative model assumed dur-
+ing training differs from the (unknown) one inverted at test
+time. Misspecification may then arise from any of the as-
+sumed model components. We will refer to a model as
+misspecified if any of the model components is undergoing
+an unacceptably large mismatch. Discrepancies between
+pY |Θ and pX|Θ, can severely degrade parameter inference
+using the above ˆpΘ|X. Likewise, error in prior modelling
+using qΘ instead of pΘ may bias posteriors, particularly
+in finite-sample settings. Unaccounted noise or contami-
+nation can lead to biased or overconfident posterior distri-
+butions, ultimately undermining inference reliability (Fra-
+zier et al., 2020; Schmitt et al., 2024). Misspecification
+generally reflects limitations of the simulator or surrogate
+forward model—whether due to mathematical approxima-
+tions, simplified dynamics, unmodeled noise, or insufficient
+computational resources to run more realistic simulations.
+In particular, modern SBI methods built on deep generative
+models are especially vulnerable to misspecification. They
+often perform poorly when faced with out-of-distribution
+data (Nalisnick et al., 2019) and can fail dramatically across
+a wide range of real-world problems (Cannon et al., 2022;
+Schmitt et al., 2024).
+A natural way to address imperfections in ˆpΘ|X is to act to
+reduce its deviation from an estimator built on high-quality
+data. Following recent literature (Wehenkel et al., 2025;
+Senouf et al., 2025; Krouglova et al., 2026), we assume ac-
+cess to such accurate representations via a calibration dataset
+of parameter–observation pairs Dcal = {(θj, yj)}1≤j≤Ncal,
+obtained either from high-fidelity simulations or from
+ground-truth controlled experiments. In experimental sci-
+ences, experts typically collect such calibrated field data
+to offset limits in models and sustain the development of
+accurate digital twins. However, since such data may be
+scarce due to their potential prohibitive cost, the central
+challenge is to design strategies that maximally exploit the
+limited information they provide in order to correct ˆpΘ|X.
+We propose a calibration method that leverages the flow
+matching paradigm of Lipman et al. (2023) to refine poste-
+rior estimators trained on simulations using only a small set
+of calibration samples linking parameters with real observa-
+tions or highly accurate simulations. The principled ability
+of flows to efficiently model paths between distributions
+makes them good candidates to design corrective proce-
+dures agnostic to the type of misspecifications. Moreover,
+flows have demonstrated high-scalability with state-of-the-
+2
+
+=== PAGE 3 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+art performance at large-scale image generation (Esser et al.,
+2024) and data-efficient performance in SBI (Wildberger
+et al., 2023). Our approach proceeds in two stages. First,
+a posterior approximator ˆpΘ|X is trained on abundant sim-
+ulated data via NPE. Second, a reweighted version of this
+estimator is used to define a proposal distribution πΘ|Y ,
+which serves as the source in a flow matching model that
+learns a transport map to the true posterior pΘ|Y . Cru-
+cially, this transport does not require explicit knowledge of
+the misspecification form: it aligns the simulation-based
+posterior with the true posterior supported by real observa-
+tions. The resulting procedure enables accurate estimation
+of pΘ|Y despite the limited availability of calibration data.
+Figure 1 gives an overview of our method, which we call
+“Flow Matching for Corrected Posterior Estimation“ (FM-
+CPE). Experiments on synthetic and real-world tasks show
+that FMCPE is more robust to misspecification than stan-
+dard SBI baselines, while being computationally efficient,
+amortized and applicable as a post-processing to any SBI
+model.
+The paper is organized as follows.
+We begin with an
+overview of SBI under model misspecification and outline
+how it relates to our contribution. Next, we motivate and
+detail our methodology, introducing flow matching concepts
+and notation as needed. Finally, we present numerical ex-
+periments and conclude with a discussion of the results.
+2. Related work
+Model misspecification in SBI has been studied both
+in the framework of Approximate Bayesian Computa-
+tion (ABC) (Frazier et al., 2020; Bharti et al., 2022; Fu-
+jisawa et al., 2021) and with modern neural-based ap-
+proaches (Kelly et al., 2024; Ward et al., 2022; Huang et al.,
+2023; Schmitt et al., 2024). These works focus on settings
+distinct from ours. For instance, Ward et al. (2022) assume
+a known form of misspecification, while Huang et al. (2023)
+penalize the NPE loss according to the distributional shift
+between summary statistics of x and y. Other contributions,
+such as Schmitt et al. (2024), restrict attention to detecting
+misspecification at inference time by imposing a Gaussian
+prior on the space of summary statistics.
+An alternative perspective is to interpret misspecification as
+a noisy channel between simulated and real-world observa-
+tions. In this view (Wehenkel et al., 2025; Ward et al., 2022),
+once simulated data x are known, the real observation y
+does not carry additional information about the parameters
+θ. Under this conditional independence hypothesis
+y ⊥θ | x ,
+(2)
+the true posterior distribution can be expressed as
+pΘ|Y (θ|y) =
+Z
+pΘ|X(θ|x)pX|Y (x|y) dx ,
+(3)
+which states that the true posterior distribution is a mix-
+ture of surrogate posteriors, weighted by the probability
+of each simulated outcome x given y. Wehenkel et al.
+(2025) exploit this idea by assuming access to a ground truth
+calibration dataset Their method, named RoPE, approxi-
+mates pΘ|Y by replacing pX|Y in Equation (3) with a cou-
+pling qX|Y estimated via optimal transport (Peyr´e & Cuturi,
+2019), which links real observations y and simulated data x.
+A key limitation is that RoPE requires access to a full batch
+of test samples at inference time, preventing its use in online
+or sequential prediction scenarios. This issue has been ad-
+dressed by Senouf et al. (2025). However, both approaches
+rely on the conditional independence assumption (2), which
+does not always hold. For example, if model misspecifica-
+tion stems from the fact that the simulator neglects some
+parameters, for θ = (θ1, θ2), pX|Θ(x|θ) = f(θ1) while
+pY |Θ(y|θ) = g(θ1, θ2), then y will still depend on the full
+parameter vector, violating conditional independence.
+In contrast, the method MFNPE proposed by Krouglova
+et al. (2026) does not rely on conditional independence
+nor require access to the full test set. Their approach first
+trains a posterior approximator pLF(θ|x) on low-fidelity
+simulations using standard NPE, then refines it with high-
+fidelity samples (i.e. coming from high-fidelity simulators
+or real data). Similarly, our method does not assume (2)
+or any other conditional independence and does not make
+any specific assumptions on the misspecification form. Our
+approach follows the same spirit of leveraging low-fidelity
+approximations obtained from a simulator, but uses them
+differently: the low-fidelity estimator plays a distinct role,
+and the subsequent corrections it undergoes are of a different
+nature, as detailed in the next section.
+3. Flow Matching Corrected Posterior
+Estimation
+We consider the general problem of sampling from a pos-
+terior distribution pΘ|Y resulting from an unknown likeli-
+hood pY |Θ over observation y ∈Rd, and prior pΘ over
+a parameter vector θ ∈Rp. If the model were known,
+the posterior would be available using the Bayes rule as
+pΘ|Y (θ|y) ∝pY |Θ(y|θ)pΘ(θ). Instead, we assume only
+access to a potentially approximate prior qΘ on θ and to an
+imperfect stochastic simulator S : (θ, ϵ) 7→x, generating
+low cost simulations x ∈Rd, with ϵ a random noise account-
+ing for randomness in the generative process. The simulator
+implicitly defines a generative model pX|Θ whose poste-
+rior distribution can be approximated by an easy-to-sample
+model ˆpΘ|X, using techniques from the SBI literature such
+as NPE. Unfortunately, since the simulator or prior can be
+inaccurate, the SBI model ˆpΘ|X is likely not to provide
+an accurate approximation to the true posterior pΘ|Y , in
+general, no matter how accurately it approximates the simu-
+3
+
+=== PAGE 4 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+lator’s posterior pΘ|X. However, one can reasonably expect
+such learned model to be informative about the true poste-
+rior. We propose to leverage the simulator S and posterior
+model ˆpΘ|X in addition to a small set of calibration pairs of
+high-quality data Dcal = {(θj, yj)}1≤j≤Ncal from the joint
+distribution pΘ,Y to provide an accurate and efficient model
+ˆpΘ|Y for the true posterior pΘ|Y . Consequently, we assume
+that Ncal is not large enough to provide an accurate posterior
+estimate from this dataset alone.
+We propose to use the flow matching paradigm to learn
+a dynamic transport map, a vector field, from a carefully
+designed source distribution πΘ|Y towards the target pos-
+terior pΘ|Y using the calibration dataset Dcal. Increasing
+the proximity of the source and target distributions reduces
+the complexity of the flow and makes it easier to learn from
+a small number of samples. Intuitively, smaller distribu-
+tional gaps are likely to require fewer steps and improve
+sample complexity (Cui et al., 2024; Lin et al., 2025; Kong
+et al., 2025; Wang et al., 2025). Following this principle,
+we employ the simulator S and the posterior approximation
+ˆpΘ|X, to design and train an informative source distribu-
+tion that facilitates the learning of the vector field from few
+calibration samples. The resulting algorithm (Algorithm 1
+in Section 3.3) combines simultaneous learning of both the
+source distribution and the vector field, ensuring the source
+is continually updated as the vector field becomes more
+accurate. Next, we detail the steps for learning the vector
+field given an informed source distribution, constructing the
+source itself and training them jointly.
+3.1. Data-efficient posterior flow matching
+The calibration set Dcal is used to learn a transport map
+TΘ : Rp × Rd →Rp from an easy-to-sample base (or
+source) distribution πΘ towards the posterior pΘ|Y :
+θ0 ∼πΘ(θ) ⇒θ1 = TΘ(θ0, y) ∼pΘ|Y (θ|y) .
+(4)
+To learn TΘ, we use the flow matching framework of Lip-
+man et al. (2023), an approach that has proven effective
+for modeling complex target distributions, such as images
+(Esser et al., 2024), and has recently been applied success-
+fully in simulation-based inference (Wildberger et al., 2023).
+Flow matching consists of learning a time-dependent vector
+field uΘ capable of transporting a sample θ from πΘ along
+a trajectory (θt)t∈[0,1] starting from θ0 = θ, so that θ1 is
+distributed according to the target pΘ|Y . The trajectory is
+obtained as a solution of the following ODE:
+dθt
+dt = uΘ (t, θt, y) ,
+∀t ∈[0, 1],
+with θ0 = θ.
+The time-dependent flow ψΘ associated to the above ODE
+is simply given by samples along the path starting from
+the initial condition θ, i.e. ψΘ(t, θ, y) := θt. Such a
+flow allows defining the transport map from πΘ to pΘ|Y as
+TΘ(θ, y) := ψΘ(1, θ, y). The vector field is approximated
+with a deep neural network ˆuΘ trained on a guided version
+of the conditional flow-matching loss from Lipman et al.
+(2023) with a linear interpolation strategy:
+LΘ(ˆuΘ) = E
+Z 1
+0
+∥ˆuΘ(t, θt, y) −(θ1 −θ0)∥2 dt
+
+,
+θt := (1 −t)θ0 + tθ1 ∀t ∈[0, 1] ,
+(5)
+where the expectation is taken over (θ1, y, θ0)
+∼
+pΘ,Y (θ1, y)πΘ(θ0). The calibration dataset Dcal can be
+used to provide joint samples (θ1, y) from pΘ,Y (θ1, y),
+thus providing an empirical version of the above objective.
+In most flow matching instances, the base distribution πΘ
+is set to a simple standardized Gaussian distribution, i.e.
+πΘ(θ) = N(θ | 0, Ip). However, for settings such as
+the one we consider here, where Dcal is small, this choice
+may result in very poor posterior approximators with high
+variance. Instead, we use the simulator to construct a more
+informative data-driven source distribution πΘ = πΘ|Y that
+acts as a possibly low-quality surrogate of the true pΘ|Y .
+Training itself remains consistent with standard guided flow
+matching; the learned flow then serves to refine this source
+distribution using only the limited calibration data.
+3.2. Simulation-informed source distribution
+The source distribution πΘ|Y plays a central role in our
+framework. Ideally, it should be very close to the true pos-
+terior distribution, so that the flow ψΘ induces minimal
+corrections to θ0 ∼πΘ|Y . Making use of the availabil-
+ity of the simulator S, a first natural possibility is to set
+πΘ|Y (θ|y) = ˆpΘ|X(θ|y) where ˆpΘ|X is a posterior ap-
+proximation obtained via SBI. This provides a reasonable
+approximation of the true pΘ|Y in the absence of misspecifi-
+cation but is likely to be a poor one in less favorable settings.
+A natural alternative is to plug into ˆpΘ|X a conditioning
+sample from a distribution qX|Y (x|y) with the same sup-
+port as pX(x) and informative of y. This corresponds to
+considering a source distribution of the form
+πΘ|Y (θ|y) =
+Z
+ˆpΘ|X(θ|x) qX|Y (x|y) dx.
+(6)
+The most straightforward choice for qX|Y is qX|Y (x|y) :=
+pX|Y (x|y), which would require, in addition to Dcal, a
+large number of ground truth samples (y, x) for training an
+approximator. Thus, we consider instead,
+qX|Y (x|y) :=
+Z
+pX|Θ(x|θ) pΘ|Y (θ|y) dθ,
+(7)
+that can be seen as a mixture and can be approximated
+using simulator S and joint calibration pairs (θj, yj) ∼
+4
+
+=== PAGE 5 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+pΘ,Y (θ, y) = pΘ|Y (θ|y)pY (y). Indeed, note that for
+each yj
+∈Dcal, its associated θj is a sample from
+pΘ|Y (θ|yj) that can be plugged in the simulator to gen-
+erate xj ∼pX|Θ(x|θj), leading to xj ∼qX|Y (x|yj).
+This is typically used in lines 1 and 2 of Algorithm 2. Note
+that qX|Y = pX|Y if x ⊥y | θ, which may not be true if
+y depends on the nuisance parameter ϵ.
+A sample θ from the source distribution (6), can be obtained
+by first drawing a sample ˜x from qX|Y (˜x|y) in (7), then
+setting θ to a sample from ˆpΘ|X(θ|˜x). As we can already
+easily sample from ˆpΘ|X, it only remains to provide a way
+to sample from qX|Y (x|y) for any y. To this end, we use
+the flow matching framework to construct a conditional
+transport map TX : Rd × Rd →Rd, from a Gaussian
+distribution centered around y with isotropic variance σ2,
+towards qX|Y (x|y) i.e.:
+x0 ∼N(x|y, σ2Id) →˜x=TX(x0, y) ∼qX|Y (x|y). (8)
+More specifically, we define TX(x0, y) = ψX(1, x0, y),
+where ψX is the flow associated to the velocity field neural
+approximator ˆuX learned by minimizing the following loss:
+LX(ˆuX) = E
+Z 1
+0
+∥ˆuX(t, xt, y) −(x1 −x0)∥2 dt
+
+xt := (1 −t)x0 +tx1 ∀t ∈[0, 1]
+(9)
+with (y, x1, x0)∼qY ,X(y,x1)N(x0|y, σ2Id). The dataset
+Dcal and simulator S can be used to provide joint samples
+(y, x1) from qY ,X(y, x1) as discussed later in Section 3.3.
+We took inspiration from Albergo et al. (2024) to define a
+source distribution that induces a coupling between the base
+and target distributions through the conditioning variable,
+which greatly helps the training process under limited data.
+When the conditional independence hypothesis (2) is valid
+and choosing qX|Y (x|y) = pX|Y (x|y), we can use Equa-
+tion (3) to see that pX|Y (x|y) is indeed the optimal choice
+for transporting data from y-space to x-space, since
+pΘ|Y (θ|y) = EX|Y
+
+pΘ|X(θ|x)|y
+
+,
+˜x ∼pX|Y (x|y) and θ ∼pΘ|X(θ|˜x)=⇒θ ∼pΘ|Y (θ|y).
+In that case, learning only ˆuX could be sufficient, since the
+proposal πΘ|Y is already a good approximation to the true
+posterior. However, if the conditional independence is no
+longer valid, if ˆpΘ|X is poorly trained, or ˆuX is not optimal,
+the proposal would not have the flexibility to compensate
+for errors from each of its different parts. This is no longer
+an issue when using ˆuX to define a source distribution for
+learning the vector field ˆuΘ, as proposed in this work, since
+it does not rely on the validity of Equation (2).
+3.3. Joint training of posterior and source distributions
+by flow matching
+We now face two optimization tasks: minimizing the loss in
+(9) to train the simulation-space vector field ˆuX and mini-
+mizing (5) to train the parameter-space field ˆuΘ. Instead of
+solving them separately, we propose to optimize the follow-
+ing joint objective for improved practical performance:
+LX,Θ(ˆuX,ˆuΘ)=E
+"Z 1
+0
+ˆuΘ(t,θt,y)−(θ1−θ0)
+2dt
++
+Z 1
+0
+ˆuX(t,xt,y)−(x1−x0)
+2dt
+# (10)
+with (θ1, y) ∼pΘ,Y ,
+(x0, x1, θ0) ∼N(x0; y, σ2Id)qX|Y (x1 | y)πΘ|Y (θ0 | y)
+and θt and xt are convex combinations as in Equations
+(5) and (9). In practice, at a given iteration k of the opti-
+mization procedure, (θ1, y) are sampled uniformly from
+the calibration dataset, where θ1 serves as target sample
+to the vector field ˆuΘ. We then generate x1 given y using
+(7), that is x1 ∼pX|Θ(x|θ1), or equivalently by setting
+x1 = S(θ1, ϵ) as explained in Section 3.2. This x1 serves
+as target for ˆuX, while x0 given y is obtained from a Gaus-
+sian distribution centered at y. For the source distribution
+(6), θ0 is sampled from ˆpΘ|X(θ|˜x) where in contrast to x1,
+˜x is not sampled from the simulator S but is generated using
+the ODE induced by the current estimated vector field ˆu(k)
+X
+and starting from x0, ˜x = ψ(k)
+X (1, x0, y). This also makes
+θ0 independent of θ1 given y. It follows that compared to
+standard flow matching, θ0 is sampled from a source πΘ|Y
+which is evolving with ˆu(k)
+X during training. Intuitively, by
+coupling the estimations of ˆuX and ˆuΘ, this joint formula-
+tion forces ˆuΘ to be robust to noisy or inaccurate samples
+from the source distribution: during early training stages,
+πΘ|Y may yield poor candidates θ0, yet ˆuΘ must learn to
+accommodate them. This robustness is desirable at test time,
+where the source distribution may also generate imperfect
+samples for previously unseen observations y.
+The joint learning of vector fields ˆuX and ˆuΘ is summa-
+rized in Algorithm 1, which specifies how to optimize the
+objective LX,Θ(ˆuX, ˆuΘ) using the sampling procedure de-
+scribed above and summarized in Algorithm 2 referred to as
+function SAMPLETRAININGTUPLE. In practice, variable t
+is sampled i.i.d. for each of the terms X and Θ from LX,Θ
+(lines 5 and 7) to reduce bias. Also, because ˆuX affects
+the distribution of θ0 (via ˜x), the effective source distribu-
+tion for ˆuΘ is non-stationary; to mitigate instability we use
+small learning rates and gradient clipping to reduce training
+instability in the early stages. Another crucial aspect in the
+above sampling procedure is to prevent gradients from prop-
+5
+
+=== PAGE 6 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+agating through the intermediate sample ˜x when optimizing
+the vector field ˆuX which would bias its training.
+Algorithm 1 Joint flow training for FMCPE
+Require: SAMPLETRAININGTUPLE; trainable flows ˆuX, ˆuΘ;
+minibatch size B
+1: repeat
+2:
+L ←0
+3:
+for i = 1 to B do
+4:
+(y, θ1, θ0, x1, x0) ←SAMPLETRAININGTUPLE(ˆuX)
+{see Algorithm 2}
+5:
+Draw t ∼U[0, 1]
+6:
+xt ←(1 −t)x0 + t x1
+7:
+Draw another independent τ ∼U[0, 1]
+8:
+θτ ←(1 −τ)θ0 + τ θ1
+9:
+ℓX ←∥ˆuX(t, xt, y) −(x1 −x0)∥2
+10:
+ℓΘ ←∥ˆuΘ(τ, θτ, y) −(θ1 −θ0)∥2
+11:
+L ←L + ℓX + ℓΘ
+12:
+end for
+13:
+L ←L/B
+14:
+Update parameters of ˆuX and ˆuΘ
+15: until convergence
+Algorithm 2 SAMPLETRAININGTUPLE(ˆuX)
+Require: Calibration set Dcal; simulator S; pretrained ˆpΘ|X(θ |
+˜x) (frozen); velocity field ˆuX
+1: Sample (θ1, y) ∼Dcal {calibration sample}
+2: Sample x1 using simulator S evaluated at θ1 {see Equa-
+tion (7)}
+3: Draw base sample x0 ∼N(x0, y, σ2I) {base distribution}
+4: Solve ODE d¯xt
+dt = ˆuX(t, ¯xt, y) with ¯x0 = x0
+5: ˜x ←TX(x0; y) := ¯x1 {current flow map}
+6: ˜x ←StopGradient(˜x)
+7: Sample θ0 ∼ˆpΘ|X(θ | ˜x)
+8: return (y, θ1, θ0, x1, x0)
+4. Experiments
+We benchmark our method against three baselines, NPE,
+MFNPE, and RoPE. The comparison is carried out on four
+tasks described in Section 4.1, using various evaluation met-
+rics specified in Section 4.2. We follow the implementation
+from (Wehenkel et al., 2025) for NPE and train it using
+only the limited calibration data Dcal. Note that since the
+simulator is not used, we expect this baseline NPE to fail
+as the complexity of the generating process increases. For
+each experiment, all evaluations are performed on a test
+set Dtest = {(θj, yj)}1≤j≤Ntest with Ntest = 2000 unless
+otherwise specified, and each metric is reported for differ-
+ent sizes Ncal of the calibration set. Calibration sets are
+constructed in an expanding manner, gradually adding new
+samples to an initial set, to limit the sources of variability in
+the comparison; see Appendix B for details.
+All experiments described below are implemented in Python
+using pytorch (Paszke et al., 2019) and mlxp (Arbel
+& Zouaoui, 2024). We also use nflows (Durkan et al.,
+2020) and the dingo (Dax et al., 2021) packages for the
+implementation of normalizing flows. Our code is available
+at https://github.com/pruhlmann/FMCPE.
+4.1. Tasks
+We first evaluate the methods ability to handle simulator
+misspecification. Our experiments consist of two synthetic
+and two real-world tasks. Setup and implementation details
+can be found in Appendix B.
+▶Gaussian: A multivariate Gaussian model is considered,
+with θ ∈R3 and θ ∼N(µθ, Σθ). Both x ∈R10 and
+y ∈R10 follow multivariate Gaussian distributions centered
+on different linear combinations of θ.
+▶Pendulum: The damped pendulum (Takeishi & Kalousis,
+2021) models the oscillations of a mass around a fixed at-
+tachment point. Parameters θ = [A, ω0] are the oscillation
+amplitude A and the natural frequency ω0. Simulations
+are generated from a simplified model that omits friction
+forces, thus creating a systematic misspecification relative
+to the real dynamics. Both observations and simulations are
+real-valued time-series of length 200.
+▶Wind Tunnel: This task from Gamella et al. (2025) con-
+sists of measuring the air pressure inside an horizontal tube
+where air is being pushed through by two controllable fans
+at both ends. The goal is to infer the opening angle (in de-
+grees) of a hatch H ∈[0, 45] on the side, given the pressure
+values inside the tunnel after applying a short power impulse
+to the intake fan. For the simulator, we use the model A2C3
+from (Gamella et al., 2025, Appendix IV).
+▶Light Tunnel: In this task from Gamella et al. (2025), a
+camera is capturing light passing through two linear polar-
+izers inside an elongated chamber. The goal is to predict
+RGB values of the light source and the polarizer effect
+α ∈[0, 1], which is a function of the polarizer angle, so
+that θ := [R, G, B, α] ∈[0, 255]3×[0, 1]. The simulator is
+a simplification of the real world process and described in
+(Gamella et al., 2025, Appendix IV) (Model F1). Observa-
+tions are RGB images of size (W, H, C) = (64, 64, 3) pro-
+duced by either the simulator or the real apparatus. Model
+misspecification arises because the simulator omits certain
+physical effects present in the real measurements.
+▶Prior misspecification: We then also illustrate the impact
+of prior misspecification using two of the previous tasks,
+modifying the priors in the Gaussian and Wind Tunnel ex-
+amples. Details are in Appendix D.4.
+4.2. Evaluation Metrics and Calibration Diagnostics
+Dtest generally provides a single ground truth value θj for
+each yj, so that metrics cannot be computed on parameter
+samples only as this would require multiple samples from
+6
+
+=== PAGE 7 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+Figure 2. Wasserstein distance (top row, ↓is better) and C2ST/jC2ST (bottom row, ↓is better) with respect to an increasing calibration
+set size Ncal ∈{10, 50, 200, 1000}. Each boxplot shows the distribution of metric values across five independent runs, each using a
+different randomly chosen calibration set. Note that for the Gaussian Task (left), the C2ST and W2 distance are averaged over 3 different
+observations chosen at random.
+the true posterior p(θ|yj). Instead, for each yj we generate
+one ˜θj from each learned posterior and compare Dtest to
+the set of pairs {(˜θj, yj)}1≤j≤Ntest as samples from a joint
+distribution, except for the Gaussian task since the ground
+truth posterior distribution is available in this case. We
+assess the performance of our method performance based
+on the following four metrics.
+Classifier Two-Sample Test (C2ST) and joint C2ST
+(jC2ST). The C2ST (Lopez-Paz & Oquab, 2017) measures
+the discrepancy between two distributions by training a bi-
+nary classifier to distinguish samples drawn from them. The
+test statistic is the classifier’s accuracy on samples from
+a test set, which is equal to chance-level (usually 0.5) for
+indistinguishable distributions and approaches 1 as the dis-
+tributions diverge. The metric on parameter values used for
+the Gaussian example is then denoted by C2ST while for
+all other tasks we write jC2ST to indicate that the metric is
+computed over joint samples.
+Wasserstein Distance (W2). To provide a geometry-aware
+notion of distributional similarity, the Wasserstein distance
+for the L2 cost is computed between samples from the ap-
+proximate and true joint distribution p(θ, y), except for the
+Gaussian task, unless otherwise specified.
+W2 =
+min
+γ∈RNtest×Ntest
++
+
+X
+i,j
+γi,j∥(θi, yi) −(˜θj, yj)∥2
+2
+
+
+1
+2
+such that γ.1 =
+1
+Ntest and γT .1 =
+1
+Ntest .
+Maximum Mean Discrepancy (MMD). We compute the
+Maximum Mean Discrepancy between samples from the
+true and approximate joint distributions using a radial basis
+function (RBF) kernel. Given samples {(θi, yi)}1≤i≤Ntest
+and {(˜θj, yj)}1≤j≤Ntest, the squared MMD is
+MMD2 =
+1
+Ntest(Ntest −1)
+X
+i̸=i′
+kσ((θi, yi), (θi′, yi′))
++
+1
+Ntest(Ntest −1)
+X
+j̸=j′
+kσ
+
+(˜θj, yj), (˜θj′, yj′)
+
+−
+2
+N 2
+test
+X
+i,j
+kσ
+
+(θi, yi), (˜θj, yj)
+
+,
+with kσ(x, x′) = exp
+
+−∥x−x′∥2
+2
+2σ2
+
+and σ = 10 in our ex-
+periments.
+Mean Squared Error (MSE). The average mean squared
+error between M generated samples {˜θi
+j}1≤i≤M and the
+ground truth parameters {θj}1≤j≤Ntest for each observation
+yj in Dtest, is given by
+MSE =
+1
+Ntest
+1
+M
+Ntest
+X
+j
+M
+X
+i
+∥˜θi
+j −θj∥2
+2 .
+MSE is a good accuracy measure for unimodal posteriors,
+which is often the case in our experiments.
+Posterior calibration diagnostics (SBC). We also report
+the simulation-based calibration (SBC) diagnostic of Talts
+7
+
+=== PAGE 8 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+et al. (2020). For each 1D marginals of the posterior, SBC
+provides an histogram whose deviation from uniformity is
+indicative of a potential issue in the posterior, possibly too
+narrow, too wide or skewed. In contrast, the absence of a
+significant deviation offers no guarantee that the posterior
+is correct, as uniformity trivially occurs when the posterior
+and the prior are the same. SBC requires N samples from
+the true generative process
+
+(θj, yj)
+	
+1≤j≤N and L inde-
+pendent draws from the estimated posteriors for each yj.
+The procedure is detailed in Appendix C. In practice, the
+sensitivity of SBC may be limited as true samples may only
+be available from a calibration data set of small size.
+4.3. Results and discussion
+Our analysis is detailed for the four tasks exhibiting simu-
+lator misspecifications. Additional experiments illustrating
+misspecifications in prior distributions are reported in Ap-
+pendix D.4 with similar conclusions. Figure 2 and Appendix
+Figure 7, first illustrate the impact of Ncal on posterior esti-
+mation, for the compared methods and various metrics. All
+metrics decrease as Ncal increases, highlighting the impor-
+tance of having enough calibration data to correct misspeci-
+fication.
+For a given ground truth couple (θ∗, y∗) ∈Dtest, Figure 3
+illustrates the posterior density of the first two components
+of θ for each method for the Gaussian and Pendulum tasks,
+except RoPE whose too flat posterior estimate hinders the
+other posterior distributions. Similar plots for the other tasks
+are provided in the Appendix in Figures 8 (Wind Tunnel)
+and 9 (Light Tunnel).
+SBC diagnostics are reported in Appendix C, Figures 4 and
+5, for our method and the other baselines.
+Comparison to baselines.
+All experiments demonstrate
+that our method consistently outperforms all baselines, quan-
+titatively and qualitatively. In Figure 2, we observe that
+for the Gaussian task, our approach achieves better per-
+formance than plain NPE, fine-tuned MFNPE, and RoPE.
+This gap becomes more striking in Figure 3 (second row),
+where both NPE and MFNPE produce multimodal posteri-
+ors even when the true posterior is unimodal. In contrast,
+our method yields unimodal posteriors that are better cali-
+brated and centered on the ground-truth parameter θ∗, and
+this even for a low calibration size. For the Pendulum and
+Light Tunnel tasks, NPE fails to capture the intricate depen-
+dencies between parameters and observations—even when
+Ncal = 1000. In these cases, our method achieves superior
+performance in both jC2ST and W2, while also exhibiting
+lower variance across draws of the calibration data set com-
+pared to MFNPE (Figure 2). Figure 3 further illustrates that
+MFNPE often produces overly sharp posterior distributions
+in one or more dimensions, yet fails to recover the true pa-
+rameter θ∗. In contrast, our method consistently recovers
+θ∗with higher accuracy. We hypothesize that this behavior
+stems from the MFNPE training procedure. MFNPE learns
+a neural encoder hω(x) to extract latent representations
+from simulated data x. During fine-tuning, however, this
+encoder is evaluated on real observations y, whose distribu-
+tion differs from that of x. This distributional shift leads to
+erroneous latent representations hω(y), and consequently
+to biased posteriors. While this issue diminishes as Ncal
+increases, it remains pronounced at small calibration sizes
+(Ncal = 10 or 50). The Pendulum task provides further evi-
+dence supporting this analysis. The misspecification arises
+from exponential damping, which predominantly affects the
+estimation of the oscillation amplitude A, as seen in Figure
+3 (first row). In contrast, the estimation of the frequency
+ω0 remains accurate, since it is less sensitive to the damp-
+ing mismatch. In the real-world tasks (Wind Tunnel and
+Light Tunnel), our approach yields substantially better re-
+sults at small calibration sizes, particularly in terms of W2,
+and remains competitive or superior for larger calibration
+sets. Appendix D provides additional visualizations of the
+posterior estimates for these tasks. The impact of our cor-
+rection is also illustrated in Figures 10 to 13, comparing the
+posteriors before and after calibration.
+SBC results show that our method is better calibrated as Ncal
+grows and outperforms baselines such as NPE and MFNPE.
+For the Gaussian task, RoPE shows less deviation from
+uniformity at low Ncal but with no significant improvement
+when Ncal increases. We believe this is due to the regulariza-
+tion introduced by parameters γ and ρ in the OT formulation,
+which bias the RoPE posterior toward the prior.
+Ablation study.
+To provide more insight on the different
+FMCPE components, we also discuss in Appendix D the
+choice of using a joint optimization scheme and compare
+FMCPE to other alternatives where we isolate each compo-
+nent of the method to ponder its effect on the final results.
+Figure 14 shows that FMCPE achieves better or comparable
+performances than the other methods being tested, in par-
+ticular, it yields better results than training both flows in a
+sequential manner.
+For completeness, we also conducted an experiment with a
+Gaussian model to check the effect of the conditional inde-
+pendence hypothesis (2) when we only use the mapping TX.
+Experiment details are reported in Appendix D.3. Results
+in Table 1 show that when the conditional hypothesis holds,
+using only TX is sufficient to recover the ground truth pos-
+terior, but as more and more dependence between θ and y
+is introduced in the model, results start to degrade.
+Training and Inference times.
+Times for FMCPE and
+the baselines in Figure 2 are reported in Appendix E, Tables
+2 and 3. FMCPE is more expensive to train but remains
+8
+
+=== PAGE 9 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+0
+1
+2
+3
+ω0
+2
+4
+6
+8
+10
+A
+0
+1
+2
+3
+ω0
+0
+1
+2
+3
+ω0
+θ∗
+Ours
+NPE
+MF-NPE
+−5
+0
+5
+θ1
+−2.5
+0.0
+2.5
+5.0
+7.5
+10.0
+θ2
+(a) Ncal = 10
+−5
+0
+5
+θ1
+(b) Ncal = 50
+−5
+0
+5
+θ1
+(c) Ncal = 200
+Figure 3. Kernel density estimates of joint and marginal samples for Pendulum (first row) and Gaussian (second row). For a given
+y∗∈Dtest, we draw {˜θi}1≤i≤2000, for each method and 3 calibration sizes Ncal ∈{10, 50, 200}. Dotted black lines indicate the true
+parameter θ∗that generated y∗.
+practical, requiring only 5–6 minutes per task, with space for
+speed up, as our current implementation does not optimize
+the flow sampling step. At inference time, FMCPE is faster
+than RoPE for all tasks and calibration sizes.
+5. Conclusion
+We tackled model misspecification in SBI by combining
+scarce calibration data with abundant simulations. Our
+method builds a proposal posterior from both sources and re-
+fines it via flow matching, producing posterior estimates that
+are more accurate and better calibrated than standard SBI
+baselines. Importantly, our proposal is also computationally
+efficient, as it can leverage off-the-shelf SBI posterior distri-
+butions as proposals, requiring only lightweight refinement
+with calibration data.
+To complement these experimental observations, It would
+be interesting to further investigate whether useful bounds
+could be derived to quantify the quality of our proposed
+correction and to possibly derive practical guidelines to
+set an effective calibration set size with respect to the task
+dimension and misspecification.
+While severe misspecifications in high dimensions may still
+require larger calibration sets, our results show that even
+small amounts of real data can substantially improve infer-
+ence quality. This highlights the promise of our framework
+as a practical and scalable way to bring SBI closer to real-
+world scientific applications, and opens exciting opportu-
+nities for richer proposal architectures, domain adaptation
+techniques, and deployment on large-scale simulators where
+misspecification is inevitable.
+9
+
+=== PAGE 10 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+Impact Statement
+This paper presents a methodological contribution to
+simulation-based inference. Our method is not tied to any
+specific application domain and does not introduce new
+capabilities that would raise ethical or societal concerns
+beyond those already present in machine learning. We there-
+fore do not anticipate significant negative societal impacts
+arising directly from this work.
+Acknowledgments
+The authors would like to thank Antoine Wehenkel for
+his insights and helpful remarks on the RoPE algorithm.
+PLCR was supported by a national grant managed by the
+French National Research Agency (Agence Nationale de
+la Recherche) attributed to the SBI4C project of the MIAI
+AI Cluster, under the reference ANR-23-IACL-0006. MA
+was supported by the ANR project BONSAI (grant ANR-
+23-CE23-0012-01).
+References
+Albergo, M. S., Goldstein, M., Boffi, N. M., Ranganath,
+R., and Vanden-Eijnden, E. Stochastic interpolants with
+data-dependent couplings. In Proceedings of the 41st In-
+ternational Conference on Machine Learning, ICML’24,
+2024.
+Arbel, M. and Zouaoui, A. Mlxp: A framework for conduct-
+ing replicable experiments in python. In Proceedings of
+the 2nd ACM Conference on Reproducibility and Replica-
+bility, ACM REP ’24, pp. 134–144, New York, NY, USA,
+2024. Association for Computing Machinery.
+Bernardo, J.-M. and Smith, A. F. Bayesian Theory. Wiley,
+Chichester, 1994.
+Bharti, A., Filstroff, L., and Kaski, S.
+Approximate
+Bayesian Computation with Domain Expert in the Loop.
+In Proceedings of the 39th International Conference on
+Machine Learning, ICML’22, 2022.
+Boelts, J., Lueckmann, J.-M., Gao, R., and Macke, J. H.
+Flexible and efficient simulation-based inference for mod-
+els of decision-making. eLife, 11:e77220, July 2022.
+Publisher: eLife Sciences Publications, Ltd.
+B¨urkner, P.-C., Scholz, M., and Radev, S. T. Some models
+are useful, but how do we know which ones? Towards a
+unified Bayesian model taxonomy. Statistics Surveys, 17
+(none):216 – 310, 2023.
+Cannon, P., Ward, D., and Schmon, S. M. Investigating the
+impact of model misspecification in neural simulation-
+based inference, 2022. URL https://arxiv.org/
+abs/2209.01845.
+Collett, E. Field Guide to Polarization, volume 5 of SPIE
+Field Guides.
+SPIE Press, The International Society
+for Optical Engineering, Bellingham, Washington, USA,
+2005. ISBN 0-8194-5868-6.
+Cranmer, K., Brehmer, J., and Louppe, G. The frontier of
+simulation-based inference. Proceedings of the National
+Academy of Sciences, 117(48):30055–30062, December
+2020.
+Cui, H., Krzakala, F., Vanden-Eijnden, E., and Zdeborova, L.
+Analysis of learning a flow-based generative model from
+limited sample complexity. In Proceedings of the 12th
+International Conference on Learning Representations,
+ICLR’24, 2024.
+Dao, Q., Phung, H., Dao, T. T., Metaxas, D. N., and
+Tran, A. Self-corrected flow distillation for consistent
+one-step and few-step text-to-image generation. In Pro-
+ceedings of the Thirty-Ninth AAAI Conference on Ar-
+tificial Intelligence and Thirty-Seventh Conference on
+Innovative Applications of Artificial Intelligence and Fif-
+teenth Symposium on Educational Advances in Artificial
+Intelligence, AAAI’25/IAAI’25/EAAI’25. AAAI Press,
+2025. ISBN 978-1-57735-897-8. doi: 10.1609/aaai.v39i3.
+32269. URL https://doi.org/10.1609/aaai.
+v39i3.32269.
+Dax, M., Green, S. R., Gair, J., Macke, J. H., Buonanno, A.,
+and Sch¨olkopf, B. Real-Time Gravitational Wave Science
+with Neural Posterior Estimation. Phys. Rev. Lett., 127
+(24):241103, 2021.
+Deistler, M., Boelts, J., Steinbach, P., Moss, G., Moreau,
+T., Gloeckler, M., Rodrigues, P. L. C., Linhart, J., Lap-
+palainen, J. K., Miller, B. K., Gonc¸alves, P. J., Lueck-
+mann, J.-M., Schr¨oder, C., and Macke, J. H. Simulation-
+Based Inference: A Practical Guide, 2025. URL https:
+//arxiv.org/abs/2508.12939.
+Durkan, C., Bekasov, A., Murray, I., and Papamakarios,
+G. Neural spline flows. In Wallach, H., Larochelle, H.,
+Beygelzimer, A., d'Alch´e-Buc, F., Fox, E., and Garnett,
+R. (eds.), Advances in Neural Information Processing
+Systems, volume 32. Curran Associates, Inc., 2019.
+Durkan, C., Bekasov, A., Murray, I., and Papamakarios,
+G.
+nflows: normalizing flows in PyTorch, Novem-
+ber 2020.
+URL https://doi.org/10.5281/
+zenodo.4296287.
+Esser, P., Kulal, S., Blattmann, A., Entezari, R., M¨uller,
+J., Saini, H., Levi, Y., Lorenz, D., Sauer, A., Boesel, F.,
+Podell, D., Dockhorn, T., English, Z., and Rombach, R.
+Scaling rectified flow transformers for high-resolution
+image synthesis. In Proceedings of the 41st International
+Conference on Machine Learning, ICML’24, 2024.
+10
+
+=== PAGE 11 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+Frazier, D., Robert, C., and Rousseau, J. Model Misspeci-
+fication in Approximate Bayesian Computation: Conse-
+quences and Diagnostics. Journal of the Royal Statistical
+Society: Series B (Statistical Methodology), 82, 01 2020.
+Fujisawa, M., Teshima, T., Sato, I., and Sugiyama, M. γ-
+ABC: Outlier-Robust Approximate Bayesian Computa-
+tion Based on a Robust Divergence Estimator . In Pro-
+ceedings of The 24th International Conference on Arti-
+ficial Intelligence and Statistics, volume 130, pp. 1783–
+1791, 2021.
+Gamella, J. L., Peters, J., and B¨uhlmann, P. Causal cham-
+bers as a real-world physical testbed for AI methodology.
+Nature Machine Intelligence, 7(1):107–118, 2025.
+Hermans, J., Begy, V., and Louppe, G. Likelihood-free
+MCMC with amortized approximate ratio estimators. In
+Proceedings of the 37th International Conference on Ma-
+chine Learning, volume 119, pp. 4239–4248, 2020.
+Huang, D., Bharti, A., Souza, A., Acerbi, L., and Kaski,
+S. Learning robust statistics for simulation-based infer-
+ence under model misspecification. Advances in Neural
+Information Processing Systems, 36:7289–7310, 2023.
+Kelly, R., Nott, D. J., Frazier, D. T., Warne, D., and
+Drovandi, C. Misspecification-robust sequential neural
+likelihood for simulation-based inference. Transactions
+on Machine Learning Research, 2024.
+Kelly, R. P., Warne, D. J., Frazier, D. T., Nott, D. J.,
+Gutmann, M. U., and Drovandi, C. Simulation-based
+Bayesian inference under model misspecification, March
+2025.
+Kong, L., Wang, H., Wang, T., Xiong, G., and Tambe, M.
+Composite flow matching for reinforcement learning with
+shifted-dynamics data, 2025. URL https://arxiv.
+org/abs/2505.23062.
+Kornilov, N., Mokrov, P., Gasnikov, A., and Korotin, A.
+Optimal flow matching: Learning straight trajectories in
+just one step. Advances in Neural Information Processing
+Systems, 37:104180–104204, 2024.
+Krouglova, A. N., Johnson, H. R., Confavreux, B., Deistler,
+M., and Gonc¸alves, P. J. Multifidelity simulation-based in-
+ference for computationally expensive simulators. In Pro-
+ceedings of the 14th International Conference on Learn-
+ing Representations, ICLR’26, 2026.
+Lin, Y., Yao, Y., and Liu, T. Beyond optimal transport:
+Model-aligned coupling for flow matching, 2025. URL
+https://arxiv.org/abs/2505.23346.
+Lipman, Y., Chen, R. T. Q., Ben-Hamu, H., Nickel, M., and
+Le, M. Flow matching for generative modeling. In Pro-
+ceedings of the 11th International Conference on Learn-
+ing Representations, ICLR’23, 2023.
+Lopez-Paz, D. and Oquab, M. Revisiting Classifier Two-
+Sample Tests. In Proceedings of the International Con-
+ference on Learning Representations, ICLR’17, 2017.
+Lueckmann, J.-M., Goncalves, P. J., Bassetto, G., ¨Ocal, K.,
+Nonnenmacher, M., and Macke, J. H. Flexible statistical
+inference for mechanistic models of neural dynamics.
+Advances in neural information processing systems, 30,
+2017.
+Nalisnick, E., Matsukawa, A., Teh, Y. W., Gorur, D., and
+Lakshminarayanan, B. Do deep generative models know
+what they don’t know? In Proceedings of the Interna-
+tional Conference on Learning Representations, ICLR’19,
+2019.
+Nott, D. J., Drovandi, C., and Frazier, D. T.
+Bayesian
+inference for misspecified generative models. Annual
+Review of Statistics and Its Application, 11(Volume 11,
+2024):179–202, 2024. ISSN 2326-831X.
+Papamakarios, G. and Murray, I. Fast ϵ -free Inference of
+Simulation Models with Bayesian Conditional Density
+Estimation. In Advances in Neural Information Process-
+ing Systems, volume 29. Curran Associates, Inc., 2016.
+Park, B., Balakrishnan, S., and Wasserman, L. Robust
+universal inference for misspecified models. Biometrika,
+2025.
+Paszke, A., Gross, S., Massa, F., Lerer, A., Bradbury, J.,
+Chanan, G., Killeen, T., Lin, Z., Gimelshein, N., Antiga,
+L., Desmaison, A., Kopf, A., Yang, E., DeVito, Z., Raison,
+M., Tejani, A., Chilamkurthy, S., Steiner, B., Fang, L.,
+Bai, J., and Chintala, S. Pytorch: An imperative style,
+high-performance deep learning library. In Advances
+in Neural Information Processing Systems, volume 32,
+2019.
+Peyr´e, G. and Cuturi, M. Computational optimal trans-
+port: With applications to data science. Foundations and
+Trends® in Machine Learning, 11(5-6):355–607, 2019.
+Rezende, D. and Mohamed, S. Variational Inference with
+Normalizing Flows. In Proceedings of the 32nd Inter-
+national Conference on Machine Learning, ICML’15,
+volume 37, pp. 1530–1538, 2015.
+Robert, C. P. and Casella, G. Monte Carlo Statistical Meth-
+ods (Springer Texts in Statistics). Springer-Verlag, Berlin,
+Heidelberg, 2005. ISBN 0387212396.
+11
+
+=== PAGE 12 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+Schmitt, M., B¨urkner, P.-C., K¨othe, U., and Radev, S. T.
+Detecting Model Misspecification in Amortized Bayesian
+Inference with Neural Networks. In Pattern Recognition,
+pp. 541–557. Springer Nature Switzerland, 2024.
+Senouf, O., Wehenkel, A., Vincent-Cuaz, C., Abbe, E., and
+Frossard, P. Inductive Domain Transfer In Misspecified
+Simulation-Based Inference. In The 39th Annual Confer-
+ence on Neural Information Processing Systems, 2025.
+Takeishi, N. and Kalousis, A. Physics-integrated variational
+autoencoders for robust and interpretable generative mod-
+eling. In Advances in Neural Information Processing Sys-
+tems, volume 34, pp. 14809–14821. Curran Associates,
+Inc., 2021.
+Talts, S., Betancourt, M., Simpson, D., Vehtari, A., and Gel-
+man, A. Validating bayesian inference algorithms with
+simulation-based calibration. Journal of the American
+Statistical Association, 115(532):1937–1946, 2020.
+Tomaselli, L., Ventura, V., and Wasserman, L. Robust simu-
+lation based inference, 2025. URL https://arxiv.
+org/abs/2508.02404.
+Walker, S. G. Bayesian inference with misspecified models.
+Journal of Statistical Planning and Inference, 143(10):
+1621–1633, 2013.
+Wang, Z., Harting, A., Barreau, M., Zavlanos, M. M., and
+Johansson, K. H. Source-guided flow matching, 2025.
+URL https://arxiv.org/abs/2508.14807.
+Ward, D., Cannon, P., Beaumont, M., Fasiolo, M., and
+Schmon, S. M. Robust neural posterior estimation and
+statistical model criticism. In Advances in Neural Infor-
+mation Processing Systems, 2022.
+Wehenkel, A., Gamella, J. L., Sener, O., Behrmann, J.,
+Sapiro, G., Jacobsen, J.-H., and Cuturi, M. Addressing
+misspecification in simulation-based inference through
+data-driven calibration. In Proceedings of the 42th In-
+ternational Conference on Machine Learning, ICML’25,
+2025.
+Wildberger, J., Dax, M., Buchholz, S., Green, S., Macke,
+J. H., and Sch¨olkopf, B. Flow matching for scalable
+simulation-based inference. In Advances in Neural Infor-
+mation Processing Systems, volume 36, pp. 16837–16864,
+2023.
+12
+
+=== PAGE 13 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+A. Misspecification in SBI
+For self-contentedness, we reproduce an example similar to that of Wehenkel et al. (2025) that shows that a simulator may
+be well-specified according to the standard definition of misspecification but still provide biased estimates of the target
+parameter when applied to real data.
+Consider a process that produces observations y1, . . . yN of some quantity θ ∈R with a physical meaning of interest. The
+observations are realizations of a true DGP, y ∼pθ∗= N(θ∗, σ2) where θ∗is the true value. Assume that instead of the true
+DGP, we have access to a simulator which produces for a given θ, simulations that are realizations of x ∼pθ = N(θ+λ, σ2)
+where λ > 0 is a fixed offset. According to the standard definition, we are in a well-specified setting as we are in an
+M-closed problem since there exists a value of θ = θ∗−λ such that pθ = pθ∗. However, the posterior estimates with such
+a simulator are biased with respect to θ∗. To see that, let us assume a prior N(θ0, σ2
+0) on θ. The specific choice of prior is
+not important as its impact vanishes as the number of observations N tends to infinity but the above choice is convenient to
+use Bayesian conjugacy properties. Indeed, it follows that p(θ|y1, . . . , yN) is Gaussian with,
+p(θ|y1, . . . , yN) = N(µN, σ2
+N)
+where σ2
+N =
+
+1
+σ2
+0 + N
+σ2
+−1
+and µN = σ2
+N
+
+θ0
+σ2
+0 +
+1
+σ2
+PN
+i=1(yi −λ)
+
+.
+Therefore, when N tends to infinity, E[θ|y1, . . . , yN] →E[y] −λ = θ∗−λ, showing a bias that does not vanish.
+B. Experimental Setup
+We provide additional details on the training setup used across all experiments. For every task, we allocate a simulation
+budget of Nsim = 5 × 104 samples and evaluate four calibration set sizes, Ncal ∈{10, 50, 200, 1000}, which we denote by
+N1, N2, N3, N4.
+During training, 20% of each calibration set is reserved for validation and the remaining 80% is used for training. We did
+not optimize over random seeds. All models were trained on a Nvidia RTX3060 GPU under 3 hours.
+Data preprocessing. For tasks Pendulum, Wind Tunnel, and Light Tunnel (uniform priors), we apply a logit transformation
+to map prior samples into Rp. All datasets are standardized (z-scored) prior to training.
+Calibration sets. For each Ncal, we generate 5 calibration sets by subsampling from a larger pool of calibration data. To
+reduce variance across runs, the sets are constructed in a nested fashion: denoting by Di
+Nr the i-th calibration set of size Nr,
+we enforce Di
+Nr ⊂Di
+Ns whenever r < s.
+Neural Posterior Estimation (NPE). For a fair comparison, the procedure implemented in RoPE is used for all com-
+pared methods. We rely on the UMNN flow implementation available at https://github.com/AWehenkel/UMNN. NPE is
+implemented with two components: a neural statistic estimator (NSE), hω(x), that encodes data into a low-dimensional
+representation, and a normalizing flow (NF) that maps a base distribution to the posterior. For task Gaussian, we use a
+standard neural spline flow (Durkan et al., 2019) and omit the NSE. For tasks Pendulum, Wind Tunnel and Light Tunnel, we
+reuse the architectures and hyperparameters from Wehenkel et al. (2025).
+Flow Matching. We use the architecture of Wildberger et al. (2023) as a backbone. For the θ-space flow uΘ, conditioning on
+x is implemented through a task-specific embedding network. For the data-space flow uX, we employ the same architecture
+but with a separate embedding head for (xt, t), equipped with positional encoding.
+Evaluation details. The Wasserstein distance is computed using the POT package with default settings. For the C2ST, we
+train a classifier based on an MLP backbone, augmented with an embedding network for y; the embedding architecture
+matches the one used for the normalizing flow. We apply 3-fold cross-validation and report the average validation accuracy
+across folds. By default, we balance the two classes - C = 0 (true samples) and C = 1 (generated samples)—but note that
+stratified K-fold can also be used to handle class imbalance.
+B.1. Gaussian task
+The Gaussian task is defined as
+pΘ = N(µθ, Σθ),
+pX|Θ = N(Aθ + b, Σx),
+pY |Θ = N(Cθ + d, Σy),
+(11)
+13
+
+=== PAGE 14 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+where
+µθ ∈R3, Σθ ∈R3×3, A ∈R10×3, b ∈R10, Σx ∈R10×10, C ∈R10×3, d ∈R10, Σy ∈R10×10.
+All parameters above are drawn randomly at the start of the experiment. The exact values can be found in the code by using
+the same seed we used for the experiment, which is hard-coded in the main script.
+B.2. Pendulum task
+We follow the setup of Wehenkel et al. (2025, Appendix I.2). We sample N = 200 timesteps ti ∼U[0, 10] and define the
+simulator as
+S :
+θ, ϵ = (η1, . . . , ηN, φ)
+7−→
+[x1, . . . , xN]T
+with xi
+=
+A cos(ω0ti + φ) + ηi,
+(12)
+where φ ∼U[0, 2π], ηi ∼N(0, σ2) with σ = 0.1 and θ = [A, ω0] are the parameters of interest that we try to infer. The
+high-fidelity data-generating process (DGP) includes damping:
+DGP :
+θ, ϵ = (η1, . . . , ηN, φ, α)
+7−→
+[y1, . . . , yN]T
+with yi
+=
+e−αti A cos(ω0ti + φ) + ηi,
+(13)
+where α ∼U[0, 1], φ ∼U[0, 2π], ηi ∼N(0, σ2). The prior is uniform: pΘ = U[0, 3] × U[0.5, 10].
+B.3. Wind Tunnel task
+We use the load out 0.5 osr downwind 4 experiment from the wt intake impulse v1 dataset (Gamella et al.,
+2025). The data consist of 50-step time series measuring air pressure in the chamber after an impulse applied to the input
+fan. A hatch on the side controls an additional opening, which can be controlled with precision. The inference task is to
+predict its position H ∈[0, 45]. We adopt model A2C3 from the causalchamber package as the simulator.
+B.4. Light Tunnel task
+We use the light tunnel experiment uniform ap 1.8 iso 500.0 ss 0.005 from the lt camera v1 dataset
+(Gamella et al., 2025). A camera at the rear-end of an elongated chamber captures a light source emitted from the
+other end passing through two linear polarizers. We refer the reader to (Gamella et al., 2025) for more details about the
+mechanistic model of the tunnel. The inference task consists in inferring the color of the light source ((R, G, B) ∈[0, 255]3)
+as well as the Malus law (Collett, 2005) coefficient α ∈[0, 1]. The prior over these variables is uniform. The coefficient is a
+function of the polarizer angle α = cos2(ϕ1 −ϕ2), which are given in the dataset. The misspecification is introduced by
+omitting some physical aspects, which are detailed in (Gamella et al., 2025, Appendix D.IV.2.2).
+C. Posterior Calibration
+Simulation-Based Calibration (SBC) (Talts et al., 2020) is a principled method for assessing the internal consistency of
+an approximation ˆp(θ | y) to the true posterior. It exploits the self-consistency property of Bayesian inference: if the
+approximate posterior is exact, then parameters drawn from the prior should be uniformly distributed in rank among samples
+from the approximate posterior. Note however, that as many easy-to-deploy coverage procedures for SBI, SBC does not
+provide sufficient conditions for posterior correctness. In particular, if the approximate posterior always returns the prior
+distribution instead of an approximation to the posterior, then it passes the coverage diagnostic described below. Instead,
+SBC provides necessary conditions for posterior correctness, and thus enable detection of inaccuracies in the posterior
+estimate.
+The procedure is as follows. For each pair (θj, yj) from a test set DN =
+
+(θj, yj)
+	
+1≤j≤N, we draw L samples from the
+approximate posterior,
+{˜θ(l)
+j }1≤l≤L ∼ˆp(θ | yj).
+(14)
+Since θ is multivariate, calibration is assessed per coordinate. For each dimension k ∈{1, . . . , d}, we compute the marginal
+rank statistic
+rj,k =
+L
+X
+l=1
+1
+h
+˜θ(l)
+j,k < θj,k
+i
+∈{0, 1, . . . , L},
+(15)
+14
+
+=== PAGE 15 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+where θj,k denotes the k-th component of θj. Under a well-calibrated posterior, the ranks {rj,k}1≤j≤N should be uniformly
+distributed over {0, . . . , L} for every coordinate k. Systematic deviations from uniformity reveal specific failure modes: a U-
+shaped rank distribution indicates overdispersion (the approximate posterior is too wide), while a hump-shaped distribution
+indicates underdispersion (too narrow). A shift toward low or high ranks signals a global bias in the posterior mean.
+In our experiments, we evaluate SBC using N = 1000 calibration pairs and L = 500 posterior samples per pair. We reported
+the results for both the Gaussian and Wind Tunnel in Figures 4 and 5 that show the respective histograms summarizing the
+ranks with a number of bins set to 20 using the rule recommended by Talts et al. (2020). Results are reported for a specific
+training seed, and are not averaged over multiple draws of the calibration set, unlike the metrics displayed in Section 4.3.
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+5
+10
+15
+20
+1
+NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+FMCPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+MF-NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+RoPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+DPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+2
+4
+6
+8
+10
+2
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+3.5
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.00
+0.25
+0.50
+0.75
+1.00
+1.25
+1.50
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+1
+2
+3
+4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0
+2
+4
+6
+8
+10
+12
+14
+3
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+high_dim_gaussian 
+ SBC Rank Histograms (N_cal=10)
+(a) Ncal = 10
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+5
+10
+15
+20
+1
+NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+FMCPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+MF-NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.00
+0.25
+0.50
+0.75
+1.00
+1.25
+1.50
+RoPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+1
+2
+3
+4
+5
+DPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+2
+4
+6
+8
+10
+2
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+3.5
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0
+2
+4
+6
+8
+10
+12
+14
+3
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.00
+0.25
+0.50
+0.75
+1.00
+1.25
+1.50
+1.75
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+high_dim_gaussian 
+ SBC Rank Histograms (N_cal=50)
+(b) Ncal = 50
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+5
+10
+15
+20
+1
+NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+FMCPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+MF-NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+RoPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+DPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+2
+4
+6
+8
+10
+2
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.00
+0.25
+0.50
+0.75
+1.00
+1.25
+1.50
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.00
+0.25
+0.50
+0.75
+1.00
+1.25
+1.50
+1.75
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0
+2
+4
+6
+8
+10
+12
+14
+3
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.00
+0.25
+0.50
+0.75
+1.00
+1.25
+1.50
+1.75
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+high_dim_gaussian 
+ SBC Rank Histograms (N_cal=200)
+(c) Ncal = 200
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+5
+10
+15
+20
+1
+NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.5
+1.0
+1.5
+2.0
+FMCPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+MF-NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+RoPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.00
+0.25
+0.50
+0.75
+1.00
+1.25
+1.50
+DPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+2
+4
+6
+8
+10
+2
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.00
+0.25
+0.50
+0.75
+1.00
+1.25
+1.50
+1.75
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0
+2
+4
+6
+8
+10
+12
+14
+3
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+1.2
+1.4
+high_dim_gaussian 
+ SBC Rank Histograms (N_cal=1000)
+(d) Ncal = 1000
+Figure 4. Simulation Based Calibration for the Gaussian task. The four plots represent increasing Ncal from 10 to 1000. In each plot,
+the rows correspond to the parameter dimensions k = 1, 2, 3. The histograms then show the distributions of the {rj,k}1≤j≤N for each
+method in columns, namely NPE, FMCPE, MFNPE, RoPE and DPE. A perfectly calibrated method should yield a uniform distribution,
+represented by the dashed black line. The gray band represents the 95% confidence interval of the bins distribution under the uniform
+assumption.
+For the Gaussian task, all methods tend toward a uniform rank distribution at Ncal = 1000, except for the NPE baselines,
+which correspond to a NPE posterior trained solely on simulation data and evaluated on held-out calibration data. At lower
+values of Ncal, our method still yields satisfactory calibration compared to DPE and MFNPE, and is only outperformed by
+RoPE. We attribute this behavior to the implicit regularization introduced by the parameters ρ and γ in the OT problem,
+which bias the resulting posterior toward the prior and therefore naturally promote calibrated rank distributions.
+For the Wind Tunnel task, all methods exhibit sub-optimal rank distributions even at Ncal = 1000. This may indicate
+either that the task is too challenging for the methods presented here to achieve satisfactory calibration, or that the SBC
+diagnostics were computed with insufficiently large values of N and L. Since the observations are higher-dimensional
+than in the Gaussian task, we suspect that calibration could be better assessed given access to a larger number of test pairs
+{(θj, yj)}1≤j≤N.
+15
+
+=== PAGE 16 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0
+5
+10
+15
+1
+NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+FMCPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0
+1
+2
+3
+MF-NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+RoPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+DPE
+wind_tunnel 
+ SBC Rank Histograms (Ncal = 10, seed=43)
+(a) Ncal = 10
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0
+5
+10
+15
+1
+NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+FMCPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+MF-NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+RoPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+DPE
+wind_tunnel 
+ SBC Rank Histograms (Ncal = 50, seed=43)
+(b) Ncal = 50
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0
+5
+10
+15
+1
+NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+FMCPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+MF-NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+RoPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+DPE
+wind_tunnel 
+ SBC Rank Histograms (Ncal = 200, seed=43)
+(c) Ncal = 200
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0
+5
+10
+15
+1
+NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+FMCPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+MF-NPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+RoPE
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Rank
+0.0
+0.5
+1.0
+1.5
+DPE
+wind_tunnel 
+ SBC Rank Histograms (Ncal = 1000, seed=43)
+(d) Ncal = 1000
+Figure 5. Simulation Based Calibration for the Wind Tunnel task. The four plots represent increasing Ncal from 10 to 1000. In each
+plot, the histograms then show the distributions of the {rj}1≤j≤N for the single parameter and each method in columns, namely NPE,
+FMCPE, MFNPE, RoPE and DPE. A perfectly calibrated method should yield a uniform distribution, represented by the dashed black
+line. The gray band represents the 95% confidence interval of the bins distribution under the uniform assumption.
+D. Additional results
+D.1. Additional baselines and metrics
+Additional metrics (MSE and MMD) are displayed for all previously compared methods, as well as for the following two
+additional baselines from Wehenkel et al. (2025),
+• Noisy Neural Posterior Estimation (NNPE): The amortized version of RNPE from Ward et al. (2022), where the
+authors added Spike and Slab noise to the simulations and then trained a NPE model on these noisy data. This allegedly
+makes the method more robust to model misspecification by providing more conservative posterior estimation.
+• Joint Neural Posterior Estimation (J-NPE): A posterior estimator was trained on both simulated and calibration data
+jointly, Dtrain = {(θi, xi)}1≤i≤Nsim
+S {(θj, yj)}1≤j≤Ncal.
+As the ground truth posterior distribution is available for the Gaussian task, posterior-level metrics are computed and reported
+in Figure 6, namely,
+• C2ST: The regular C2ST as introduced in (Lopez-Paz & Oquab, 2017).
+• W2 −θ: The Wasserstein distance between parameter samples {˜θi}1≤i≤M from an estimated posterior ˜p(θ|y∗) and
+samples {θi}1≤i≤M′ from the true posterior p(θ|y∗) for a given observation y∗.
+W2 =
+min
+γ∈RM×M′
++
+
+X
+i,j
+γi,j∥θi −˜θj∥2
+2
+
+
+1
+2
+such that γ.1 =
+1
+M and γT .1 =
+1
+M ′ .
+• MMD−θ: The Maximum Mean Discrepancy with a radial basis function (rbf) kernel between parameter samples
+{˜θi}1≤i≤M from an estimated posterior ˜p(θ|y∗) and samples {θi}1≤i≤M′ from the true posterior p(θ|y∗) for a given
+observation y∗.
+For all other tasks, metrics are computed between joint distribution samples and reported in Figure 7.
+Additionally, KDE plots for tasks Wind Tunnel and Light Tunnel are shown, respectively, in Figures 8 and 9. RoPE was
+omitted in Figure 9 as it hindered clear visualization of the other posterior distributions due to a too flat posterior estimate.
+Another qualitative illustration of the impact of our proposed correction is given in Figures 10 to 13. The plots clearly show
+how the posteriors are shifted to a more appropriate location after calibration.
+D.2. Ablation Study: impact of joint learning
+To provide more insight on the different FMCPE components, an ablation study is also conducted. Our joint FMCPE
+training, referred to as TΘ + TX is first compared to a sequential one where the TX map is first learned to provide the
+16
+
+=== PAGE 17 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+10
+50
+200
+1000
+Calibration size
+0.94
+0.96
+0.98
+1.00
+Gaussian
+C2ST
+10
+50
+200
+1000
+Calibration size
+2
+4
+6
+W2 - θ
+10
+50
+200
+1000
+Calibration size
+0
+2
+4
+MMD - θ
+Ours
+RoPE
+NPE
+MF-NPE
+J-NPE
+NNPE
+Figure 6. Parameter sample metrics (↓is better). C2ST, Wasserstein distance and Maximum Mean Discrepancy (MMD) for the Gaussian
+task. For a given observation y∗, we sampled M = 5000 parameters {˜θi}1≤i≤M for each method. Each boxplot show the distribution of
+metric values over 3 different observations y∗∈Dtest chosen at random.
+source distribution for TΘ fitted in turns. Figure 14 shows that in all tested examples and metrics, the joint training
+provides better or equivalent performance, confirming the advantage of adjusting both maps in an interactive manner. To
+explore then the impact of each map separately, two options are considered. In the TX-only procedure, NPE is used with
+ˆpΘ|X(θ|X = TX(y)) where TX is trained on calibration data, while TΘ-only denotes a learned TΘ on calibration data
+from a source distribution π(θ|y) = ˆpΘ|X(θ|X = y) ignoring calibration data. The worse performance of TX-only,
+including when calibration data increases, suggests that calibration has more impact when learning TΘ than TX. In contrast,
+TΘ-only and TΘ + TX −Sequential, which differ mainly in the nature of the source, show similar performance. This
+suggests that a key feature of FMCPE is the possibility to learn jointly the source and TΘ rather than the nature of the source
+itself. Note that the Gaussian example is not shown because no significant differences were observed, which suggests that
+for simple models a sub-optimal use of calibration data may not be critical.
+D.3. Impact of the conditional independence hypothesis
+The conditional independence (CI) hypothesis (Equation 2) is not a requirement for our method to work in general. We
+provide results on a toy Gaussian example where we control to which degree the CI holds with a scalar α
+θ ∼U([−3, 3]5),
+θ ∈R5
+(16)
+x | θ ∼N(Aθ, σ2
+xI),
+x ∈R20, A ∈R20×5
+(17)
+y | θ, x ∼N(Cx + αDθ, σ2
+yI),
+C ∈R20×20, D ∈R20×5
+(18)
+where σx = 0.5, σy = 0.3. When α = 0, y depends on θ only through x (CI holds); when α > 0, the term αDθ introduces
+a direct θ →y effect. We provide metrics values for FMCPE using both TΘ and TX and FMCPE using only TX in Table
+1. We can clearly see that the gap between both variants is small for α = 0, suggesting the approach using only TX can
+be sufficient. The gap widens as α increases, confirming the positive impact of the θ-flow correction when conditional
+independence is violated.
+D.4. Prior Misspecification
+We conducted an additional experiment to check how our method behaved when the source of misspecification comes from
+the prior. We considered the following modifications of two of the previous tasks:
+• Gaussian task : We use a modified prior, which is shifted and scaled compared to the true prior p(θ).
+pmiss(θ) = N(µ + δ, αΣ),
+while
+p(θ) = N(µ, Σ)
+where µ ∈R3 and Σ ∈R3×3 are the mean and covariance of the Gaussian distribution. These are randomly generated
+one time and fixed for the rest of the experiment. Simulated data are drawn from pmiss while calibration data use the
+true prior. The experiment was carried out with δ = 2.0 and α = 3.0. Results are shown in Figure 15.
+17
+
+=== PAGE 18 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+2
+4
+6
+8
+W2
+Pendulum
+1.0
+1.5
+2.0
+2.5
+3.0
+3.5
+4.0
+4.5
+Wind Tunnel
+5
+10
+15
+20
+25
+Light Tunnel
+10
+20
+50
+200
+1000
+0.5
+0.6
+0.7
+0.8
+0.9
+1.0
+jC2ST
+10
+20
+50
+200
+1000
+0.5
+0.6
+0.7
+0.8
+0.9
+10
+20
+50
+200
+1000
+0.5
+0.6
+0.7
+0.8
+0.9
+1.0
+10
+20
+50
+200
+1000
+0.00
+0.02
+0.04
+0.06
+0.08
+0.10
+0.12
+0.14
+0.16
+MMD
+10
+20
+50
+200
+1000
+0.00
+0.01
+0.02
+0.03
+0.04
+0.05
+0.06
+10
+20
+50
+200
+1000
+0.00
+0.02
+0.04
+0.06
+0.08
+0.10
+0.12
+Ours
+NPE
+MF-NPE
+RoPE
+NNPE
+J-NPE
+10
+20
+50
+200
+1000
+Calibration size
+0
+10
+20
+30
+40
+50
+MSE
+10
+20
+50
+200
+1000
+Calibration size
+0
+5
+10
+15
+20
+10
+20
+50
+200
+1000
+Calibration size
+10
+20
+30
+40
+50
+60
+70
+Figure 7. Joint sample metrics (↓is better). Wasserstein distance (top row), jC2ST (second row) MMD (third row) and MSE (bottom
+row) with respect to an increasing calibration set size Ncal ∈{10, 50, 200, 1000}. Each boxplot shows the distribution of metric values
+across five independent runs, each using a different randomly chosen calibration set.
+18
+
+=== PAGE 19 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+0
+10
+20
+30
+40
+50
+H
+0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+Density
+θ∗
+Ours
+NPE
+MF-NPE
+ROPE
+(a) Ncal = 10
+0
+10
+20
+30
+40
+50
+H
+(b) Ncal = 50
+0
+10
+20
+30
+40
+50
+H
+(c) Ncal = 200
+Figure 8. Kernel density estimates of the learned posteriors for task Wind Tunnel. For a given y∗∈Dtest, we draw {˜θi}1≤i≤2000, for each
+method and 3 calibration sizes Ncal ∈{10, 50, 200}. The dotted black line indicates the true parameter θ∗that generated y∗.
+0
+100
+200
+R
+0
+50
+100
+150
+200
+250
+G
+(a) Ncal = 10
+0
+100
+200
+R
+(b) Ncal = 50
+0
+100
+200
+R
+θ∗
+Ours
+NPE
+MF-NPE
+(c) Ncal = 200
+Figure 9. Kernel density estimates of joint and marginal samples for task Light Tunnel. We report the posterior densities for the first two
+coordinates of the parameter [θ1, θ2] = (R, G). For a given y∗∈Dtest, we draw {˜θi}1≤i≤2000, for each method and 3 calibration sizes
+Ncal ∈{10, 50, 200}. Dotted black lines indicate the true parameter θ∗that generated y∗.
+19
+
+=== PAGE 20 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+0
+2
+4
+6
+8
+1
+0
+1
+2
+3
+4
+5
+2
+0
+2
+4
+6
+8
+1
+5.0
+4.5
+4.0
+3.5
+3.0
+2.5
+3
+0
+2
+4
+2
+5
+4
+3
+3
+NPE (uncorrected)
+FMCPE (corrected)
+True posterior
+Figure 10. Gaussian task: for a given observation, posterior distributions before (NPE in green) and after our FMCPE correction (in blue)
+when Ncal = 1000. True posterior in grey.
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+0
+0
+1
+2
+3
+0
+2
+0
+2
+4
+A
+2.5
+0.0
+2.5
+5.0
+A
+NPE (uncorrected)
+FMCPE (corrected)
+Figure 11. Pendulum task: for a given observation, posterior distributions before (NPE in green) and after our FMCPE correction (in blue)
+when Ncal = 1000.
+H
+H
+Figure 12. Wind Tunnel task: for a given observation, posterior distributions before (NPE in green) and after our FMCPE correction (in
+blue) when Ncal = 1000.
+20
+
+=== PAGE 21 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+10
+5
+0
+5
+10
+1
+10
+5
+0
+5
+10
+2
+5
+0
+5
+3
+10
+0
+10
+1
+10
+0
+10
+20
+4
+10
+0
+10
+2
+0
+10
+3
+20
+0
+20
+4
+NPE (uncorrected)
+FMCPE (corrected)
+Figure 13. Light Tunnel task: for a given observation, posterior distributions before (NPE in green) and after our FMCPE correction (in
+blue) when Ncal = 1000.
+α
+Method
+jC2ST (↓0.5)
+∆%
+jMMD (↓0)
+∆%
+0.0
+FMCPE (full)
+.576 ± .006
+.00040 ± .00001
+FMCPE (TX only)
+.613 ± .003
++6.4%
+.00043 ± .00001
++7.5%
+0.5
+FMCPE (full)
+.630 ± .015
+.00045 ± .00000
+FMCPE (TX only)
+.673 ± .004
++6.8%
+.00051 ± .00001
++13.3%
+1.0
+FMCPE (full)
+.691 ± .016
+.00030 ± .00003
+FMCPE (TX only)
+.777 ± .003
++12.4%
+.00048 ± .00001
++60.0%
+2.0
+FMCPE (full)
+.768 ± .041
+.00022 ± .00003
+FMCPE (TX only)
+.864 ± .004
++12.5%
+.00045 ± .00001
++104.5%
+5.0
+FMCPE (full)
+.545 ± .051
+.00033 ± .00017
+FMCPE (TX only)
+.709 ± .168
++30.1%
+.00052 ± .00008
++57.6%
+Table 1. Flow-θ ablation, Ncal = 1000. Mean ± std over 3 seeds. The gap between FMCPE (full) and FMCPE (TX only) is reported
+relatively to the value of FMCPE (full) for each line.
+• Wind Tunnel task : For this task, the true prior is set to an uniform distribution p(θ) = U[0, 45] while the misspecified
+prior is set to a mixture between the true prior and a narrower uniform distribution
+pmiss = (1 −τ) U[0, 45]) + τ U[10, 20]
+where τ is set to τ = 1.0. Other values for τ have been considered and yielded comparable results and where not
+included here. We used the same simulator (model A2C3) to generate the simulation and calibration data. Results are
+shown in Figure 16.
+For both tasks, our method gets better as Ncal increases and outperforms the two other tested baselines, MFNPE and RoPE.
+RoPE does not seem to adapt to this particular type of misspecification, its performance does not increase with the size of
+the calibration set.
+E. Training and inference times
+We report the training (Table 2) and inference (Table 3) times for our method and the baselines compared in Figure 2. Table 4
+provides a detailed breakdown of the training time of our method across its main components. Although our method is more
+21
+
+=== PAGE 22 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+0.5
+0.6
+0.7
+0.8
+0.9
+1.0
+jC2ST
+Pendulum
+0.5
+0.6
+0.7
+0.8
+0.9
+Wind Tunnel
+0.6
+0.7
+0.8
+0.9
+1.0
+Light Tunnel
+TΘ + Tx (ours)
+TΘ + Tx - Sequential
+TΘ only
+TX only
+1
+2
+3
+4
+5
+6
+W2
+1
+2
+3
+4
+5
+6
+7
+0
+50
+100
+150
+200
+250
+101
+102
+103
+Calibration size
+0.00
+0.02
+0.04
+0.06
+0.08
+0.10
+0.12
+0.14
+MMD
+101
+102
+103
+Calibration size
+0.00
+0.05
+0.10
+0.15
+0.20
+101
+102
+103
+Calibration size
+0.01
+0.02
+0.03
+0.04
+0.05
+0.06
+0.07
+Figure 14. Ablation study investigating the impact of each FMCPE component (the lower the better). Our joint TΘ + TX (blue) is
+compared to a sequential version (orange) learning TX then TΘ, and to two other options. In TX only (green), resp. TΘ only (red),
+calibration data is used only in learning TX, resp. TΘ.
+10
+50
+200
+1000
+Ncal
+0.75
+0.80
+0.85
+0.90
+0.95
+1.00
+Joint C2ST ↓
+10
+50
+200
+1000
+Ncal
+0.0003
+0.0004
+0.0005
+0.0006
+Joint MMD ↓
+10
+50
+200
+1000
+Ncal
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+Joint W2 ↓
+FMCPE
+MF-NPE
+ROPE
+Figure 15. Method comparison under prior misspecification on the Gaussian task. Joint C2ST, MMD, and W2 between each method’s
+posterior samples and the reference posterior, with respect to the calibration set size . Means ± standard deviations are reported across 3
+draws for the calibration set.
+22
+
+=== PAGE 23 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+10
+50
+200
+1000
+Ncal
+0.5
+0.6
+0.7
+0.8
+0.9
+Joint C2ST ↓
+10
+50
+200
+1000
+Ncal
+0.01
+0.02
+0.03
+0.04
+0.05
+0.06
+Joint MMD ↓
+10
+50
+200
+1000
+Ncal
+0.00
+0.05
+0.10
+0.15
+0.20
+Joint W2 ↓
+FMCPE
+MF-NPE
+ROPE
+Figure 16. Method comparison under the most severe prior misspecification (τ = 1) on the Wind Tunnel task. Joint C2ST, MMD, and
+W2 between each method’s posterior samples and the reference posterior, with respect to calibration size. Means ± standard deviations
+are reported across 3 draws of the calibration set
+expensive to train than the baselines, it remains practical, requiring only 5–6 minutes per task. As shown in Table 4, most of
+the training cost arises from the flow-sampling step (ODE integration), which is not optimized in our current implementation.
+We use a basic explicit-Euler solver, whereas more advanced integrators (e.g., midpoint methods, higher-order adaptive
+solvers, or JAX-based JIT compilation) could significantly reduce the number of integration steps and thus speed up training.
+Other methods such as distillation (Dao et al., 2025) or straight flow trajectories (Kornilov et al., 2024) can help us reduce
+the training time even further. At inference time, our method is faster than RoPE for all tasks and calibration sizes.
+F. Hyperparameter sensitivity
+We conduct a grid search over the learning rate η, with η ∈{10−4, 5 × 10−4, 10−3, 5 × 10−3}, and over the gradient
+clipping threshold g, with g ∈{0.5, 1.0, 5.0, none}, to assess the sensitivity of our method to these two commonly tuned
+hyperparameters. All other hyperparameters are fixed, we chose Nepochs = 50 epochs and batch size B = 256. We fixed
+Ncal = 200, Nsim = 50,000, Ntest = 3,000 and ran the grid search on 3 seeds ∈{33, 43, 53}. We display a summary of the
+results in Table 5 for the Pendulum task and in Table 6 for the Light Tunnel task. We also provide a visual representation of
+each metric sensitivity to the hyperparameters in Figures 17 and 18.
+The metrics used are the average joint Wasserstein-2 (jW2, ↓) and Joint MMD (↓) distances ± std over 3 seeds. On the
+Pendulum task, performance varies meaningfully with the learning rate: η = 10−3 yields the best results on both metrics,
+with jW2 dropping by a factor of 2.5 compared to the slowest rate η = 10−4. The highest rate η = 5 × 10−3 leads to
+increased variance across seeds, suggesting mild instability. In contrast, gradient clipping has little effect across all learning
+rates. The four lines in Figure 17 nearly overlap, indicating that the method is robust to this hyperparameter.
+On the Light Tunnel task, jW2 decreases more gradually and monotonically as the learning rate increases, with no clear
+optimum within the tested range. The jMMD metric is essentially flat across all 16 configurations, varying by less than
+0.2%, which confirms that the method is highly stable on this task regardless of the hyperparameter choices made.
+Overall, the learning rate has a moderate effect on jW2 in both tasks, while gradient clipping appears largely inconsequential.
+We select η = 10−3, g = 1.0 as our default configuration based on the Pendulum results.
+23
+
+=== PAGE 24 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+Table 2. Training time (in seconds) for each method and calibration set size Ncal. For the Gaussian task, no training time is reported for
+RoPE as no embedding network is used for NPE.
+Method
+Gaussian
+Light Tunnel
+Pendulum
+Wind Tunnel
+Ncal = 10
+NPE
+5.51
+0.79
+0.63
+0.58
+Ours
+28.35
+37.12
+52.82
+94.73
+MF-NPE
+3.48
+0.55
+0.72
+1.53
+RoPE
+–
+5.40
+7.81
+7.10
+Ncal = 50
+NPE
+6.07
+0.71
+0.26
+0.14
+Ours
+63.29
+70.97
+80.74
+126.74
+MF-NPE
+6.33
+1.76
+0.76
+1.92
+RoPE
+–
+6.53
+7.95
+7.67
+Ncal = 200
+NPE
+13.11
+4.11
+2.21
+0.19
+Ours
+70.24
+136.18
+163.91
+127.65
+MF-NPE
+10.35
+4.38
+2.86
+3.02
+RoPE
+–
+15.93
+11.87
+11.73
+Ncal = 1000
+NPE
+37.32
+15.10
+12.32
+5.94
+Ours
+141.96
+306.55
+333.70
+235.78
+MF-NPE
+22.33
+26.76
+8.45
+10.99
+RoPE
+–
+61.57
+38.09
+38.47
+24
+
+=== PAGE 25 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+Table 3. Inference time (in seconds) for each method and calibration set size Ncal. For each method and task, we evaluated a test
+set of Ntest = 5000 real-world observations {yj}1≤j≤Ntest. The reported times correspond to the total duration to generate all 5000
+corresponding parameters.
+Method
+Gaussian
+Light Tunnel
+Pendulum
+Wind Tunnel
+Ncal = 10
+NPE
+0.09
+0.67
+0.12
+0.02
+Ours
+0.64
+10.95
+2.20
+0.38
+MF-NPE
+0.01
+0.69
+0.06
+0.01
+RoPE
+110.31
+222.51
+446.48
+54.80
+Ncal = 50
+NPE
+0.01
+0.63
+0.07
+0.01
+Ours
+0.73
+10.81
+2.22
+0.41
+MF-NPE
+0.01
+0.70
+0.06
+0.01
+RoPE
+106.94
+218.01
+93.07
+54.32
+Ncal = 200
+NPE
+0.01
+0.64
+0.07
+0.01
+Ours
+0.55
+10.83
+2.21
+0.43
+MF-NPE
+0.01
+0.58
+0.08
+0.01
+RoPE
+101.60
+224.80
+87.91
+56.14
+Ncal = 1000
+NPE
+0.01
+0.64
+0.06
+0.01
+Ours
+0.40
+11.03
+2.20
+0.43
+MF-NPE
+0.01
+0.65
+0.08
+0.01
+RoPE
+100.11
+226.29
+88.23
+59.13
+Table 4. Training time (in seconds) for our method (FMCPE) broken down into 3 components: (1) Gradient Step: time to perform gradient
+updates on the calibration set; (2) Sample NPE: time to sample from the base NPE model; (3) Sample x-flow: time to sample from the
+learned flow in the observation space.
+Ncal = 10
+Ncal = 50
+Ncal = 200
+Ncal = 1000
+Task
+Component
+Gaussian
+Gradient Step
+0.18
+0.68
+0.84
+1.67
+Sample NPE
+8.96
+19.84
+21.70
+43.54
+Sample x-flow
+19.20
+42.76
+47.70
+96.75
+Light Tunnel
+Gradient Step
+0.68
+1.43
+2.36
+2.81
+Sample NPE
+9.82
+18.24
+33.68
+58.25
+Sample x-flow
+26.62
+51.29
+100.14
+245.49
+Pendulum
+Gradient Step
+0.94
+1.86
+3.74
+5.97
+Sample NPE
+11.04
+16.75
+34.45
+70.04
+Sample x-flow
+40.83
+62.12
+125.72
+257.69
+Wind Tunnel
+Gradient Step
+1.10
+1.68
+1.84
+2.90
+Sample NPE
+21.03
+27.93
+27.91
+52.04
+Sample x-flow
+72.60
+97.13
+97.90
+180.83
+25
+
+=== PAGE 26 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+Table 5. Hyperparameter sensitivity (learning rate η and gradient clipping g) on the Pendulum task (Ncal = 200, mean ± std over seeds
+{33, 43, 53}). Best result per metric highlighted in bold green.
+η
+g
+jW2 ↓
+jMMD ↓
+10−4
+0.5
+6.43 × 10−3
+±0.14×10−3
+7.32 × 10−4
+±0.07×10−4
+1.0
+6.45 × 10−3
+±0.15×10−3
+7.37 × 10−4
+±0.07×10−4
+5.0
+6.38 × 10−3
+±0.16×10−3
+7.36 × 10−4
+±0.11×10−4
+none
+6.39 × 10−3
+±0.14×10−3
+7.35 × 10−4
+±0.06×10−4
+5 × 10−4
+0.5
+5.80 × 10−3
+±0.39×10−3
+7.28 × 10−4
+±0.03×10−4
+1.0
+5.71 × 10−3
+±0.41×10−3
+7.27 × 10−4
+±0.04×10−4
+5.0
+5.85 × 10−3
+±0.37×10−3
+7.28 × 10−4
+±0.04×10−4
+none
+5.82 × 10−3
+±0.37×10−3
+7.28 × 10−4
+±0.10×10−4
+10−3
+0.5
+2.66 × 10−3
+±0.41×10−3
+6.97 × 10−4
+±0.11×10−4
+1.0
+2.60 × 10−3
+±0.52×10−3
+6.93 × 10−4
+±0.16×10−4
+5.0
+2.71 × 10−3
+±0.33×10−3
+6.95 × 10−4
+±0.18×10−4
+none
+2.75 × 10−3
+±0.30×10−3
+7.02 × 10−4
+±0.16×10−4
+5 × 10−3
+0.5
+4.53 × 10−3
+±1.63×10−3
+7.34 × 10−4
+±0.09×10−4
+1.0
+6.44 × 10−3
+±0.58×10−3
+7.44 × 10−4
+±0.13×10−4
+5.0
+4.76 × 10−3
+±1.72×10−3
+7.37 × 10−4
+±0.09×10−4
+none
+3.85 × 10−3
+±1.49×10−3
+7.40 × 10−4
+±0.08×10−4
+10−4
+5×10−410−3
+5×10−3
+4
+6
+·10−3
+Learning rate η
+jW2 ↓
+jW2 vs. learning rate
+g = 0.5
+g = 1.0
+g = 5.0
+g = none
+10−4
+5×10−410−3
+5×10−3
+0.0007
+0.0007
+0.0007
+Learning rate η
+jMMD ↓
+jMMD vs. learning rate
+Figure 17. Hyperparameter sensitivity for the Pendulum task. Joint W2 and MMD vs. learning rate. Lines for different g nearly overlap,
+demonstrating robustness with respect to gradient clipping.
+26
+
+=== PAGE 27 ===
+Flow Matching Calibration for Simulation-Based Inference under Model Misspecification
+Table 6. Hyperparameter sensitivity on the Light Tunnel task (Ncal = 200, mean ± std over seeds {33, 43, 53}). Best result per metric in
+bold green.
+η
+g
+jW2 ↓
+jMMD ↓
+10−4
+0.5
+5.29 × 10−3
+±0.43×10−3
+6.466 × 10−4
+±0.004×10−4
+1.0
+5.26 × 10−3
+±0.45×10−3
+6.466 × 10−4
+±0.006×10−4
+5.0
+5.21 × 10−3
+±0.54×10−3
+6.466 × 10−4
+±0.006×10−4
+none
+5.30 × 10−3
+±0.50×10−3
+6.467 × 10−4
+±0.007×10−4
+5 × 10−4
+0.5
+5.01 × 10−3
+±0.65×10−3
+6.474 × 10−4
+±0.004×10−4
+1.0
+5.04 × 10−3
+±0.60×10−3
+6.476 × 10−4
+±0.004×10−4
+5.0
+4.92 × 10−3
+±0.56×10−3
+6.474 × 10−4
+±0.005×10−4
+none
+4.96 × 10−3
+±0.67×10−3
+6.475 × 10−4
+±0.005×10−4
+10−3
+0.5
+4.42 × 10−3
+±0.15×10−3
+6.472 × 10−4
+±0.004×10−4
+1.0
+4.38 × 10−3
+±0.11×10−3
+6.472 × 10−4
+±0.003×10−4
+5.0
+4.46 × 10−3
+±0.12×10−3
+6.472 × 10−4
+±0.004×10−4
+none
+4.40 × 10−3
+±0.20×10−3
+6.471 × 10−4
+±0.004×10−4
+5 × 10−3
+0.5
+4.06 × 10−3
+±0.98×10−3
+6.471 × 10−4
+±0.009×10−4
+1.0
+4.03 × 10−3
+±0.98×10−3
+6.471 × 10−4
+±0.008×10−4
+5.0
+4.51 × 10−3
+±0.62×10−3
+6.467 × 10−4
+±0.012×10−4
+none
+3.78 × 10−3
+±1.18×10−3
+6.468 × 10−4
+±0.009×10−4
+10−4
+5×10−410−3
+5×10−3
+4
+4.5
+5
+·10−3
+Learning rate η
+jW2 ↓
+jW2 vs. learning rate
+g = 0.5
+g = 1.0
+g = 5.0
+g = none
+10−4
+5×10−410−3
+5×10−3
+6.46 · 10−4
+6.465 · 10−4
+6.47 · 10−4
+6.475 · 10−4
+6.48 · 10−4
+Learning rate η
+jMMD ↓
+jMMD vs. learning rate
+Figure 18. Hyperparameter sensitivity for the Light Tunnel task: Joint W2 and MMD vs. learning rate. jW2 decreases monotonically
+with η on this task. Joint MMD is essentially constant across all 16 configurations (range < 0.2%), confirming extreme robustness.
+27

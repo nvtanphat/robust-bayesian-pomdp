@@ -1,0 +1,1914 @@
+=== PAGE 1 ===
+Preconditioned Robust Neural Posterior
+Estimation for Misspecified Simulators
+Ryan P. Kelly∗
+School of Mathematical Sciences, Queensland University of Technology
+and
+David T. Frazier
+Department of Econometrics and Business Statistics, Monash University
+and
+David J. Warne
+School of Mathematical Sciences, Queensland University of Technology
+and
+Christopher C. Drovandi
+School of Mathematical Sciences, Queensland University of Technology
+February 23, 2026
+Abstract
+Simulation-based inference (SBI) enables parameter estimation for complex stochastic
+models with intractable likelihoods when model simulation is feasible. Neural posterior
+estimation (NPE) is a popular SBI approach that often achieves accurate inference
+with far fewer simulations than classical approaches. But in practice, neural approaches
+can be unreliable for two reasons: incompatible data summaries arising from model
+misspecification yield unreliable posteriors due to extrapolation, and prior-predictive
+draws can produce extreme summaries that lead to difficulties in obtaining an accurate
+posterior for the observed data of interest. Existing preconditioning schemes target
+well-specified settings, and their behaviour under misspecification remains unexplored.
+We study preconditioning under misspecification and propose preconditioned robust
+neural posterior estimation, which computes data-dependent weights that focus training
+near the observed summaries and fits a robust neural posterior approximation. We also
+introduce a forest-proximity preconditioning approach that uses tree-based proximity
+scores to down-weight outlying simulations and concentrate computation around the
+observed dataset. Across two synthetic examples and one real example with incompatible
+summaries and extreme prior-predictive behaviour, we demonstrate that preconditioning
+combined with robust NPE increases stability and improves accuracy, calibration, and
+posterior-predictive fit over standard baseline methods.
+∗Email: kellyrp@qut.edu.au.
+1
+arXiv:2602.18004v1  [stat.ME]  20 Feb 2026
+
+=== PAGE 2 ===
+1
+Introduction
+Mechanistic simulators are essential tools for modelling natural phenomena across diverse
+scientific fields. While increased computing power has enabled the development of complex
+simulators that faithfully encode domain knowledge, this complexity often renders the explicit
+likelihood function intractable. Simulation-based inference (SBI) enables Bayesian inference in
+this setting by utilising model simulations to approximate the posterior distribution (Cranmer
+et al. 2020). Traditional SBI methods, such as approximate Bayesian computation (ABC),
+estimate the posterior by comparing observed and simulated data through low-dimensional
+summary statistics and a discrepancy metric (Sisson et al. 2018). However, these approaches
+are sensitive to tuning parameters and typically require a prohibitive number of simulations
+as the dimensionality of the summary statistics or model parameters increases (Blum 2010,
+Barber et al. 2015).
+In contrast, neural approaches overcome these computational bottlenecks by learning
+flexible conditional densities from simulated data. These methods, most notably neural
+posterior estimation (NPE; Greenberg et al. 2019, Papamakarios & Murray 2016), employ
+expressive conditional density estimators such as normalising flows to target the posterior
+directly. Unlike ABC, which rejects simulations that do not match the observation, NPE
+utilises all simulations to learn a density estimator over the entire data space. Once trained,
+evaluating the posterior at the observation is computationally efficient (Radev et al. 2023).
+This allows neural methods to deliver favourable accuracy-budget trade-offs, often achieving
+accurate inference with far fewer simulations than classical approaches (Lueckmann et al.
+2021). Applications span diverse scientific domains, for instance, NPE is used in astrophysics
+to infer reionisation parameters from early-universe radio-signal simulations (Greig et al.
+2024), in neuroscience to constrain generative models of cortical connectivity (Boelts et al.
+2023), and in hydrology to calibrate process-based watershed simulators (Hull et al. 2024).
+Frazier et al. (2024) demonstrate that NPE can achieve statistical accuracy comparable
+to exact Bayesian inference, provided the number of simulations scales sufficiently with the
+sample size, and provided the training data covers the observed summary statistics. However,
+when the observation lies in the extreme tail of the prior-predictive distribution, due to model
+misspecification, the density estimator is forced to extrapolate from the available training data.
+Broad priors present an additional challenge by generating global simulation spaces containing
+numerical pathologies that waste the neural density estimator’s representational capacity. For
+example, in a detailed L5 pyramidal-cell model (Beck et al. 2022), 99.98% of prior-predictive
+draws contained undefined features requiring imputation. Similarly, simulated residuals in
+pulsar-timing analyses spanned nearly 14 orders of magnitude (Shih 2024), necessitating
+aggressive rescaling and clipping during training. In the presence of extreme simulated data,
+we might wish to constrain the training focus to the relevant summary space, effectively
+reintroducing the region-selection logic of ABC to assist the density estimator.
+Beyond the computational burden of broad priors, structural model misspecification
+fundamentally alters the inferential goal.
+In this M-open scenario, posterior updating
+concentrates on a pseudo-truth defined by the closest representable approximation (Berk
+1966, Walker 2013). Here, exact data reproduction is neither feasible nor required; rather, the
+inference must distinguish between relevant features that inform the target and irrelevant
+mismatches (e.g., noise or unmodelled artefacts). However, standard Bayesian updating
+2
+
+=== PAGE 3 ===
+lacks this discrimination, distorting the posterior to accommodate any type of discrepancy in
+mismodelled features. In the context of SBI, this structural incompatibility means that the
+observed summaries lie in the extreme tails or outside the model’s support (Cannon et al.
+2022). Reliable inference thus requires a strategy that mitigates the impact of irrelevant
+mismatches while concentrating around the true or pseudo-true parameter value based on
+relevant features.
+To address the computational inefficiency and instability caused by broad priors, we
+adopt the preconditioning framework of Wang et al. (2024). This strategy restricts neural
+training to the local neighbourhood of the observed summary statistics, avoiding the vast
+and potentially uninformative global prior-predictive distribution. The preconditioning is
+achieved by employing a relatively computationally inexpensive pilot run, such as a coarse
+SMC-ABC step, to filter out simulations far from the observation.
+Crucially, as ABC
+naturally concentrates on the pseudo-truth even under misspecification (Frazier et al. 2020),
+this preconditioning step identifies the parameter region yielding summaries closest to the
+observation, discarding irrelevant or pathological draws.
+By filtering the training data,
+preconditioning forces the density estimator to allocate its limited capacity primarily to the
+relevant regions of the parameter space.
+While Wang et al. (2024) introduced this preconditioning framework for the well-specified
+setting, its behaviour under misspecification remains unexplored. Conversely, existing robust
+SBI methods typically operate on the global simulation space, leaving them susceptible
+to extreme prior-predictive draws. This highlights a gap for methods that jointly address
+misspecification and prior-predictive efficiency. We propose preconditioned robust neural
+posterior estimation (PRNPE), an approach that integrates preconditioning with robust
+inference. This method employs data-dependent weights to concentrate training resources on
+relevant simulations, while mitigating the impact of incompatible summaries through robust
+estimation.
+In this work, we demonstrate the utility of preconditioning in misspecified settings,
+validating our approach on synthetic examples and a real-world application characterised by
+incompatible summaries. We also introduce forest-proximity preconditioning, an adaptive
+method that leverages tree structures to isolate the relevant simulation neighbourhood without
+needing to specify tolerances or distances as in the ABC preconditioning approach of Wang
+et al. (2024). Furthermore, we formalise the theoretical justification for this summary-based
+weighting by bounding the amortisation gap in terms of weighted moments of the distance
+between training and observed summaries, and establishing the conditional invariance of the
+reweighted design.
+In Section 2, we provide the necessary background on SBI. Section 3 develops the theory
+of preconditioning and details the PRNPE framework, introducing our forest-proximity and
+SMC-ABC implementations. Section 4 evaluates the method on two synthetic examples and
+a real-world application, and Section 5 concludes with limitations and directions for future
+work.
+3
+
+=== PAGE 4 ===
+2
+Simulation-based Bayesian inference
+Let y = (y1, . . . , yn)⊤∈Y be generated by an unknown data-generating process (DGP)
+P⋆with density p⋆. We posit a parametric family P = {Pθ : θ ∈Θ} with prior π(θ) and
+likelihood p(y | θ), and target the posterior
+π(θ | y) = Z(y)−1p(y | θ)π(θ),
+Z(y) =
+Z
+Θ p(y | θ)π(θ) dθ.
+For computational efficiency, we reduce the data dimension via a deterministic summary map
+S : Y →S ⊂Rds. Let sy = S(y) denote observed summaries and, for simulated data x ∼Pθ,
+let s = S(x). For θ ∈Θ, let p(s | θ) denote the implied density of the summaries S(X) when
+X ∼Pθ, so that observed and simulated summaries share the summary space S. The joint
+density is p(θ, s) = π(θ) p(s | θ) with marginal p(s) =
+R p(s | θ)π(θ) dθ, the prior-predictive
+density of summaries. Throughout, bold symbols denote vectors and dependence on n is
+suppressed.
+2.1
+Approximate Bayesian computation
+ABC compares simulated and observed summaries via a discrepancy ρ: S × S →[0, ∞), a
+kernel Kϵ, and a tolerance ϵ > 0 (Sisson et al. 2018). The smoothed likelihood is
+Lϵ(sy | θ) =
+Z
+Kϵ
+
+ρ(s, sy)
+
+p(s | θ) ds.
+The ABC posterior is
+πϵ(θ | sy) ∝π(θ) Lϵ(sy | θ).
+As ϵ →0, the approximation converges to the partial posterior π(θ | sy) (Barber et al. 2015),
+which recovers the exact posterior π(θ | y) if S is sufficient (Blum 2010). However, for
+rejection ABC, the acceptance probability of a simulation from the prior-predictive scales
+as O(ϵds), creating a curse-of-dimensionality trade-off between computational efficiency and
+accuracy (Barber et al. 2015, Csilléry et al. 2012). Naïve rejection becomes computationally
+infeasible for achieving an accurate approximation of the partial posterior when the prior is
+diffuse relative to the posterior. This motivates Markov chain Monte Carlo (MCMC) ABC
+(Marjoram et al. 2003), which improves proposal efficiency via local steps, or sequential Monte
+Carlo (SMC) ABC (Sisson et al. 2007, Beaumont et al. 2009), which propagate particles
+through a sequence of decreasing tolerances. Although these more advanced implementations
+of ABC are more efficient than rejection ABC, they ultimately suffer from the same curse
+of dimensionality. However, for the preconditioning detailed in Section 3, we require only a
+coarse filtering of the prior-predictive distribution and need not drive ϵ →0, as a moderate
+tolerance suffices to down-weight regions with negligible support near sy. In this paper, we
+employ the replenishment SMC ABC algorithm of Drovandi & Pettitt (2011), detailed in
+Appendix A.
+A popular class of ABC methods, ABC random forests (ABC-RF), replaces explicit
+distances and tolerances with random forests trained to predict parameters from summaries
+(Raynal et al. 2019). We provide background on random forests in Appendix B. These
+approaches are robust to the dimensionality and choice of summary statistics. We train
+4
+
+=== PAGE 5 ===
+independent regression forests for each parameter coordinate θj. These forests define data-
+adaptive weights for a simulation si based on its leaf co-occurrence with the observation sy.
+Averaging across B trees and all dθ parameter forests, the weight is
+W RF(si; sy) =
+1
+dθB
+dθ
+X
+j=1
+B
+X
+b=1
+I{si ∈Ljb(sy)}
+|Ljb(sy)|
+,
+with ˜wi ∝W RF(si; sy),
+where Ljb(sy) denotes the leaf containing sy in tree b of the forest for θj, and |L| is the
+count of training samples in that leaf. These weights define tolerance-free, data-adaptive
+neighbourhoods around sy (Raynal et al. 2019, Meinshausen 2006). While this presented
+weighting scheme will be central to our preconditioning, similar ABC-RF frameworks also
+extend to model choice (Pudlo et al. 2016), posterior regression adjustment (Bi et al. 2022),
+and distributional forests for joint posteriors (Dinh et al. 2025).
+2.2
+Neural density estimation
+While standard ABC methods discard simulations that are not close to the observation, NPE
+utilises all available simulations to learn a global approximation qϕ(θ | s) ≈π(θ | s). Given a
+dataset of joint draws {(θi, si)}N
+i=1 ∼p(θ, s), we optimise the neural network parameters ϕ ∈Φ
+by minimising the expected Kullback-Leibler divergence between the true and approximate
+posteriors. This is equivalent to maximising the log-likelihood of the parameters given the
+summaries:
+ϕ∗= arg min
+ϕ∈Φ
+E(θ,s)∼p(θ,s)
+h
+−log qϕ(θ | s)
+i
+.
+(1)
+Normalising flows (Rezende & Mohamed 2015) are a common choice for qϕ as they provide
+tractable density evaluation and efficient sampling. Sequential variants (SNPE) iteratively
+refine proposals to focus on the observation (Papamakarios & Murray 2016, Lueckmann et al.
+2017, Greenberg et al. 2019), a strategy recently extended to round-free, online updates via
+dynamic SBI (Lyu et al. 2025). However, we focus here on NPE trained on the prior, which
+serves as the baseline for our preconditioning approach. Recent theoretical results establish the
+consistency and asymptotic normality of NPE under standard regularity conditions (Frazier
+et al. 2024).
+From an amortised inference perspective, Eq. (1) corresponds to minimising the population
+risk under a specific simulation design. A design specifies a parameter proposal θ ∼r(θ),
+which induces a joint training distribution ptrain(θ, s). Standard NPE sets r = π, thereby
+averaging performance over the prior-predictive distribution. However, accurate inference is
+strictly required only at the observed sy; the discrepancy between the global average loss and
+the local accuracy at sy is termed the amortisation gap (Cremer et al. 2018, Zammit-Mangion
+et al. 2025). Consequently, the choice of design r(θ) governs which regions of the parameter
+space dominate the loss, determining where the estimator is most reliable.
+An alternative approach, neural likelihood estimation (NLE), trains a conditional density
+estimator qϕ(s | θ) ≈p(s | θ). Unlike NPE, the learnt likelihood is reusable across different
+priors without retraining (Cranmer et al. 2016, Papamakarios et al. 2019). For inference, we
+combine the surrogate likelihood with the prior,
+ˆπ(θ | sy) ∝qϕ∗(sy | θ).
+5
+
+=== PAGE 6 ===
+Posterior samples are then drawn using MCMC, substituting qϕ∗(sy | θ) for the intractable
+likelihood. Sequential NLE (SNL) adapts the simulation proposals to concentrate training
+data in regions where the likelihood is high (Papamakarios et al. 2019). Finally, neural ratio
+estimation (NRE) learns the likelihood-to-evidence ratio rϕ(s, θ) ∝p(s | θ)/p(s) via binary
+classification between joint and product-of-marginals samples, enabling inference via MCMC
+or importance weighting (Hermans et al. 2020, Durkan et al. 2020).
+2.3
+Robust inference under model misspecification
+Model misspecification arises when the true DGP, P⋆, lies outside the posited family P.
+Adapting standard definitions to the summary space (Marin et al. 2014, Frazier et al. 2020),
+we define the binding functions for the model, b(θ) = EPθ[S(x)], and the observation,
+b⋆= EP⋆[S(y)]. We characterise the model as incompatible if the summary-level mismatch
+ϵ∗= inf
+θ∈Θ ρ(b⋆, b(θ))
+(2)
+is strictly positive. While ABC concentrates on the pseudo-true parameter that minimizes
+this discrepancy (Frazier et al. 2020), incompatibility poses a distinct challenge for neural
+estimators (e.g., NPE/NLE). These networks are trained on simulations from a global
+distribution ptrain(s). If ϵ∗> 0, the observed sy likely falls in a region of S with low (or zero)
+support under ptrain. Inference at sy therefore requires neural network extrapolation, which
+often yields overconfident or misleading posteriors (Cannon et al. 2022, Schmitt, Bürkner,
+Köthe & Radev 2024); this exacerbates the general failure of Bayesian credible sets to maintain
+frequentist coverage under misspecification (Kleijn & Vaart 2012).
+Strategies for robust SBI include constructing robust summary statistics, minimising
+generalised Bayesian losses, or explicitly modelling the error between simulated and observed
+data (Kelly et al. 2025); we adopt the latter approach. At the summary level, this is often
+formulated via an additive error term Γ, such that sy = s + Γ. This transforms the likelihood
+into a convolution of the model pushforward density p(s | θ) and the error density h(Γ),
+p(sy | θ) =
+Z
+p(s | θ)h(sy −s) ds.
+This formulation extends concepts from computer model calibration (Kennedy & O’Hagan
+2001, Bayarri et al. 2009) and relates to the view of ABC as exact inference under a specific
+error model (Ratmann et al. 2009, Wilkinson 2013).
+Robust Bayesian synthetic likelihood (RBSL) modifies the standard Bayesian synthetic
+likelihood (BSL) framework to accommodate model misspecification (Frazier & Drovandi
+2021). While standard BSL approximates the summary likelihood as a Gaussian p(sy |
+θ) ≈N(sy | µθ, Σθ) (Price et al. 2018, Wood 2010), RBSL targets the joint posterior
+π(θ, Γ | sy) ∝pRBSL(sy | θ, Γ) π(θ)π(Γ), introducing parameters Γ to absorb the error. In
+the mean-adjustment variant (RBSL-M), the likelihood mean is shifted to µθ + σθ ⊙Γ, where
+⊙denotes the element-wise product and σθ is the vector of summary standard deviations.
+Placing a sparsity-promoting prior on Γ, such as a Laplace distribution, shrinks adjustments
+towards zero. Consequently, posterior components of Γ that deviate significantly from the prior
+centred at zero indicates misspecification, providing a diagnostic for incompatible summaries.
+6
+
+=== PAGE 7 ===
+Robust neural posterior estimation (RNPE) extends NPE by specifying an explicit error
+model on the summaries and marginalising out the error through the pre-trained posterior
+(Ward et al. 2022). In addition to the conditional density qϕ(θ | s), RNPE learns a density
+estimator hψ(s) for the marginal distribution of simulated summaries. Defining the error
+δ = sy −s, RNPE assumes a component-wise spike-and-slab prior with indicators zj ∈{0, 1},
+δj | zj ∼(1 −zj) N(0, τ 2
+j ) + zj Cauchy(0, κj),
+zj ∼Bernoulli(πj).
+Here, the posterior probability p(zj = 1 | sy, s) identifies whether summary j is misspecified.
+Inference proceeds by sampling “denoised” summaries ˜s from the target
+bp(s | sy) ∝p(sy | s) hψ(s),
+where p(sy | s) is induced by the error model, and then generating parameters via ˜θ ∼qϕ(θ | ˜s).
+A closely related method, robust neural likelihood estimation (RNLE), similarly introduces
+additive adjustment parameters but targets the joint posterior of (θ, Γ) using a learnt surrogate
+likelihood (Kelly et al. 2024).
+3
+Methods
+We propose precondition robust neural posterior estimation (PRNPE), where we precondition
+simulations around S(y), then fit qϕ(θ | s) and denoise S(y) via RNPE.
+3.1
+Problem setup and preconditioning
+We target single-instance inference at the observed summary sy = S(y), seeking the posterior
+π(θ | sy), under the assumed model components (π(·), p(x | θ), S(·)). To approximate this
+posterior for sy, we learn an amortised estimator qϕ(θ | s). Standard NPE minimises the
+population risk over a simulation design with parameter law r(θ):
+L(ϕ) = E(θ,s)∼r(θ)p(s|θ) [−log qϕ(θ | s)] .
+Practitioners routinely discard numerically failed simulations (NaNs or ±∞) using simple
+checks or a validity classifier (Lueckmann et al. 2017), and we assume such failures are filtered
+out prior to training. A subtler failure mode remains when weakly informative priors or
+stochastic simulators generate extreme but finite summaries: these few large-magnitude s
+values dominate the −log qϕ(θ | s) objective, destabilise gradients, and waste model capacity
+on regions of S irrelevant to the observation sy. A common pragmatic approach is to clip or
+discard extreme simulations (e.g., de Santi et al. 2025, Shih 2024), but threshold choice is
+problem-specific. We instead adopt a principled alternative, preconditioning on summaries as
+in Wang et al. (2024), which concentrates simulation effort near sy.
+We define a data-dependent weight function
+wy : S →[0, ∞),
+parameterised by the observation; we write wy(s) or wy(s; sy) when we want to emphasise
+the dependence on sy. To balance the benefits of retaining already simulated training data
+7
+
+=== PAGE 8 ===
+against the cost of modelling irrelevant regions, we design wy to be conservative, excising
+pathological extremes while preserving sufficient breadth to ensure robust generalisation. We
+write
+ptrain(θ, s) := r(θ)p(s | θ),
+ptrain(s) :=
+Z
+ptrain(θ, s) dθ,
+for the baseline training design and define the reweighted design
+pw(θ, s) ∝wy(s) ptrain(θ, s).
+We approximate this weighted risk via importance resampling. Given a batch of N simulations
+D = {(θi, si)}N
+i=1, we compute normalised weights ˜wi ∝wy(si) and draw indices I1, . . . , IK ∼
+Categorical( ˜w) to form a resampled dataset. We then minimise the empirical risk on this
+resample.
+In Wang et al. (2024), similar weighting is induced by a short SMC-ABC run that accepts
+simulations whose discrepancy to sy falls below an adaptive threshold, and an unconditional
+density qϕ(θ) is fit to the ABC pilot as a proposal for sequential rounds. We extend this
+approach by training the conditional estimator qϕ(θ | s) directly on the preconditioned resam-
+ple, yielding a conditional posterior approximation without the intermediate unconditional
+fitting step. Properties and consequences are developed in Section 3.2; concrete choices for
+obtaining wy (forest-proximity and SMC-ABC preconditioners) are given in Section 3.3.
+3.2
+Theoretical properties of preconditioned NPE
+We assess the single-instance accuracy of an amortised estimator qϕ(θ | s) at the observation
+sy. Standard NPE obtains parameters ˆϕ by minimising the global population risk over a
+training design ptrain(θ, s):
+L(ϕ) := E(θ,s)∼ptrain
+h
+−log qϕ(θ | s)
+i
+.
+(3)
+However, our inferential goal is to minimise the local risk at the specific observation sy:
+Lsy(ϕ) := Eθ∼π(·|sy)
+h
+−log qϕ(θ | sy)
+i
+.
+(4)
+Let
+A(sy) := inf
+ϕ Lsy(ϕ)
+denote the approximation floor (the best achievable single-instance log-loss within the vari-
+ational family). If qϕ(θ | sy) can represent the true posterior exactly, then A(sy) coincides
+with the entropy of π(θ | sy); otherwise it includes an irreducible approximation bias. We
+identify the amortisation gap (Cremer et al. 2018, Zammit-Mangion et al. 2025) as the excess
+risk incurred by minimising the global, rather than local, objective:
+∆am(sy) := Lsy( ˆϕ) −A(sy).
+(5)
+Since ˆϕ is tuned to minimise average loss under ptrain, the magnitude of ∆am(sy) is driven by
+where ptrain(s) places mass in summary space. Broad priors that allocate many simulations
+to extreme prior-predictive summaries can enlarge the gap at sy by diverting capacity away
+8
+
+=== PAGE 9 ===
+from its neighbourhood, even when sy itself lies within the support. For interpretation it is
+convenient to write
+∆am(sy) = ∆est(sy) + ∆oos(sy),
+(6)
+where ∆est(sy) captures estimation error governed by the training density, and ∆oos(sy) ≥0
+represents extrapolation error caused by incompatible summaries lying outside the simulator’s
+support. This distinction mirrors the compatible and incompatible regimes in Frazier et al.
+(2024), where only the former admits consistent posterior inference. Preconditioning aims to
+reduce ∆est(sy) by concentrating training mass near the observed summary sy, but it cannot
+resolve incompatibility. Consequently, robust inference methods are required to mitigate
+∆oos(sy) ≥0, often by mitigating the incompatible summaries and conducting inference on
+the compatible summaries (see Section 3.3), effectively bypassing the extrapolation penalty.
+We now formalise the benefit of preconditioning.
+Let wy : S →[0, ∞) be a data-
+dependent weight function and let ϕ⋆
+w denote the population minimiser of the weighted
+risk
+R L(ϕ; s) wy(s) ptrain(s) ds; setting wy ≡1 recovers the standard unweighted NPE min-
+imiser. The amortisation gap at sy is then ∆am(sy) = Lsy(ϕ⋆
+w) −A(sy). Under the regularity
+conditions detailed in Assumption 1 in Appendix D, which require a θ-dependent Lipschitz
+condition on s 7→log qϕ(θ | s) and a Hölder smoothness condition on s 7→π(θ | s) with
+exponent κ > 1, we obtain the following.
+Lemma 1 (Amortisation-gap bound). Under Assumption 1 in Appendix D,
+∆am(sy) ≤4 ¯C1 Eptrain(s)
+h
+wy(s)∥s −sy∥
+i
++ 2 ¯C2
+r
+Eptrain(s)
+h
+wy(s)∥s −sy∥2
+i
++ 2 ¯C3 Eptrain(s)
+h
+wy(s)∥s −sy∥κi
+.
+(7)
+In the compatible regime where sy lies in the effective support of ptrain(s), ∆oos(sy) = 0
+and the bound applies directly to ∆am(sy). In general we can view (7) as a bound on the
+on-support component ∆est(sy), with any extrapolation error ∆oos(sy) ≥0 left uncontrolled.
+Here ¯C1 controls the sensitivity of the pointwise loss to perturbations in s (via a θ-dependent
+Lipschitz constant integrated against π(θ | sy)), ¯C2 captures a second-moment contribution
+through the weighted joint distribution ptrain(θ, s), and ¯C3 quantifies the regularity of the
+posterior density π(θ | s) as a function of s. The three terms control the weighted first
+moment, weighted second moment, and weighted κth moment of the distance ∥s −sy∥
+under ptrain. All three are simultaneously reduced by concentrating wy near sy. Indeed, if
+wy(s) ≤C′ I{∥s −sy∥≤ϵ}, the bound simplifies to O(ϵ ∨ϵκ) (Corollary 1 in Appendix D).
+The first term generalises the transport cost of the design: when wy ≡1,
+Eptrain(s)
+h
+∥s −sy∥
+i
+= W1
+
+ptrain(s), δsy
+
+under the ground metric induced by ∥· ∥. When ptrain(s) is diffuse (for example, under a
+broad prior or a heavy-tailed simulator), this Wasserstein distance is large and gradients from
+distant, irrelevant simulations can dominate the loss. The additional second-moment and
+Hölder terms in (7) reflect finer structure: the ¯C2 term arises from variation in the conditional
+π(θ | s) across training summaries (entering through the joint distribution rather than the
+marginal alone), while the ¯C3 term penalises irregularity of the posterior as a function of
+9
+
+=== PAGE 10 ===
+the conditioning variable. We view (7) as a design-level guideline: the weighted moments of
+∥s −sy∥are explicit, geometry-driven contributions to the on-support component ∆est(sy)
+that can be reduced by concentrating training mass near sy. We note that the constants ¯C1,
+¯C2, ¯C3 depend implicitly on the data size n (through the posterior π(θ | s)), and are therefore
+best interpreted at a fixed sample size. In incompatible regimes where sy lies far outside the
+support of ptrain(s), the bound becomes uninformative.
+This geometric insight directly motivates preconditioning. By replacing the unweighted
+design with a weighted risk using wy(s) concentrated near sy, we shrink all three terms
+in (7) and improve the conditioning of the learning problem. We note that ϕ⋆
+w minimises
+the weighted loss E(θ,s)∼ptrain[−wy(s) log qϕ(θ | s)], where the expectation is taken under the
+original training design ptrain; importance resampling provides a finite-sample approximation
+to this weighted objective. However, preconditioning cannot create support where p(s | θ) = 0.
+If sy /∈supp(ptrain(s)), the analysis remains extrapolative and the bound is uninformative,
+necessitating the robust inference stage described in Section 3.3.
+An important requirement for the preconditioning schemes we develop is that they
+concentrate training mass near sy without biasing the conditional relationship between
+parameters and summaries. We say that a weighting scheme is conditionally invariant if the
+reweighted design pw(θ, s) satisfies
+pw(θ | s) = ptrain(θ | s)
+for all s with wy(s) > 0.
+This holds whenever the weight depends only on summaries. Let wy : S →[0, ∞) and define
+the reweighted joint
+pw(θ, s) ∝wy(s) ptrain(θ, s).
+For any s with wy(s) > 0,
+pw(θ | s) =
+wy(s) ptrain(θ, s)
+R wy(s) ptrain(θ′, s) dθ′ = wy(s) ptrain(θ, s)
+wy(s) ptrain(s)
+= ptrain(θ | s).
+If wy is indicator-valued (i.e. wy(s) ∈{0, 1} for all s) we simply filter simulations: the
+conditional pw(θ | s) is unchanged on kept summaries with wy(s) = 1 and undefined on
+discarded summaries with wy(s) = 0. Since wy(sy) > 0 by construction, the conditional
+target at sy is preserved.
+Because the weights wy(s) act only in summary space, the amortisation-gap bound in (7)
+applies directly to the preconditioned design. Concentrating wy near sy tightens the weighted
+moments and typically reduces loss variance and gradient dispersion in the neighbourhood
+that matters.
+Many practical preconditioning schemes fit this summary-only template. Random forest
+(RF) preconditioning defines weights wy(s) = W RF(s; sy) via proximity in trees built on s;
+leaf assignments depend only on s, so RF reweighting multiplies ptrain(θ, s) by a function
+of s alone and leaves ptrain(θ | s) invariant. Replenishment SMC-ABC generates particles
+targeting a sequence of joint distributions
+πt(θ, s) ∝π(θ)p(s | θ)Kϵt
+
+ρ(s, sy)
+
+,
+in which the prior predictive is modulated by an S-only kernel. The rejuvenation kernels are
+designed to leave πt invariant, so the final population at tolerance ϵT approximates draws
+from a joint of the same form with KϵT .
+10
+
+=== PAGE 11 ===
+This conditional invariance is specific to NPE. With NPE we model the posterior qϕ(θ | s),
+and summary-only preconditioning leaves the target conditional p(θ | s) unchanged on the
+kept support, so no correction is required. In contrast, neural likelihood estimation (NLE)
+models q(s | θ). Reweighting the joint by w(s) changes the likelihood to
+pw(s | θ) ∝w(s) p(s | θ),
+and an NLE model trained on the reweighted design would converge to this tilted likelihood
+unless one performs explicit correction (e.g. via importance weighting or re-simulation at
+evaluation time).
+Summary-based preconditioning remains well defined even when the simulator or prior
+are misspecified. Because S-only weights wy(s) leave the model-implied conditional π(θ | s)
+unchanged wherever wy(s) > 0, preconditioning does not introduce additional bias into the
+conditional target; it simply restricts attention to a data-dependent neighbourhood of sy.
+In random-forest preconditioning, tree-induced proximities act like an adaptive kernel in
+S: simulations whose summaries fall in the same leaves as sy receive large weights, while
+irrelevant regions are down-weighted. In SMC-ABC, the evolving particle system targets the
+standard ABC posterior, progressively pruning particles with large discrepancies ρ(s, sy) so
+that mass concentrates near pseudo-true parameters whose simulated summaries resemble sy
+(Frazier et al. 2020).
+These schemes therefore direct computation towards a pseudo-true neighbourhood sup-
+ported by the observed summaries and reduce the extrapolation risk associated with global
+regression adjustment. However, preconditioning alone cannot eliminate the extrapolation
+error ∆oos(sy): if sy lies outside the effective support of p(s | θ), the analysis remains extrap-
+olative and inference is inherently unreliable. In our pipeline this motivates the use of robust
+NPE (RNPE) in addition to preconditioning, explicitly accounting for residual mismatch
+between the preconditioned training distribution and the observation.
+3.3
+Preconditioned robust neural posterior estimation
+To address the dual challenges of poor prior-predictive behaviour and incompatible summaries,
+we couple preconditioning with misspecification-robust SBI. We propose preconditioned
+RNPE (PRNPE; Algorithm 1). Given a prior-predictive training set {(θi, si)}N
+i=1, we compute
+normalised weights ˜wi ∝wy(si) to concentrate computation near the observation.
+We
+consider two choices for wy to filter out large-discrepancy simulations: (i) forest-proximities,
+which induce a tolerance-free neighbourhood around sy, and (ii) a short SMC-ABC warm-up
+(Wang et al. 2024). The robust estimator is then trained on the resampled pairs following
+preconditioning.
+We adopt a forest-proximity preconditioning approach based on the ABC-RF framework
+(Raynal et al. 2019). We fit a regression forest for each parameter component θj and define
+weights via leaf co-occurrence with the observation sy (Meinshausen 2006),
+wy(si) =
+dθ
+X
+j=1
+B
+X
+b=1
+I{si ∈Ljb(sy)}
+|Ljb(sy)|
+.
+Since wy depends solely on s, conditional invariance is satisfied. However, unlike standard
+random forests which subsample features to decorrelate trees and reduce variance (Breiman
+11
+
+=== PAGE 12 ===
+Algorithm 1 PRNPE: preconditioned robust neural posterior estimation
+Input: Observed summary sy; prior π(θ); simulator Pθ; summary map S; simulation bud-
+get N; posterior sample size M; preconditioning weight function wy(·); spike-and-slab
+hyperparameters (σspike, σslab, γ).
+Output: Posterior draws {˜θm}M
+m=1.
+1: Draw θi ∼π(θ), simulate xi ∼Pθi, and set si ←S(xi) for i = 1, . . . , N.
+2: Compute weights wi ←wy(si) via chosen preconditioning approach.
+3: Compute weighted mean ˆµ and standard deviation ˆσ from {(si, ˜wi)}N
+i=1; standardise
+si ←(si −ˆµ)/ˆσ and sy ←(sy −ˆµ)/ˆσ.
+4: Normalise ˜wi ←wi/ PN
+j=1 wj.
+5: Fit conditional estimator ˆϕ ←arg minϕ
+PN
+i=1 ˜wi
+h
+−log qϕ(θi | si)
+i
+.
+6: Fit marginal density ˆψ ←arg maxψ
+PN
+i=1 ˜wi log hψ(si).
+7: Define the spike-and-slab error model componentwise: p(sy | s) = Qds
+k=1
+h
+(1 −γ) N(sy,k |
+sk, σ2
+spike) + γ N(sy,k | sk, σ2
+slab)
+i
+. Hyperparameter settings are given in Appendix C.
+8: for m = 1, . . . , M do
+9:
+Sample latent summary ˜sm ∼bp(s | sy) ∝p(sy | s) h ˆψ(s) via NUTS; see Appendix C
+for sampler settings.
+10:
+Sample parameter ˜θm ∼q ˆϕ(θ | ˜sm).
+11: end for
+12: return {˜θm}M
+m=1.
+2001), we include all summary features at every split. While this may increase the variance of
+the parameter predictions, for preconditioning our priority is to aggressively isolate extreme
+simulations: using all features ensures that any coordinate exhibiting a large deviation from
+sy can immediately trigger a split, excluding that simulation from the leaf Ljb(sy). We further
+enforce a conservative weighting by constraining tree depth and requiring large minimum
+leaf sizes; this coarsens the partition, smoothing the weights and maintaining a high effective
+sample size (Neff). The full procedure is given in Algorithm 2. Specific hyperparameters are
+detailed in Appendix C.
+As an alternative preconditioning approach, we employ the SMC-ABC sampler of Drovandi
+& Pettitt (2011). Following Wang et al. (2024), we run a limited number of generations to
+discard simulations with large discrepancies ρ(s, sy). This avoids the high computational
+cost of a full SMC run, effectively filtering the training data via a hard tolerance threshold
+without attempting to approximate the small-ϵ posterior. Unlike Wang et al. (2024), we do
+not fit an unconditional density to the ABC samples, instead using them to directly train
+the conditional estimator qϕ(θ | s). Specific settings for the population size and tolerance
+schedule are provided in Appendix A.
+12
+
+=== PAGE 13 ===
+Algorithm 2 Forest-proximity preconditioning
+Input: Simulation dataset D = {(θi, si)}N
+i=1; observed summary sy; number of trees per
+parameter B; sample size M.
+Output: Normalised weights ˜w and resampled dataset Drf.
+1: Train dθ independent regression forests (one per parameter θj), each containing B trees.
+2: For every tree b ∈{1, . . . , B} in every forest j ∈{1, . . . , dθ}, identify the leaf Ljb(sy)
+containing sy.
+3: Compute raw weights for each simulation i:
+wi =
+dθ
+X
+j=1
+B
+X
+b=1
+I{si ∈Ljb(sy)}
+|Ljb(sy)|
+.
+4: Normalise weights: ˜wi ←wi/ PN
+k=1 wk.
+5: Resample with replacement: Draw indices k1, . . . , kM
+i.i.d.
+∼Categorical( ˜w).
+6: Construct dataset Drf = {(θkm, skm)}M
+m=1.
+7: return Weights ˜w and dataset Drf.
+RNPE constitutes the robust inference stage of the pipeline. While preconditioning localises
+training near sy, RNPE handles potential incompatibility by denoising the observation via
+marginalisation over latent denoised summaries. We train both the conditional estimator
+qϕ(θ | s) and the marginal density estimator hψ(s) on the weighted dataset {(θi, si, ˜wi)}N
+i=1
+by maximising their respective weighted log-likelihoods. Here, hψ targets the marginal density
+of the reweighted design pw(s) ∝
+R wy(s) ptrain(θ, s) dθ, where wy(s) is determined by the
+chosen preconditioning scheme (random forest or SMC-ABC). At inference, we form the
+approximate posterior over denoised summaries,
+bp(s | sy) ∝p(sy | s) hψ(s),
+where p(sy | s) is the likelihood induced by the spike-and-slab error model. We draw samples
+˜sm ∼bp(· | sy) for m = 1, . . . , M, following the MCMC procedure of Ward et al. (2022), and
+compute the final posterior approximation via the ensemble average
+ˆπ(θ | sy) ≈1
+M
+M
+X
+m=1
+qϕ(θ | ˜sm).
+This two-stage approach ensures that preconditioning focuses modelling capacity on the
+relevant summary space, while RNPE allows robust inference under model incompatibility.
+Under correct specification, RNPE recovers the standard NPE posterior and exhibits
+consistent concentration around the true parameter. Conceptually, RNPE encourages towards
+compatible summaries by construction: by conditioning on sy and sampling latent summaries
+˜s from the simulator’s support, it effectively projects the observation back onto the model
+manifold via coordinate-wise probabilistic shifts. RNPE targets a convolved summary likeli-
+hood pτ(sy | θ) =
+R pτ(sy | s)p(s | θ) ds, where pτ(sy | s) represents the chosen error model
+(we use the spike-and-slab specification of Ward et al. (2022) throughout) parameterised
+by τ. Consequently, the posterior concentrates at the parameter θ⋆
+τ that minimises the
+13
+
+=== PAGE 14 ===
+Kullback-Leibler divergence from the true DGP to this convolved model. In contrast, RNLE
+explicitly models the additive adjustment Γ. The joint posterior concentrates on the manifold
+M = {(θ, Γ) : b(θ) + Γ = b⋆}, effectively finding the projection of b⋆onto the model family
+{b(θ)} that minimises the penalty induced by the prior.
+4
+Examples
+We evaluate our preconditioning strategies on three benchmarks: two synthetic tasks and one
+real-world application. These examples are selected to stress-test inference under incompati-
+ble summaries and heavy-tailed prior-predictive distributions. Across all cases, combining
+preconditioning with robust NPE significantly improves estimation accuracy and calibration
+compared to existing methods. In the synthetic experiments, we introduce misspecification
+while retaining the underlying generative structure for relevant summaries. Consequently,
+the target pseudo-truth θ⋆is the parameter generating the compatible components of the
+observation. We assess performance using estimation accuracy (Bias, RMSE), uncertainty
+quantification (empirical coverage of 95% highest posterior density intervals; HPDI), and
+the log-density of the true parameter. Additionally, we evaluate the posterior-predictive fit
+by computing the distance between simulated and observed summaries. To ensure a fair
+comparison, all methods are restricted to a fixed budget of 20,000 model simulations per
+dataset.
+4.1
+Contaminated Weibull
+We illustrate the dual challenges of extreme prior-predictive behaviour and summary incom-
+patibility using a toy one-parameter Weibull model. The assumed DGP is
+xi
+i.i.d.
+∼Weibull(k, λ = 1),
+i = 1, . . . , n,
+n = 200,
+with unknown shape k > 0 and fixed scale. We assign a weakly informative prior k ∼
+LogNormal(1, 1).
+Since low shape parameters induce heavy-tailed distributions, prior-
+predictive summaries (particularly the sample variance) span many orders of magnitude,
+creating a challenging dataset for training. We consider three summary statistics: the sample
+mean, the sample variance, and the minimum. To introduce incompatibility, the true DGP
+is a mixture of the Weibull distribution and a 5% contamination from N(−1, 0.2). This
+contamination generates negative values, rendering the minimum summary incompatible
+with the strictly positive support of the assumed model. We define the target pseudo-truth
+k⋆≈0.789 as the parameter that minimises the Euclidean distance between the expected
+model summaries and the expected contaminated summaries, restricting the objective to the
+compatible subset (¯x, s2) (computed via grid search over analytic population moments).
+Table 1 summarises the estimation accuracy and predictive performance for the contam-
+inated Weibull example, averaged across 100 paired Monte Carlo replicates. The forest-
+proximity approach yields slightly stronger accuracy and predictive fit, with lower RMSE
+(0.07 vs 0.09) and a better median posterior predictive distance (-0.53 vs -0.62). Conversely,
+the SMC-ABC variant attains near-nominal coverage (0.98 vs 0.85), highlighting a mild
+trade-off between sharpness and calibration. In contrast, the baselines fail to cope with
+14
+
+=== PAGE 15 ===
+the combination of incompatibility and extreme prior-predictive draws despite utilising a
+comparable computational budget. Standard NPE and RNPE exhibit negligible coverage
+and poor predictive performance, while preconditioned NPE (PNPE) without the denoising
+step suffers from higher estimation error and poorer calibration than the robust counterparts.
+These results demonstrate that combining preconditioning with robustness is essential to
+recover accuracy and predictive fit while maintaining reliable calibration.
+Table 1: Performance comparison for the contaminated Weibull example (n = 200). Values
+denote means (standard deviations) across 100 paired Monte Carlo replicates. Metrics include
+estimation error (Bias, RMSE), uncertainty calibration (empirical coverage of k⋆by 95%
+HPDIs), and predictive fit. Predictive fit is reported as the posterior predictive distance
+(PPD), defined as the median log-Euclidean distance between posterior simulations and the
+observation. Arrows indicate the desirable direction.
+Bias ↓
+RMSE ↓
+Coverage
+log PPD (median) ↓
+prnpe (smc abc)
+0.05 (0.04)
+0.09 (0.02)
+0.98
+-0.53 (0.32)
+prnpe (forest-proximity)
+0.05 (0.04)
+0.07 (0.03)
+0.85
+-0.62 (0.29)
+npe
+1.01 (2.28)
+1.01 (2.28)
+0.00
+92.30 (131.53)
+rnpe
+4.60 (12.99)
+5.29 (14.19)
+0.30
+1.10 (74.89)
+pnpe (smc abc)
+0.38 (0.26)
+0.46 (0.27)
+0.17
+3.27 (2.32)
+pnpe (forest-proximity)
+0.33 (0.23)
+0.40 (0.22)
+0.19
+0.85 (1.99)
+Figure 1 displays the marginal posteriors for the Weibull shape k obtained via PRNPE for
+a particular dataset. Under both preconditioning schemes, the posterior mass concentrates
+around the pseudo-true target k⋆, avoiding the implausible regions induced by the heavy-tailed
+prior. Figure 2 presents posterior predictive checks for the compatible summaries (¯x, s2).
+The predictive distributions concentrate tightly around the observed statistics, with the
+observation falling well within the 50% and 90% HPD regions. Crucially, unlike the extreme
+prior-predictive distribution, the posterior simulations remain within a realistic range of the
+summary space.
+4.2
+Sparse vector autoregression
+We consider a sparse vector autoregression (SVAR) model, previously used to benchmark
+SBI methods (Drovandi et al. 2024), which exhibits extreme prior-predictive behaviour that
+motivates preconditioning (Wang et al. 2024). We set the dimension d = 6 and define the
+transition matrix A ∈Rd×d with diagonal elements fixed at −0.1. Non-zero off-diagonals
+are restricted to three disjoint pairs (1, 2), (3, 4), (5, 6), where Ai,j and Aj,i are estimated
+separately. The assumed model is
+yt = Ayt−1 + ξt,
+t = 1, . . . , T,
+T = 1000,
+ξt ∼N(0, σ2Id).
+We place independent uniform priors Ai,j ∼U(−1, 1) on the six active off-diagonals and
+σ ∼U(0, 1) on the noise scale. For each run, we generate an observed sequence using
+θ = (0.579, −0.143, 0.836, 0.745, −0.660, −0.254, 0.1). We compute eight summary statistics:
+the six lag-1 cross-covariances 1/T PT
+t=2(yi,t −¯yi)(yj,t−1 −¯yj) corresponding to the active pairs,
+15
+
+=== PAGE 16 ===
+0.7
+0.8
+0.9
+k
+0.0
+2.5
+5.0
+7.5
+10.0
+Density
+0.7
+0.8
+0.9
+k
+Density
+Figure 1: Posterior densities for the Weibull shape k using PRNPE with SMC-ABC (left)
+and forest-proximity (right) preconditioning. The vertical dashed line indicates the target
+pseudo-truth k⋆.
+1.0
+1.2
+1.4
+1.6
+sample mean
+1
+2
+3
+4
+5
+6
+7
+sample variance
+observed
+50% HPD
+90% HPD
+1.0
+1.2
+1.4
+1.6
+sample mean
+1
+2
+3
+4
+5
+6
+7
+Figure 2: Posterior predictive distributions for the compatible summaries (¯x, s2) in the
+contaminated Weibull example using PRNPE with SMC-ABC (left) and forest-proximity
+(right) preconditioning. Scatter points represent 2000 draws; contours indicate the 50% (solid)
+and 90% (dashed) highest-density regions. The red star denotes the observed summary sy.
+16
+
+=== PAGE 17 ===
+the pooled standard deviation, and the global mean. To introduce misspecification, we add a
+constant drift µ to each component with µ = 0.05 to the generative process. While this drift
+renders the mean summary incompatible with the zero-mean assumption of the model, the
+centring in the covariance and standard deviation calculations renders the remaining seven
+summaries compatible. Consequently, the target pseudo-truth matches the data-generating
+parameters.
+Table 2 summarises performance for the SVAR model under drift misspecification, averaged
+across 100 paired Monte Carlo replicates. PRNPE (SMC-ABC) performs best overall, achieving
+very accurate inference on σ (Bias 0.00, RMSE 0.00, Coverage 1.00) and the strongest
+predictive fit (median PPD -4.15). The forest-proximity variant is nearly as accurate (Bias
+0.01, RMSE 0.02) and maintains near-nominal coverage (0.98) with a comparable predictive fit
+(-4.06). While standard NPE attains the highest log-probability at the pseudo-truth, it suffers
+from large estimation errors and weak predictive fit. Similarly, RNPE and the non-robust
+preconditioned baselines exhibit higher errors, weaker predictive fit, and poor calibration.
+Table 2: Performance comparison for the sparse VAR(1) example (d = 6, T = 1000). Values
+denote means (standard deviations) across 100 paired Monte Carlo replicates. Metrics include
+marginal estimation error for σ (Bias, RMSE), uncertainty calibration (empirical coverage of
+σ⋆by 95% HPDIs), target fit (amortised log-density at the pseudo-truth θ⋆), and predictive
+fit (log-median Posterior Predictive Distance; PPD). The PPD is computed using only the
+seven compatible summaries (six lag-1 cross-covariances and the pooled s.d.). Arrows indicate
+the direction of improvement.
+Marginal (σ)
+Model-wide
+Method
+Bias ↓
+RMSE ↓
+Coverage
+log PPD (median) ↓
+prnpe (smc abc)
+0.00 (0.00)
+0.00 (0.00)
+1
+-4.15 (0.17)
+prnpe (forest-proximity)
+0.01 (0.02)
+0.02 (0.02)
+0.98
+-4.06(7.12)
+npe
+0.40 (0.02)
+0.49 (0.01)
+1
+-0.24 (0.10)
+rnpe
+0.38 (0.22)
+0.48 (0.18)
+0.76
+0.44 (24.89)
+pnpe (smc abc)
+0.06 (0.08)
+0.07 (0.08)
+0.15
+8.22 (85.38)
+pnpe (forest-proximity)
+0.10 (0.12)
+0.14 (0.13)
+0.50
+86.59 (80.51)
+Figure 3 displays the marginal posteriors for the noise scale σ under PRNPE with SMC-
+ABC and forest-proximity preconditioning. Both variants concentrate tightly near the data-
+generating value σ⋆= 0.10. Posterior predictive checks for the compatible pooled standard
+deviation (Figure 4) show that the simulated statistics cluster around the observation, with the
+observed value falling within the interquartile range of the posterior predictive distributions.
+These diagnostics corroborate the strong predictive performance reported in Table 2.
+4.3
+Real data: BVCBM
+We calibrate a biphasic Voronoi cell-based model (BVCBM) to four pancreatic tumour time
+series consisting of daily volume measurements (mm3) with durations T ∈{19, 26, 32, 32}
+days (Wade et al. 2020); we fit data from each mouse independently. The model assumes
+a biphasic process with a growth rate switch at day τ. We estimate the reduced parameter
+vector θ = (g(1)
+age, τ, g(2)
+age), where gage denotes the minimum re-division time (in hours) and τ
+17
+
+=== PAGE 18 ===
+0.06
+0.08
+0.10
+0.12
+0.14
+σ
+0
+10
+20
+30
+40
+50
+Density
+(a) PRNPE (SMC-ABC)
+0.06
+0.08
+0.10
+0.12
+0.14
+σ
+0
+10
+20
+30
+40
+50
+Density
+(b) PRNPE (random forest)
+Figure 3: Marginal posterior densities for the noise scale σ in the SVAR example using
+PRNPE with SMC ABC (left) and forest-proximity (right) preconditioning. The vertical
+dashed line indicates the target pseudo-truth σ⋆.
+PRNPE (SMC‑ABC)
+PRNPE (Random Forest)
+0.08
+0.10
+0.12
+0.14
+0.16
+0.18
+pooled s.d.
+Figure 4: Posterior predictive distributions for the pooled standard deviation in the SVAR
+example using PRNPE with SMC ABC (left) and forest-proximity (right) preconditioning.
+The dashed horizontal line indicates the observed summary statistic.
+18
+
+=== PAGE 19 ===
+Table 3: PPD for the four tumour-growth datasets. Values represent the median Euclidean
+distance between simulated and observed trajectories; lower values indicate better fit.
+Method
+D1
+D2
+D3
+D4
+prnpe (smc abc)
+0.561
+0.437
+0.397
+0.571
+prnpe (forest-proximity)
+0.367
+0.300
+0.328
+0.433
+npe
+0.498
+0.373
+1.147
+1.201
+rnpe
+0.370
+1.704
+1.472
+0.478
+pnpe (smc abc)
+0.674
+0.647
+0.833
+0.596
+pnpe (forest-proximity)
+0.414
+1.113
+0.352
+0.433
+is measured in days. To ensure identifiability given volume-only data, we fix the remaining
+parameters (p0, ppsc, dmax, page) = (1.0, 0, 17.3, 5). Rather than reducing the data to lower-
+dimensional statistics, we utilise the full volume trajectories as summaries and compute
+discrepancies via Euclidean distance.
+We assign weakly informative uniform priors: g(k)
+age ∼U(2, 24T−1) for k ∈{1, 2} and
+τ ∼U(2, T−1). While physiologically plausible, these ranges are broad. Low gage values
+induce rapid growth while high values yield near-stasis, and varying τ shifts the phase
+transition; consequently, the prior-predictive distribution covers a wide range of trajectory
+shapes. Misspecification arises primarily from measurement noise and discrepancies in initial
+conditions.
+Since the scientific object of interest is the tumour volume trajectory, we assess predictive
+fit using the PPD computed on the full time series. Table 3 shows that PRNPE (forest-
+proximity) achieves the strongest fit, attaining the lowest PPD on datasets D1–D3 (0.367,
+0.300, 0.328) and tying for best on D4 (0.433). The SMC-ABC variant remains competitive
+but yields slightly higher distances. In contrast, non-robust baselines exhibit instability: NPE
+degrades on D3 and D4 (1.147, 1.201), while RNPE performs poorly on D2 and D3 (1.704,
+1.472) despite being competitive on D1. The PNPE baselines are consistently outperformed,
+achieving parity only on D4. Overall, combining preconditioning with robustness yields the
+best posterior-predictive trajectory fit across the four datasets.
+5
+Discussion
+Simulation-based Bayesian inference can be brittle when simulators behave poorly under
+broad priors or when models are misspecified. We address these dual failure modes with
+preconditioned robust neural posterior estimation (PRNPE). While prior work has addressed
+either training stability via preconditioning in well-specified settings (Wang et al. 2024) or
+incompatibility via robust adjustments (Ward et al. 2022, Kelly et al. 2024), PRNPE addresses
+both. Further, our preconditioning simplifies the pipeline of Wang et al. (2024) by training
+the conditional estimator directly on the preconditioned samples rather than requiring an
+intermediate unconditional fitting step. By preconditioning the training around the observed
+summary, via either our proposed forest-proximity approach or a pilot SMC-ABC run, and
+subsequently pairing this with a robust SBI method that can mitigate incompatible summaries,
+19
+
+=== PAGE 20 ===
+our approach focuses the neural network’s model capacity on the relevant parameter region,
+even under incompatible summaries. Across synthetic studies and a real-data example, we
+found this combination yielded stable training and stronger posterior-predictive fit than
+baseline methods.
+The effectiveness of PRNPE stems from its ability to reduce the amortisation gap without
+biasing the inference.
+Standard amortised NPE minimises a global loss over the prior-
+predictive distribution; when this distribution spans orders of magnitude, the network wastes
+capacity modelling irrelevant regions, degrading accuracy at the specific observation. Crucially,
+because our preconditioning relies solely on summaries, it leaves the conditional target
+invariant, avoiding the target-shift bias associated with regression-adjustment ABC. However,
+preconditioning alone cannot create support where the simulator has none. In cases of
+incompatibility, preconditioning filters towards the closest possible simulations under the
+assumed model, while the subsequent robust SBI method bridges the remaining gap between
+the simulated manifold and the incompatible observation. Furthermore, because robust
+methods like RNPE include explicit error terms (e.g., spike-and-slab indicators), they allow
+for model criticism, enabling the modeller to diagnose which summaries are driving the
+incompatibility, allowing for subsequent model refinement.
+PRNPE offers a practical option for SBI in the early stages of a Bayesian workflow, where
+weakly informative priors are valuable but often result in extreme prior-predictive behaviour.
+While tightening the prior can mitigate extremes, it shifts the burden onto elicitation and
+requires costly retuning. In contrast, PRNPE stabilises training without redesigning the prior,
+maintaining model transparency. Compared to classical ABC, which handles extremes by
+rejection but requires prohibitive simulation budgets, PRNPE retains the efficiency of the
+core NPE architecture, requiring only a modest number of additional simulations for the
+preconditioning step. As a general guideline, we recommend preconditioning when prior-
+predictive plots span many orders of magnitude. We recommend defaulting to conservative
+weighting that preserves breadth, with the main benefit coming from removing implausible
+regions that degrade training without discarding simulations that may still be useful for
+generalisation.
+We focused on single-round (amortised) NPE to isolate the quality of the initial approxi-
+mation, but our results have direct implications for sequential methods. Sequential schemes
+rely on the first round to generate a valid proposal; if the initial posterior is poor due to
+extreme priors, the subsequent rounds may fail to converge. PRNPE provides the high-quality
+initial proposal to start sequential inference. Regarding the preconditioning implementations,
+we note a trade-off: the forest-proximity approach is computationally convenient as it runs on
+the initial prior-predictive draws without intermediate simulation loops, but it can produce
+spiky weights with low effective sample size (ESS). In our setup, we used all features at each
+split to ensure extreme summary dimensions were captured; while this reduced tree diversity
+and lowered ESS, performance remained strong in our examples.
+Future research could extend this framework to “semi-amortised” inference across a dataset,
+redefining the preconditioning weight to cover the union of neighbourhoods around all observed
+summaries. This would focus neural capacity on the simulator’s effective operational domain
+while avoiding the learning of conditional mappings in implausible prior-predictive regions.
+Additionally, to mitigate spiky weights in the forest-proximity approach, one could combine it
+with SMC-ABC as recently done by Dinh et al. (2025), using the ABC component to filter
+20
+
+=== PAGE 21 ===
+extremes and enabling feature subsampling to restore tree decorrelation. Finally, while we
+utilised RNPE, alternative robust methods such as learnt robust summaries (Huang et al.
+2023) or post-hoc optimal-transport calibration (Wehenkel et al. 2025) could be substituted
+as the second stage. Complementary strategies for improving amortisation quality include
+self-consistency regularisation (Schmitt, Ivanova, Habermann, Köthe, Bürkner & Radev 2024),
+which penalises violations of the marginal identity
+R qϕ(θ | s) p(s) ds = π(θ), with recent work
+extending this idea to unlabelled observed data for robustness to distribution shift (Mishra
+et al. 2025). Preconditioning addresses the same failure mode from the loss-design side, and
+one could combine it with self-consistency penalties. Ultimately, preconditioning around the
+observation, paired with a robust SBI method, provides a practical approach for principled
+inference even under challenging misspecified simulators and wide priors.
+Acknowledgements
+This work was supported by the Australian Government Research Training Program (scholar-
+ship to RPK); the QUT Centre for Data Science (top-up scholarship to RPK); the Australian
+Research Council under Future Fellowship FT210100260 (to CD) and Discovery Early Career
+Researcher Award DE250100396 (to DJW). CD and DJW also acknowledge support from the
+ARC Centre of Excellence for the Mathematical Analysis of Cellular Systems (MACSYS).
+Computational resources and services were provided by the HPC and Research Support
+Group, Queensland University of Technology.
+Data availability
+The pancreatic tumour volume data used in Section 4.3 were originally collected by Wade
+et al. (2020). All remaining data are synthetically generated. Code to reproduce all experi-
+ments is available at https://github.com/RyanJafefKelly/preconditioned-npe-under-
+misspecification.
+References
+Barber, S., Voss, J. & Webster, M. (2015), ‘The rate of convergence for approximate Bayesian
+computation’, Electronic Journal of Statistics 9(1), 80–105.
+Bayarri, M. J., Berger, J. O. & Liu, F. (2009), ‘Modularization in Bayesian analysis, with
+emphasis on analysis of computer models’, Bayesian Analysis 4(1), 119–150.
+Beaumont, M. A., Cornuet, J.-M., Marin, J.-M. & Robert, C. P. (2009), ‘Adaptive approximate
+Bayesian computation’, Biometrika 96(4), 983–990.
+Beaumont, M. A., Zhang, W. & Balding, D. J. (2002), ‘Approximate Bayesian computation
+in population genetics’, Genetics 162(4), 2025–2035.
+Beck, J., Deistler, M., Bernaerts, Y., Macke, J. H. & Berens, P. (2022), Efficient identification of
+informative features in simulation-based inference, in ‘Proceedings of the 36th International
+21
+
+=== PAGE 22 ===
+Conference on Neural Information Processing Systems’, NeurIPS 2022, Curran Associates
+Inc., Red Hook, NY, USA, pp. 19260–19273.
+Berk, R. H. (1966), ‘Limiting behavior of posterior distributions when the model is incorrect’,
+The Annals of Mathematical Statistics 37(1), 51–58.
+Bi, J., Shen, W. & Zhu, W. (2022), ‘Random forest adjustment for approximate Bayesian
+computation’, Journal of Computational and Graphical Statistics 31(1), 64–73.
+Blum, M. G. B. (2010), ‘Approximate Bayesian computation: a nonparametric perspective’,
+Journal of the American Statistical Association 105(491), 1178–1187.
+Boelts, J., Harth, P., Gao, R., Udvary, D., Yáñez, F., Baum, D., Hege, H.-C., Oberlaender, M.
+& Macke, J. H. (2023), ‘Simulation-based inference for efficient identification of generative
+models in computational connectomics’, PLOS Computational Biology 19(9), e1011406.
+Breiman, L. (1984), Classification and regression trees, Wadsworth statistics/probability series,
+Wadsworth International Group, Belmont, Calif.
+Breiman, L. (1996), ‘Bagging predictors’, Machine Learning 24(2), 123–140.
+Breiman, L. (2001), ‘Random forests’, Machine Learning 45(1), 5–32.
+Cannon, P., Ward, D. & Schmon, S. M. (2022), ‘Investigating the impact of model misspecifi-
+cation in neural simulation-based inference’. arXiv preprint arXiv:2209.01845.
+Cranmer, K., Brehmer, J. & Louppe, G. (2020), ‘The frontier of simulation-based inference’,
+Proceedings of the National Academy of Sciences 117(48), 30055–30062.
+Cranmer, K., Pavez, J. & Louppe, G. (2016), ‘Approximating likelihood ratios with calibrated
+discriminative classifiers’. arXiv preprint arXiv:1506.02169.
+Cremer, C., Li, X. & Duvenaud, D. (2018), Inference suboptimality in variational autoencoders,
+in ‘Proceedings of the 35th International Conference on Machine Learning’, Vol. 80, PMLR,
+pp. 1078–1086.
+Csilléry, K., François, O. & Blum, M. G. B. (2012), ‘abc: an R package for approximate
+Bayesian computation (ABC)’, Methods in Ecology and Evolution 3(3), 475–479.
+de Santi, N. S., Villaescusa-Navarro, F., Raul Abramo, L., Shao, H., Perez, L. A., Castro,
+T., Ni, Y., Lovell, C. C., Hernández-Martínez, E., Marinacci, F., Spergel, D. N., Dolag,
+K., Hernquist, L. & Vogelsberger, M. (2025), ‘Field-level simulation-based inference with
+galaxy catalogs: the impact of systematic effects’, Journal of Cosmology and Astroparticle
+Physics 2025(01), 082.
+Dinh, K. N., Liu, C., Xiang, Z., Liu, Z. & Tavaré, S. (2025), ‘Approximate Bayesian computa-
+tion sequential Monte Carlo via random forests’, Statistics and Computing 35(6), 219.
+22
+
+=== PAGE 23 ===
+Drovandi, C. C., Nott, D. J. & Frazier, D. T. (2024), ‘Improving the accuracy of marginal
+approximations in likelihood-free inference via localization’, Journal of Computational and
+Graphical Statistics 33(1), 101–111.
+Drovandi, C. C. & Pettitt, A. N. (2011), ‘Estimation of parameters for macroparasite
+population evolution using approximate Bayesian computation’, Biometrics 67(1), 225–233.
+Durkan, C., Bekasov, A., Murray, I. & Papamakarios, G. (2019), Neural spline flows, in
+H. Wallach, H. Larochelle, A. Beygelzimer, F. d. Alché-Buc, E. Fox & R. Garnett, eds,
+‘Advances in Neural Information Processing Systems’, Vol. 32, Curran Associates, Inc.
+Durkan, C., Murray, I. & Papamakarios, G. (2020), On contrastive learning for likelihood-free
+inference, in ‘Proceedings of the 37th International Conference on Machine Learning’, Vol.
+119, PMLR, pp. 2771–2781.
+Frazier, D. T. & Drovandi, C. (2021), ‘Robust approximate Bayesian inference with synthetic
+likelihood’, Journal of Computational and Graphical Statistics 30(4), 958–976.
+Frazier, D. T., Kelly, R., Drovandi, C. & Warne, D. J. (2024), ‘The statistical accuracy of
+neural posterior and likelihood estimation’. arXiv preprint arXiv:2411.12068.
+Frazier, D. T., Robert, C. P. & Rousseau, J. (2020), ‘Model misspecification in approximate
+Bayesian computation: consequences and diagnostics’, Journal of the Royal Statistical
+Society Series B: Statistical Methodology 82(2), 421–444.
+Greenberg, D., Nonnenmacher, M. & Macke, J. (2019), Automatic posterior transformation for
+likelihood-free inference, in ‘Proceedings of the 36th International Conference on Machine
+Learning’, Vol. 97, PMLR, pp. 2404–2414.
+Greig, B., Prelogović, D., Mirocha, J., Qin, Y., Ting, Y.-S. & Mesinger, A. (2024), ‘Exploring
+the role of the halo-mass function for inferring astrophysical parameters during reionization’,
+Monthly Notices of the Royal Astronomical Society 533(2), 2502–2529.
+Hermans, J., Begy, V. & Louppe, G. (2020), Likelihood-free MCMC with amortized approxi-
+mate ratio estimators, in ‘Proceedings of the 37th International Conference on Machine
+Learning’, Vol. 119, PMLR, pp. 4239–4248.
+Hoffman, M. D. & Gelman, A. (2014), ‘The no-U-turn sampler: adaptively setting path lengths
+in Hamiltonian Monte Carlo’, Journal of Machine Learning Research 15(47), 1593–1623.
+Huang, D., Bharti, A., Souza, A., Acerbi, L. & Kaski, S. (2023), Learning robust statistics for
+simulation-based inference under model misspecification, in ‘Advances in Neural Information
+Processing Systems’, Vol. 36.
+Hull, R., Leonarduzzi, E., De La Fuente, L., Viet Tran, H., Bennett, A., Melchior, P., Maxwell,
+R. M. & Condon, L. E. (2024), ‘Simulation-based inference for parameter estimation of
+complex watershed simulators’, Hydrology and Earth System Sciences 28(20), 4685–4713.
+23
+
+=== PAGE 24 ===
+Kelly, R. P., Nott, D. J., Frazier, D. T., Warne, D. J. & Drovandi, C. (2024), ‘Misspecification-
+robust sequential neural likelihood for simulation-based inference’, Transactions on Machine
+Learning Research . https://openreview.net/forum?id=tbOYJwXhcY.
+Kelly, R. P., Warne, D. J., Frazier, D. T., Nott, D. J., Gutmann, M. U. & Drovandi, C.
+(2025), ‘Simulation-based Bayesian inference under model misspecification’. arXiv preprint
+arXiv:2503.12315.
+Kennedy, M. C. & O’Hagan, A. (2001), ‘Bayesian calibration of computer models’, Journal of
+the Royal Statistical Society: Series B (Statistical Methodology) 63(3), 425–464.
+Kingma, D. P. & Ba, J. (2017), ‘Adam: a method for stochastic optimization’. arXiv preprint
+arXiv:1412.6980.
+Kleijn, B. J. K. & Vaart, A. W. v. d. (2012), ‘The Bernstein-von-Mises theorem under
+misspecification’, Electronic Journal of Statistics 6, 354–381.
+Louppe, G. (2014), Understanding random forests: from theory to practice, PhD thesis,
+University of Liège.
+Lueckmann, J.-M., Boelts, J., Greenberg, D., Gonçalves, P. & Macke, J. (2021), Benchmarking
+simulation-based inference, in ‘Proceedings of the 24th International Conference on Artificial
+Intelligence and Statistics’, Vol. 130, PMLR, pp. 343–351.
+Lueckmann, J.-M., Gonçalves, P. J., Bassetto, G., Öcal, K., Nonnenmacher, M. & Macke,
+J. H. (2017), Flexible statistical inference for mechanistic models of neural dynamics, in
+‘Advances in Neural Information Processing Systems’, Vol. 30.
+Lyu, H., Alvey, J., Montel, N. A., Pieroni, M. & Weniger, C. (2025), ‘Dynamic SBI:
+round-free sequential simulation-based inference with adaptive datasets’. arXiv preprint
+arXiv:2510.13997.
+Marin, J.-M., Pillai, N. S., Robert, C. P. & Rousseau, J. (2014), ‘Relevant statistics for
+Bayesian model choice’, Journal of the Royal Statistical Society: Series B (Statistical
+Methodology) 76(5), 833–859.
+Marjoram, P., Molitor, J., Plagnol, V. & Tavaré, S. (2003), ‘Markov chain Monte Carlo without
+likelihoods’, Proceedings of the National Academy of Sciences 100(26), 15324–15328.
+Meinshausen, N. (2006), ‘Quantile regression forests’, Journal of Machine Learning Research
+7(35), 983–999.
+Mishra, A., Habermann, D., Schmitt, M., Radev, S. T. & Bürkner, P.-C. (2025), ‘Robust
+amortized Bayesian inference with self-consistency losses on unlabeled data’. arXiv preprint
+arXiv:2501.13483.
+Papamakarios, G. & Murray, I. (2016), Fast ε-free inference of simulation models with Bayesian
+conditional density estimation, in ‘Advances in Neural Information Processing Systems’,
+Vol. 29.
+24
+
+=== PAGE 25 ===
+Papamakarios, G., Sterratt, D. & Murray, I. (2019), Sequential neural likelihood: fast
+likelihood-free inference with autoregressive flows, in ‘Proceedings of the Twenty-Second
+International Conference on Artificial Intelligence and Statistics’, Vol. 89, PMLR, pp. 837–
+848.
+Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., Blondel,
+M., Prettenhofer, P., Weiss, R., Dubourg, V., Vanderplas, J., Passos, A., Cournapeau, D.,
+Brucher, M., Perrot, M. & Duchesnay, E. (2011), ‘Scikit-learn: machine learning in Python’,
+Journal of Machine Learning Research 12(85), 2825–2830.
+Phan, D., Pradhan, N. & Jankowiak, M. (2019), Composable effects for flexible and accelerated
+probabilistic programming in NumPyro. https://github.com/pyro-ppl/numpyro.
+Price, L. F., Drovandi, C. C., Lee, A. & Nott, D. J. (2018), ‘Bayesian synthetic likelihood’,
+Journal of Computational and Graphical Statistics 27(1), 1–11.
+Pudlo, P., Marin, J.-M., Estoup, A., Cornuet, J.-M., Gautier, M. & Robert, C. P. (2016),
+‘Reliable ABC model choice via random forests’, Bioinformatics 32(6), 859–866.
+Radev, S. T., Schmitt, M., Schumacher, L., Elsemüller, L., Pratz, V., Schälte, Y., Köthe, U.
+& Bürkner, P.-C. (2023), ‘BayesFlow: amortized Bayesian workflows with neural networks’,
+Journal of Open Source Software 8(89), 5702.
+Ratmann, O., Andrieu, C., Wiuf, C. & Richardson, S. (2009), ‘Model criticism based on
+likelihood-free inference, with an application to protein network evolution’, Proceedings of
+the National Academy of Sciences 106(26), 10576–10581.
+Raynal, L., Marin, J.-M., Pudlo, P., Ribatet, M., Robert, C. P. & Estoup, A. (2019), ‘ABC
+random forests for Bayesian parameter inference’, Bioinformatics 35(10), 1720–1728.
+Rezende, D. & Mohamed, S. (2015), Variational inference with normalizing flows, in ‘Pro-
+ceedings of the 32nd International Conference on Machine Learning’, Vol. 37, PMLR,
+pp. 1530–1538.
+Schmitt, M., Bürkner, P.-C., Köthe, U. & Radev, S. T. (2024), Detecting model misspecification
+in amortized Bayesian inference with neural networks, in U. Köthe & C. Rother, eds, ‘Pattern
+Recognition’, Springer Nature Switzerland, Cham, pp. 541–557.
+Schmitt, M., Ivanova, D. R., Habermann, D., Köthe, U., Bürkner, P.-C. & Radev, S. T. (2024),
+Leveraging self-consistency for data-efficient amortized Bayesian inference, in ‘Proceedings of
+the 41st International Conference on Machine Learning’, Vol. 235, PMLR, pp. 43723–43741.
+Shih, D. (2024), ‘Fast parameter inference on pulsar timing arrays with normalizing flows’,
+Physical Review Letters 133(1).
+Sisson, S. A., Fan, Y. & Beaumont, M., eds (2018), Handbook of approximate Bayesian
+computation, Chapman and Hall/CRC, New York.
+Sisson, S. A., Fan, Y. & Tanaka, M. M. (2007), ‘Sequential Monte Carlo without likelihoods’,
+Proceedings of the National Academy of Sciences 104(6), 1760–1765.
+25
+
+=== PAGE 26 ===
+Wade, S. J., Sahin, Z., Piper, A.-K., Talebian, S., Aghmesheh, M., Foroughi, J., Wallace,
+G. G., Moulton, S. E. & Vine, K. L. (2020), ‘Dual delivery of gemcitabine and paclitaxel by
+wet-spun coaxial fibers induces pancreatic ductal adenocarcinoma cell death, reduces tumor
+volume, and sensitizes cells to radiation’, Advanced Healthcare Materials 9(21), 2001115.
+Walker, S. G. (2013), ‘Bayesian inference with misspecified models’, Journal of Statistical
+Planning and Inference 143(10), 1621–1633.
+Wang, X., Kelly, R. P., Warne, D. J. & Drovandi, C. (2024), ‘Preconditioned neural posterior
+estimation for likelihood-free inference’, Transactions on Machine Learning Research .
+https://openreview.net/forum?id=vgIBAOkIhY.
+Ward, D. (2025), ‘FlowJAX: distributions and normalizing flows in Jax’. https://github.
+com/danielward27/flowjax.
+Ward, D., Cannon, P., Beaumont, M., Fasiolo, M. & Schmon, S. M. (2022), Robust neural
+posterior estimation and statistical model criticism, in ‘Advances in Neural Information
+Processing Systems’, Vol. 35.
+Wehenkel, A., Gamella, J. L., Sener, O., Behrmann, J., Sapiro, G., Jacobsen, J.-H. & Cuturi,
+M. (2025), ‘Addressing misspecification in simulation-based inference through data-driven
+calibration’. arXiv preprint arXiv:2405.08719.
+Wilkinson, R. D. (2013), ‘Approximate Bayesian computation (ABC) gives exact results under
+the assumption of model error’, Statistical Applications in Genetics and Molecular Biology
+12(2), 129–141.
+Wood, S. N. (2010), ‘Statistical inference for noisy nonlinear ecological dynamic systems’,
+Nature 466(7310), 1102–1104.
+Zammit-Mangion, A., Sainsbury-Dale, M. & Huser, R. (2025), ‘Neural methods for amortized
+inference’, Annual Review of Statistics and Its Application 12, 311–335.
+A
+SMC ABC background
+Sequential Monte Carlo approximate Bayesian computation (SMC ABC) targets a sequence
+of joint distributions
+πt(θ, x | S(y), ϵt) ∝I{ρ(S(x), S(y)) ≤ϵt}p(x | θ)p(θ),
+defined by a decreasing tolerance schedule ϵ1 ≥· · · ≥ϵT. While Rejection ABC produces
+independent but inefficient draws (Beaumont et al. 2002), MCMC ABC improves efficiency at
+the cost of Markov dependence and tuning (Marjoram et al. 2003). We adopt the replenishment
+SMC ABC algorithm of Drovandi & Pettitt (2011), which propagates particles by resampling
+and applying an MCMC mutation kernel invariant to πt.
+At iteration t, let {(θi, si, ρi)}N
+i=1 denote the population of particles, summaries, and
+discrepancies. We sort the population by ρi and discard the fraction α ∈(0, 1) with the
+26
+
+=== PAGE 27 ===
+highest discrepancies. We retain Nalive = N −⌊αN⌋particles and set the next tolerance to
+the largest retained distance,
+ϵt+1 = max
+i≤Nalive ρi.
+We replenish the population by resampling ⌊αN⌋particles from the alive set (with replacement),
+then applying an MCMC ABC move to each duplicate using a symmetric random-walk proposal
+θ′ ∼N(θ, Σt),
+where Σt is the sample covariance of the alive parameters. We simulate x′ ∼Pθ′, compute
+s′ = S(x′) and ρ′ = ρ(s′, sy), and accept the move with probability
+αacc = min
+ 
+1, π(θ′)
+π(θ) I{ρ′ ≤ϵt+1}
+!
+.
+The number of MCMC updates Rt applied to each resampled particle is adapted to ensure
+diversity. Let ˆpt denote the estimated acceptance probability for the MCMC kernel. We set
+Rt =
+&
+log c
+log 1 −ˆpt
+'
+,
+where c ∈(0, 1) is the target probability that a resampled particle remains a duplicate after
+Rt trials (typically c = 0.01). The algorithm terminates when ϵt+1 ≤ϵmin, the acceptance
+probability drops below a threshold pmin, or a maximum number of generations is reached.
+This approach avoids the need for a pre-specified tolerance schedule, adaptively determining
+intermediate targets while maintaining particle diversity (Drovandi & Pettitt 2011).
+B
+Random forest background
+We review regression trees and random forests, focusing on the leaf-based weights used to
+define tolerance-free, data-adaptive neighbourhoods around the observed summary.
+Regression trees (CART; Breiman (1984)) recursively partition the summary space S ⊂Rds
+via axis-aligned binary splits that greedily minimise within-node squared error. This yields a
+piecewise-constant predictor equal to the mean response in each terminal region. At a node
+with index set I, we select the feature j ∈{1, . . . , ds} and threshold τ that maximise the
+impurity decrease
+∆= |I| VarI(t) −|IL| VarL(t) −|IR| VarR(t),
+where the split induces the partition
+IL = {i ∈I : sij ≤τ},
+IR = I \ IL.
+Recursion halts when depth reaches Dmax or the node size falls below mmin; such pre-pruning
+controls prevent overfitting and limit computational cost. For any terminal region Rℓwith
+index set Iℓ, the predictor is the local mean
+ˆf(s) = ¯tℓ= 1
+|Iℓ|
+X
+i∈Iℓ
+ti,
+∀s ∈Rℓ,
+27
+
+=== PAGE 28 ===
+Algorithm 3 Adaptive Replenishment SMC ABC (Drovandi & Pettitt 2011)
+Input: Observed summary sy; prior π(θ); simulator Pθ; discrepancy ρ; population size
+N; drop fraction α; min tolerance ϵmin; min acceptance pmin; duplication prob c; max
+generations Tmax.
+Output: Posterior samples {θi}N
+i=1 (and associated summaries).
+1: Initialise: For i = 1, . . . , N: draw θi ∼π(θ), simulate xi ∼Pθi, compute si ←S(xi)
+and ρi ←ρ(si, sy).
+2: Set ϵ ←maxi ρi, R ←1, t ←1.
+3: while t ≤Tmax do
+4:
+Sort population by ρi ascending.
+5:
+Determine cutoff index Nalive ←N −⌊αN⌋.
+6:
+Update tolerance ϵ ←ρNalive (discrepancy of the worst kept particle).
+7:
+Compute covariance Σt of the Nalive kept parameters.
+8:
+Resample ⌊αN⌋indices from the alive set to form the replenishment set J .
+9:
+Nacc ←0
+10:
+for j ∈J do
+▷Apply MCMC diversity steps
+11:
+for r = 1, . . . , R do
+12:
+Propose θ′ ∼N(θj, Σt).
+13:
+Simulate x′ ∼Pθ′, compute s′ ←S(x′) and ρ′ ←ρ(s′, sy).
+14:
+Compute a ←min
+
+1, π(θ′)
+π(θj)I{ρ′ ≤ϵ}
+
+.
+15:
+if U(0, 1) < a then
+16:
+θj ←θ′,
+sj ←s′,
+ρj ←ρ′,
+Nacc ←Nacc + 1.
+17:
+end if
+18:
+end for
+19:
+end for
+20:
+Update ˆpt ←Nacc/(⌊αN⌋× R).
+21:
+Update R ←max
+
+1, ⌈
+log c
+log(1−ˆpt)⌉
+
+.
+22:
+Reassemble population (Alive + Replenished).
+23:
+if ϵ ≤ϵmin or ˆpt < pmin then
+24:
+break
+25:
+end if
+26:
+t ←t + 1.
+27: end while
+28: return {θi}N
+i=1.
+28
+
+=== PAGE 29 ===
+which minimises the squared error within the leaf. While single trees have high variance,
+averaging many trees via bagging reduces variance (Breiman 1996); adding random feature
+selection at each split yields random forests (Breiman 2001).
+A random forest aggregates B randomised regression trees to reduce variance and define
+proximities in S via leaf co-membership (Breiman 2001). For each tree b, we draw a bootstrap
+sample Db from the training set D = {(si, ti)}N
+i=1; this resampling adds variability and enables
+out-of-bag error assessment. At each split, we consider a random subset of mtry features to
+decorrelate the trees and improve ensemble diversity. Predictions are aggregated via averaging,
+ˆf RF(s) = 1
+B
+PB
+b=1 ˆfb(s). Beyond point prediction, the forest structure defines a kernel based
+on the leaf Lb(s) containing a query s. The proximity between two points is the proportion
+of trees in which they share a leaf:
+prox(s, s′) = 1
+B
+B
+X
+b=1
+I{Lb(s) = Lb(s′)}.
+To construct data-adaptive weights for preconditioning, we utilise the per-leaf uniform weights
+defined by Meinshausen (2006):
+v(b)
+i (s) = I{si ∈Lb(s)}
+|Lb(s)|
+,
+which distribute mass uniformly among the training samples co-occurring with s in tree b.
+Algorithm 4 summarises the standard training loop.
+Algorithm 4 Random forest training
+Input: Dataset D = {(si, θi)}N
+i=1; number of trees B; Bootstrap flag.
+Input: Tree topology constraints: nmin (leaf size), hmax (depth), mtry (features), δ (impurity).
+Output: Ensemble F = {Tb}B
+b=1 and out-of-bag sets {Ob}B
+b=1.
+1: Initialise F ←∅, O ←∅.
+2: for b = 1, . . . , B do
+3:
+if Bootstrap then
+4:
+Draw N indices Ib from {1, . . . , N} with replacement.
+5:
+Record out-of-bag indices Ob ←{1, . . . , N} \ Ib.
+6:
+else
+7:
+Set Ib ←{1, . . . , N} and Ob ←∅.
+8:
+end if
+9:
+Construct subset Db ←{(si, θi) : i ∈Ib}.
+10:
+Grow regression tree Tb on Db subject to topology constraints.
+11:
+Add Tb to F and Ob to O.
+12: end for
+13: return F, O.
+In the context of ABC, forest proximities define a probability mass function (pmf) over
+the training simulations, centred at the observed summary sy (Raynal et al. 2019). Let
+Lb(sy) denote the leaf in tree b containing sy. To account for bootstrap resampling, let nib
+be the number of times simulation i appears in the bootstrap sample used to train tree
+29
+
+=== PAGE 30 ===
+b. The effective size of the leaf is the total count of in-bag samples it contains: |Lb(sy)| =
+PN
+i=1 nibI{si ∈Lb(sy)}. Following Meinshausen (2006), we define the per-tree weight for
+simulation i as
+wib(sy) = nibI{si ∈Lb(sy)}
+|Lb(sy)|
+.
+Aggregating across the forest yields the final weight W RF
+i
+(sy) = 1
+B
+PB
+b=1 wib(sy), which allows
+for the estimation of conditional expectations via eE[θ | sy] = PN
+i=1 W RF
+i
+(sy)θi. Unlike the
+standard proximity matrix Pij, which is symmetric and whose rows do not sum to one, the
+leaf-normalised weights W RF constitute a valid distribution suitable for importance sampling
+and ESS calculation.
+In practice, we simplify the weighting scheme by ignoring bootstrap multiplicities. For a
+given tree b, the weight becomes
+¯wib(sy) =
+I{si ∈Lb(sy)}
+PN
+k=1 I{sk ∈Lb(sy)}.
+For large N, this approximation closely matches the multiplicity-aware weights while reducing
+implementation complexity (Meinshausen 2006). We aggregate these weights across the B
+trees of all dθ per-parameter forests. The final weight for simulation i is
+W RF(si; sy) =
+1
+dθB
+dθ
+X
+j=1
+B
+X
+b=1
+I{si ∈Ljb(sy)}
+|Ljb(sy)|
+.
+This summation yields a valid probability mass function (P
+i W RF
+i
+= 1) suitable for importance
+sampling (Raynal et al. 2019). While multi-output forests are possible, we employ per-
+parameter forests to allow the splitting rules to adapt specifically to the sensitivity of each
+parameter component θj. Finally, we quantify the concentration of the measure using the
+effective sample size (ESS), Neff = (PN
+i=1 ˜w2
+i )−1, which guides the decision to resample.
+The computational overhead of the random forest step is negligible relative to the cost of
+the simulator. Training complexity scales quasilinearly with the sample size N and linearly
+with the total number of trees Btot (Louppe 2014). Furthermore, querying the weights at sy
+requires only a single path traversal per tree, which is computationally instantaneous. Given
+that the simulator typically dominates the wall-time budget, and tree-based ensembles scale
+efficiently to large datasets (Breiman 2001, Louppe 2014), the forest preconditioning step
+does not introduce a bottleneck.
+C
+Hyperparameter setup
+Normalising flow: We use a conditional neural spline flow (Durkan et al. 2019) implemented
+in flowjax (Ward 2025). The flow comprises eight coupling layers, each with a rational
+quadratic spline transformer using 10 knots over the interval [−8, 8], outside this range the
+transformer defaults to the identity, which is important when the observed summaries lie in
+the tails under misspecification. Each coupling layer’s conditioner is a multilayer perceptron
+with 128 hidden units. Both summary statistics and parameters are standardised to zero
+mean and unit variance before training. When the prior has compact support, parameters are
+30
+
+=== PAGE 31 ===
+first mapped to R via the logit transform and standardised in unconstrained space, posterior
+samples are mapped back through the sigmoid. The flow is trained by minimising the negative
+log-likelihood with the Adam optimiser (Kingma & Ba 2017) at a learning rate of 5 × 10−4
+and a batch size of 512. Training is stopped when the validation loss has not improved for 10
+consecutive epochs, or after 500 epochs, whichever occurs first.
+RNPE denoiser: We use the spike-and-slab error model of Ward et al. (2022) with
+a Gaussian spike N(0, σ2
+spike) and Cauchy slab Cauchy(0, σslab), setting σspike = 0.01 and
+σslab = 0.25. The marginal summary density hψ(s) is an unconditional neural spline flow
+sharing the same architecture as the posterior flow (eight coupling layers, 10 knots over [−8, 8],
+single-hidden-layer MLP with 128 units), trained on the whitened, preconditioned summaries.
+MCMC (denoising sampler): Denoised summaries are drawn via a single NUTS chain
+(Hoffman & Gelman 2014) implemented in NumPyro (Phan et al. 2019), with target acceptance
+probability 0.9, 1,000 warmup iterations, and 2,000 post-warmup samples with no thinning.
+SMC ABC: We use the adaptive replenishment SMC-ABC algorithm of Drovandi &
+Pettitt (2011), as described in Appendix A. The population size N is set per example, typically
+N = 4, 000. We initialise with a large tolerance ε0 = 106 and at each generation reduce it to the
+α-quantile of the current distance distribution with α = 0.5, subject to a floor of εmin = 10−3.
+Resampled particles are diversified via the MCMC kernel of Algorithm 3 with proposal
+covariance equal to the empirical covariance of the alive set and duplication probability
+c = 0.01. The algorithm terminates when the acceptance rate falls below 0.10 or after
+Tmax = 3 generations. The initial number of MCMC repeats is R = 1 with subsequent values
+adapted as described in Appendix A. We use Euclidean distance as the default discrepancy
+unless otherwise stated.
+Random forest: We implement forest-proximity preconditioning using scikit-learn (Pe-
+dregosa et al. 2011). By default, we train a separate random forest regressor for each parameter
+component θj. Each forest consists of 800 trees. To ensure conservative weighting, we constrain
+the topology with a maximum depth of 10 and a minimum leaf size of 40 samples (implying a
+minimum split size of 80). We utilise bootstrap sampling with out-of-bag evaluation enabled.
+In the default per-parameter setting, we consider all summary features at every split; for the
+multi-output alternative, we consider the square root of the feature count. Splits require a
+minimum impurity decrease of 10−6. Calculations are parallelised across all available processor
+cores. Optionally, training can be restricted to a subset of size mfit = ⌈ρN⌉with fraction
+ρ ∈(0, 1]. The final weights are derived from the leaf proximities as defined in Algorithm 2 in
+the main text.
+D
+Proof of the amortisation-gap bound
+We establish the bound on the amortisation gap used in Section 3.2 in the main text, accounting
+for summary-dependent preconditioning weights.
+Setup.
+Recall the training design ptrain(θ, s) = π(θ) p(s | θ) with marginal ptrain(s) =
+R ptrain(θ, s) dθ and conditional π(θ | s) = ptrain(θ, s)/ptrain(s). For each s ∈S, define the
+31
+
+=== PAGE 32 ===
+pointwise cross-entropy
+L(ϕ; s) =
+Z
+−log qϕ(θ | s) π(θ | s) dθ.
+(8)
+Let wy : S →[0, ∞) be a data-dependent weight function. Assume without loss of generality
+that Eptrain[wy(s)] = 1; since ϕ⋆
+w is invariant to rescaling of wy, this is without loss. Define
+the following minimisers:
+ˆϕ(sy) := arg min
+ϕ∈Φ
+L(ϕ; sy),
+ϕ⋆
+w := arg min
+ϕ∈Φ
+Z
+L(ϕ; s) wy(s) ptrain(s) ds.
+Here ˆϕ(sy) is the local minimiser at the observation, and ϕ⋆
+w is the population minimiser of
+the weighted global risk. The amortisation gap under the weighted design is
+∆am(sy) := L(ϕ⋆
+w; sy) −L( ˆϕ(sy); sy) ≥0,
+(9)
+where positivity follows from the definition of ˆϕ(sy). Setting wy ≡1 recovers the standard
+(unweighted) amortisation gap.
+Assumption 1. The following conditions hold.
+(i) There exist a positive function C1 : Θ × Φ →R+ such that, for any s, s′ ∈S,
+| log qϕ(θ | s) −log qϕ(θ | s′)| ≤C1(θ, ϕ) ∥s −s′∥.
+For ϕ ∈{ϕ⋆
+w, ˆϕ(sy)}, define
+¯C1 :=
+Z
+C1(θ, ϕ) π(θ | sy) dθ < ∞,
+¯C2 :=
+sZ
+C2
+1(θ, ϕ) wy(s) ptrain(θ, s) dθ ds < ∞.
+(ii) There exist a positive function f : Θ × S →R+ and a constant κ > 1 such that, for any
+s ∈S,
+|π(θ | sy) −π(θ | s)| ≤f(θ | sy) ∥s −sy∥κ,
+where
+¯C3 :=
+Z
+f(θ | sy) | log qϕ(θ | sy)| dθ < ∞
+for ϕ ∈{ϕ⋆
+w, ˆϕ(sy)}.
+We now restate Lemma 1 in the main text here and prove the result.
+Lemma 2 (Amortisation-gap bound). Under Assumption 1,
+∆am(sy) ≤4 ¯C1 Eptrain(s)
+h
+wy(s)∥s −sy∥
+i
++ 2 ¯C2
+r
+Eptrain(s)
+h
+wy(s)∥s −sy∥2
+i
++ 2 ¯C3 Eptrain(s)
+h
+wy(s)∥s −sy∥κi
+.
+(10)
+32
+
+=== PAGE 33 ===
+Proof. Decompose the amortisation gap as
+∆am(sy) = L(ϕ⋆
+w; sy) −L( ˆϕ(sy); sy)
+= L(ϕ⋆
+w; sy) −
+Z
+L(ϕ⋆
+w; s) wy(s) ptrain(s) ds
+|
+{z
+}
+A
++
+Z
+L(ϕ⋆
+w; s) wy(s) ptrain(s) ds −
+Z
+L( ˆϕ(sy); s) wy(s) ptrain(s) ds
+|
+{z
+}
+B
++
+Z
+L( ˆϕ(sy); s) wy(s) ptrain(s) ds −L( ˆϕ(sy); sy)
+|
+{z
+}
+C
+.
+Term B. Using π(θ | s) ptrain(s) = ptrain(θ, s) and the definition of ϕ⋆
+w, we have
+Z
+L(ϕ⋆
+w; s) wy(s) ptrain(s) ds = E(θ,s)∼ptrain
+h
+−wy(s) log qϕ⋆w(θ | s)
+i
+= inf
+ϕ∈Φ E(θ,s)∼ptrain
+h
+−wy(s) log qϕ(θ | s)
+i
+.
+Thus, the first term of B is the infimum of the weighted objective, and must be (weakly)
+smaller than the same objective evaluated at ˆϕ(sy). Hence B ≤0, and this term can be
+dropped from the upper bound.
+Term A. Fix ϕ ∈Φ. Expand the difference and separate the variation in qϕ(θ | s) from the
+variation in π(θ | s), to obtain
+L(ϕ; sy) −
+Z
+L(ϕ; s) wy(s) ptrain(s) ds
+= −
+Z h
+log qϕ(θ | sy) π(θ | sy) −log qϕ(θ | s) π(θ | s)
+i
+wy(s) ptrain(s) dθ ds
+= −
+Z h
+log qϕ(θ | sy) −log qϕ(θ | s)
+i
+π(θ | sy) wy(s) ptrain(s) dθ ds
+|
+{z
+}
+A1
+−
+Z
+log qϕ(θ | s)
+h
+π(θ | sy) −π(θ | s)
+i
+wy(s) ptrain(s) ds dθ
+|
+{z
+}
+A2
+.
+For A1, Assumption 1(i) yields
+A1 ≤¯C1 Eptrain(s)
+h
+wy(s)∥s −sy∥
+i
+.
+For A2, add and subtract log qϕ(θ | sy) to decompose:
+A2 = −
+Z
+log qϕ(θ | sy)
+h
+π(θ | sy) −π(θ | s)
+i
+wy(s) ptrain(s) ds dθ
+|
+{z
+}
+A2.1
+−
+Z h
+log qϕ(θ | s) −log qϕ(θ | sy)
+i
+π(θ | sy) wy(s) ptrain(s) ds dθ
+|
+{z
+}
+A2.2
++
+Z h
+log qϕ(θ | s) −log qϕ(θ | sy)
+i
+π(θ | s) wy(s) ptrain(s) ds dθ
+|
+{z
+}
+A2.3
+.
+33
+
+=== PAGE 34 ===
+Applying Assumption 1(i) to A2.2,
+A2.2 ≤¯C1 Eptrain(s)
+h
+wy(s)∥s −sy∥
+i
+.
+For A2.3, apply Assumption 1(i) and the Cauchy–Schwarz inequality:
+A2.3 ≤
+Z
+C1(θ, ϕ) ∥s −sy∥π(θ | s) wy(s) ptrain(s) dθ ds
+≤
+sZ
+C2
+1(θ, ϕ) wy(s) ptrain(θ, s) dθ ds
+r
+Eptrain(s)
+h
+wy(s)∥s −sy∥2
+i
+= ¯C2
+r
+Eptrain(s)
+h
+wy(s)∥s −sy∥2
+i
+,
+where the second inequality uses Cauchy–Schwarz with π(θ | s) ptrain(s) = ptrain(θ, s), and
+the equality holds by the definition of ¯C2.
+For A2.1, apply Assumption 1(ii):
+A2.1 ≤
+Z Z
+| log qϕ(θ | sy)||π(θ | sy) −π(θ | s)|w(s)ptrain(s)dθds
+≤
+Z Z
+| log qϕ(θ | sy)|f(θ | sy)∥s −sy∥κw(s)ptrain(s)dθds
+≤¯C3Es∼ptrain(s)[w(s)∥s −sy∥κ].
+Collecting A1, A2.1, A2.2, and A2.3:
+A ≤2 ¯C1 Eptrain(s)
+h
+wy(s)∥s−sy∥
+i
++ ¯C2
+r
+Eptrain(s)
+h
+wy(s)∥s −sy∥2
+i
++ ¯C3 Eptrain(s)
+h
+wy(s)∥s−sy∥κi
+.
+Term C. For any fixed ϕ, the bound derived for Term A applies to |h(ϕ)| where h(ϕ) :=
+L(ϕ; sy) −
+R L(ϕ; s) wy(s) ptrain(s) ds. Since C = −h( ˆϕ(sy)), we have the upper bound:
+C ≤2 ¯C1 Eptrain(s)
+h
+wy(s)∥s−sy∥
+i
++ ¯C2
+r
+Eptrain(s)
+h
+wy(s)∥s −sy∥2
+i
++ ¯C3 Eptrain(s)
+h
+wy(s)∥s−sy∥κi
+.
+Adding the bounds for A, B (where B ≤0), and C yields the result.
+The following is a direct consequence.
+Corollary 3. If wy(s) ≤C′ I{∥s −sy∥≤ϵ} for some C′ > 0 and ϵ > 0, then under
+Assumption 1,
+∆am(sy) ≤C
+h
+ϵ ∨ϵκi
+,
+where C > 0 depends on C′, ¯C1, ¯C2, ¯C3, and κ.
+34

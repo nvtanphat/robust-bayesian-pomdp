@@ -1,0 +1,4506 @@
+=== PAGE 1 ===
+Training-Free Bayesianization for Low-Rank Adapters
+of Large Language Models
+Haizhou Shi∗1
+Yibin Wang ∗2
+Ligong Han 3
+Huan Zhang 2
+Hao Wang †1
+Abstract
+Estimating the uncertainty of responses from Large Language Models (LLMs)
+remains a critical challenge. While recent Bayesian methods have demonstrated
+effectiveness in quantifying uncertainty through low-rank weight updates, they
+typically require complex fine-tuning or post-training procedures. In this paper, we
+propose Training-Free Bayesianization (TFB), a simple yet theoretically grounded
+framework that efficiently transforms trained low-rank adapters into Bayesian
+ones without additional training. TFB systematically searches for the maximally
+acceptable level of variance in the weight posterior, constrained within a fam-
+ily of low-rank isotropic Gaussian distributions. Our theoretical analysis shows
+that under mild conditions, this search process is equivalent to KL-regularized
+variational optimization, a generalized form of variational inference. Through
+comprehensive experiments, we show that TFB achieves superior uncertainty
+estimation and generalization compared to existing methods while eliminating
+the need for complex Bayesianization training procedures. Code is available at
+https://github.com/Wang-ML-Lab/bayesian-peft.
+1
+Introduction
+Despite recent advances in Large Language Models (LLMs) showing great capacity for generating
+responsive answers to human instructions [5, 64, 63, 44, 9, 3, 54, 55, 49, 8, 2, 48], the reliability of
+such large models remains a critical concern [59, 58], as untruthful yet confident answers could cause
+significant damage to individuals and society [17, 47, 66, 28]. The accurate estimation of uncertainty
+in LLMs has thus emerged as an urgent challenge. Current approaches mainly follow two paths: one
+focuses on directly asking the model to elicit its internal internal (verbalized) uncertainty [65, 52, 28],
+while the other employs complex fine-tuning techniques [28, 67, 62].
+Both approaches suffer from inherent limitations. Verbalized uncertainty, while simple to implement,
+remains controversial in terms of its empirical reliability and theoretical soundness [27, 38]. On
+the other hand, low-rank adapters (LoRA [23]), which offer a parameter-efficient way to adapt
+LLMs by adding a small set of low-rank weight matrices, have emerged as a promising direction for
+fine-tuning models. However, while LoRA efficiently adapts large models to new tasks, it does not
+itself provide a mechanism for principled uncertainty estimation. In response, recent Bayesianization
+attempts [67, 62], integrate Bayesian methods with LoRA, but they still require complex training
+procedures and sophisticated hyperparameter tuning, limiting their practicality. These constraints
+motivate the following research question:
+Can we “Bayesianize” LLM low-rank adapters in a theoretically sound yet empirically simple way?
+In this paper, we diverge from conventional fine-tuning and post-training approaches. Instead, we
+develop a Training-Free Bayesianization (TFB) technique applicable to any given low-rank LLM
+adapter. TFB constrains the family of full-weight approximate posteriors produced by LoRA adapters
+to low-rank isotropic Gaussian distributions. Given a trained LoRA adapter, it systematically searches
+for the maximally acceptable variance of the variational distribution of the weight posterior, without
+∗Equal Contribution. 1Rutgers University. 2University of Illinois Urbana-Champaign (UIUC). 3Red Hat AI
+Innovation. †Correspondence to: Haizhou Shi <haizhou.shi@rutgers.edu>, Hao Wang <hw488@cs.rutgers.edu>.
+39th Conference on Neural Information Processing Systems (NeurIPS 2025).
+arXiv:2412.05723v3  [stat.ML]  26 Sep 2025
+
+=== PAGE 2 ===
+the need for complex fine-tuning procedures. TFB’s search range and stopping criteria can be
+determined using any in-distribution “anchor dataset,” e.g., a small subset of the training dataset.
+Note that (1) this eliminates the need for an additional calibration or validation dataset; (2) this
+flexibility extends to both supervised and unsupervised data, even regardless of whether it was used
+in the original LoRA training.
+Despite its simplicity, we theoretically demonstrate that, TFB’s process of finding the maximal variance
+of the low-rank isotropic Gaussian posterior is equivalent to generalized variational inference, under
+mild conditions.
+We verify TFB’s effectiveness through extensive empirical evaluation across various settings, datasets,
+LLM backbones, LoRA weights, and LoRA variants. Our comprehensive experiments demonstrate
+that this novel training-free Bayesianization framework consistently achieves superior generalization
+and more accurate uncertainty estimation. To summarize, the main contributions of this paper are:
+• We propose Training-Free Bayesianization (TFB), the first framework to transform trained
+LoRAs into Bayesian ones without re-training, continued training, or gradient estimation.
+• We establish theoretical connections between TFB and generalized variational inference,
+proving their equivalence under mild conditions.
+• We develop an efficient implementation of TFB requiring only an anchor dataset for search,
+making it widely applicable across different application scenarios.
+• Through comprehensive experiments, we demonstrate that TFB consistently improves uncer-
+tainty estimation for off-the-shelf LoRA adapters, and overall surpasses the state-of-the-art
+counterparts of Bayesian LoRA.
+2
+Related Work
+LLM Uncertainty Estimation.
+To estimate the uncertainty of LLMs, the models are often em-
+ployed to generate and evaluate their own uncertainty [40, 27]. However, such approaches typically
+rely on task-specific labels and require additional training. Semantic entropy [38] leverages the
+invariance of language stemming from shared meanings to estimate uncertainty, while mutual infor-
+mation is used to compute a lower bound on model uncertainty by sampling from the model’s output
+distribution [66]. Despite their contributions, these methods fail to accurately capture true model
+uncertainty, as they do not model the probability distribution over the LLM parameters [25, 1, 15].
+Bayesian Low-Rank Adaptation.
+The Bayesian framework provides a powerful approach for
+capturing and estimating uncertainty during fine-tuning by defining prior distributions and approx-
+imating posterior distributions over the model parameters [46, 21, 14, 56]. Recent research has
+explored combining Bayesian methods with LoRA to mitigate the additional computational overhead
+associated with modeling parameter distributions across the entire parameter space. Yang et al.
+[67] applies a Kronecker-factorized Laplace approximation to fine-tuned LoRA parameters. More
+recently, BLoB [62] advances the field by simultaneously estimating both the mean and covariance
+of LLM parameters within a single fine-tuning stage. Our proposed training-free Bayesianization
+represents a significant departure from these existing methods. Unlike approaches that require
+re-training [14, 61, 4, 62] or rely on continued training and gradient estimation [67], our method
+achieves uncertainty estimation without any additional training steps, substantially improving the
+simplicity and efficiency for Bayesian learning of LLMs.
+3
+Training-Free Bayesianization (TFB)
+This section introduces our Training-Free Bayesianization (TFB). Sec. 3.1 introduces the problem
+setup. Sec. 3.2 and Sec. 3.3 present the two key parts of TFB: low-rank Gaussian variational distribu-
+tion family and a novel approach for converting deterministic weights to probabilistic distributions
+without training. The complete algorithmic implementation is provided in Sec. 3.4, with theoretical
+foundations addressed in a separate section (Sec. 4).
+Notation.
+Scalars, vectors, and matrices are denoted by lowercase letters, lowercase boldface
+letters, and uppercase boldface letters, respectively. For a matrix X = [x1, · · · , xn] ∈Rm×n,
+we use vec(X) = [x⊤
+1 , x⊤
+2 , · · · , x⊤
+n ]⊤∈R(mn)×1 to denote vectorization. ⊗and ◦denote the
+Kronecker and element-wise product, respectively. We use 0n ∈Rn×n to denote a zero matrix.
+2
+
+=== PAGE 3 ===
+(b) LoRA
+A
+B
+r
+Pretrained
+Weights
+𝑾! ∈ℝ"×$
+Pretrained
+Weights
+𝑾! ∈ℝ"×$
+(a) BLoB
+z
+m
+h
+A
+B
+Pretrained
+Weights
+𝑾! ∈ℝ"×$
+(c) Training-Free Bayesianization (TFB)
+h
+h
+r
+𝑴!
+𝜴!
+sample
+B
+r
+A
+z
+m
+z
+m
+n
+n
+n
+copy
+⋅
+𝑴!
+𝜴!
+sample
+𝝈!
+Pretrained
+Weights
+𝑾! ∈ℝ"×$
+Figure 1: Overview of Training-Free Bayesianization (TFB, Ours, right), as well as comparison with
+existing methods such as LoRA (middle) and BLoB (left).
+3.1
+Preliminaries
+Low-Rank Adaptation (LoRA).
+Given a pre-trained neural network layer with weight matrix
+W0, Low-Rank Adaptation (LoRA) [23] confines weight updates to a low-rank subspace during fine-
+tuning, expressing the update as ∆W = BA, where ∆W ∈Rm×n, B ∈Rm×r, and A ∈Rr×n.
+For input h and output z of the LoRA layer, the forward pass computation is then given by:
+z = W0h + ∆W h = W0h + BAh.
+(1)
+LoRA Bayesianization with Low-Rank Gaussian Distribution.
+BLoB [62], a pioneering work
+in low-rank Bayesianization for LLMs, empirically demonstrates that modeling A’s elements with
+independent Gaussian variables suffices for effective uncertainty estimation in LoRA. Specifically,
+the probability density of each element of A follows q(Aij) = N(Aij|Mij, Ω2
+ij), ∀i ∈[r], ∀j ∈[n],
+where matrices M and Ω, sharing the dimensions of A, represent the mean and standard deviation of
+the random variable A, respectively. This formulation is equivalent to approximating the Bayesianized
+low-rank adapter’s posterior in the full-weight space of W with a low-rank degenerate distribution:
+q(vec(W )|B, θ) = N(vec(W )|µq, Σq),
+(2)
+where θ = {M, Ω} denotes the set of parameters for modeling A’s posterior distribution, µq =
+vec(W0+BM) is its mean, and Σq = [In⊗B][diag(vec(Ω)2)][In⊗B⊤] is its low-rank degenerate
+covariance matrix. In this paper, we adopt a similar approach for modeling the variational distribution
+of the weight posterior, focusing exclusively on Bayesianizing the weight update matrix A.
+3.2
+TFB’s Variational Low-Rank Isotropic Gaussians
+Variational Distribution Family.
+In TFB, we constrain the variational distributions of the weight
+posterior to a more compact family of Gaussians than BLoB: specifically, we employ full-space
+isotropic Gaussian distributions projected onto the low-rank space:
+q(vec(W )|B, θ) = N(vec(W )|µq, proj(σ2
+qI)),
+(3)
+where µq is defined as in Eqn. 2. Here, σ2
+qI ∈Rmn×mn represents a full-rank isotropic covariance
+matrix with standard deviation σq, and proj(·) denotes a linear projection operator that maps the
+full-space covariance matrix onto the low-rank space (see Proposition D.1.1 for details). 2
+TFB as Generalized Variational Inference.
+The choice of low-rank isotropic Gaussian approx-
+imate posteriors serves both theoretical and empirical purposes: it provides a single-parameter
+family that enables converting the generalized variational inference into a variance maximization
+problem (more details in Sec. 3.3, Theorem 4.2, and Appendix F.1), and empirically outperforms
+alternative distribution families (Sec. 5.4). Below, we present a practically efficient implementation
+for Bayesianizing LoRA under the constraint specified in Eqn. 3, with detailed theoretical analysis
+provided in Theorem 4.1.
+TFB in Practice.
+Consider a LoRA layer with weight updates B ∈Rm×r, A ∈Rr×n and a
+standard deviation scale σq > 0. We begin by computing the compact Singular Value Decomposi-
+tion (SVD) [33] of B:
+B = U diag(d)V ⊤,
+(4)
+2proj(·) only depends on the rank r of the trained LoRA.
+3
+
+=== PAGE 4 ===
+where U ∈Rm×r and V ∈Rr×r are orthonormal matrices, and d = [d1, d2, · · · , dr]⊤is the vector
+consisting of singular values with all positive entries3. We then transform the original weight matrices
+{B, A} into an equivalent pair
+{B′ = U diag(d), A′ = V ⊤A},
+(5)
+maintaining the equality ∆W = BA = B′A′. Following BLoB’s Asymmetric Bayesianization
+scheme, we define the variational distribution for A′ using the mean matrix M = A′ and the standard
+deviation matrix Ω∈Rr×n, such that
+q(A′
+ij) = N(A′
+ij|Mij, Ω2
+ij), ∀i ∈[r], ∀j ∈[n].
+(6)
+Unlike BLoB, our Ωis not freely parameterized but instead derived from projecting the full-space
+matrix σqI onto the low-rank weight space:
+Ωij = σq/di,
+∀i ∈[r], ∀j ∈[n],
+(7)
+where d is defined in Eqn. 4. This solution can be expressed compactly as Ω= [σq/d, · · · , σq/d],
+comprising n repeated vectors. To summarize, our TFB
+• takes as input a trained LoRA matrix pair {B = U diag(d)V ⊤, A} and a predetermined
+standard deviation σq, and
+• outputs a “Bayesianized” LoRA adapter {B′, A′}, where B′ = U diag(d), and A′
+becomes a distribution q(A′) = Q
+i∈[r],j∈[n] N(A′
+ij|Mij, Ω2
+ij), with M = V ⊤A, and
+Ω= [σq/d, · · · , σq/d].
+Note that the formulation in Eqn. 7 significantly improves memory efficiency during inference,
+reducing the storage for standard deviation parameters from O(rn) to O(r). While alternative
+parameterization approaches are possible, they must be capable of generating the low-rank isotropic
+Gaussian noises as demonstrated in Theorem 4.1. We have selected the current method (implemen-
+tation) to ensure maximum compatibility with existing codebases [62]. In TFB, we use a single σq
+shared across all LoRA layers.
+3.3
+TFB as Variance Maximization
+The previous section presents a straightforward Bayesianization scheme for a predetermined value
+of σq. In this section, we describe a practical method for determining σq.
+A General Bayesianization Framework.
+Consider an in-distribution “anchor” dataset D, an
+associated evaluation metric l, and a performance change tolerance ϵ. TFB determines σq by solving
+a constrained optimization problem:
+max
+σq
+s.t.
+|l(D|B′, M, Ω(σq)) −l(D|B, A)| ≤ϵ,
+(8)
+where l(D|B, A) and l(D|B′, M, Ω(σq)) = EE∼N (0,Ω2)[l(D|B′, M + E)] denote the pre- and
+post-Bayesianization performance, respectively. This optimization maximizes the noise scale σq
+applied to model weights M while ensuring that the resulting performance change remains within an
+acceptable threshold ϵ.
+Anchor Dataset D and Evaluation Metric l.
+Our general TFB framework accommodates various
+choices of anchor dataset D and evaluation metric l based on practical requirements. Below, we
+consider two key scenarios (with N being slightly overloaded in its notation).
+For supervised dataset D = {xn, yn}N
+n=1: The Negative-Log Likelihood (NLL) serves as a natural
+evaluation metric in Eqn. 8: lnll(D|θ) = −1
+N
+PN
+n=1 log Pθ(yn|xn), as it theoretically corresponds
+to minimizing the KL-regularized variational objective (more details in Sec. 4). The anchor dataset D
+can be either the original training set used for the LoRA model or an independent calibration dataset,
+as commonly employed in calibration-based methods [16, 70]. Alternative evaluation metrics such as
+accuracy or F1 score are also readily applicable. In our experimental setup, to ensure fair comparisons
+across uncertainty estimation baselines, we use the original training data as D (maintaining the same
+information access as baselines) and employ NLL as the evaluation metric. Additional results with
+accuracy as l can be found in Appendix F.5.
+3By stating d ≻0, we assume B has the full column rank r, which usually holds for LLM adaptation.
+4
+
+=== PAGE 5 ===
+For unsupervised dataset D = {xn}N
+n=1: One approach is to generate pseudo-labels by using the
+model before Bayesianization, effectively converting the problem to the supervised case with D =
+{xn, byn}N
+n=1. TFB can also directly incorporate purely unsupervised metrics such as the expected
+embedding norm lemb(D|θ) = Ex∼D[∥emb(x|θ)∥], where we are only concerned with properties of
+the representations themselves rather than any supervised signal. Hence our TFB offers substantially
+more flexibility compared to pure calibration methods, which typically rely on a labeled unseen
+calibration dataset. As a general framework, TFB also supports alternative evaluation metrics and
+statistical measures specifically designed for unsupervised data.
+Performance Change Tolerance ϵ.
+The selection of performance change tolerance ϵ is critical
+in TFB. While our experiments demonstrate that a fixed relative change rate, i.e., ϵ/p0 = 0.3% for
+NLL and ϵ/p0 = 1% for accuracy, where p0 denotes the pre-Bayesianization performance, can
+achieve effective uncertainty estimation across various datasets and LoRA checkpoints, an adaptive
+ϵ can further improve the performance of TFB. Users can determine the appropriate value for ϵ by
+considering multiple factors simultaneously, among which the most important is the given LoRA
+checkpoint. For instance, an overfitted LoRA can typically accommodate a larger tolerance ϵ when
+using the training dataset (or its subset) as the anchor dataset. Additional properties of the data,
+model, and adaptation tasks can inform the choice of ϵ as well.
+3.4
+TFB: Final Algorithm
+Final TFB Algorithm: Automatically Determining σq.
+Our final algorithm, presented in Al-
+gorithm 1 and Fig. 1, employs binary search to determine the optimal σ∗
+q within an initial range
+[σqmin, σqmax]. After identifying the optimal σ∗
+q, we Bayesianize all LoRA layers using this value.
+Prediction.
+For prediction, we average multiple outputs produced by samples from TFB’s posterior:
+Pθ(y|x) = Eq(W |θ)[P(y|x, W )] ≈1
+N
+XN
+n=1 P(y|x, Wn),
+Wn ∼q(W |θ),
+(9)
+where q(W |θ) denotes the variational distribution defined in Eqn. 3, and we set the number of
+test-time samples to N = 10, following BLoB’s protocol [62].
+Remark on TFB’s Efficiency.
+While TFB with binary search is efficient in terms of both time and
+memory (Appendix 5.3), and yields near-optimal solution of σq4, more efficient parallel searching
+technique can be applied in practice. For instance, in Appendix F.10, we conduct a grid search across
+8 different σq values in parallel, construct an approximate function bσq(p) through piecewise linear
+interpolation of the observed performance, and estimate σ∗
+q ≈bσq(p0 −ϵ), where p0 denotes the
+model’s performance before TFB.
+4
+Theoretical Analysis
+In this section, we discuss our theoretical analysis, with complete proofs provided in Appendix D.
+First, we demonstrate that our TFB’s Bayesianization scheme, defined in Equations 4, 5, and 7,
+projects a full-rank isotropic Gaussian distribution onto the low-rank space. We then prove that
+Eqn. 8 is equivalent to generalized variational inference for LLMs’ weights under specific, achievable
+conditions, offering solid theoretical grounding for TFB.
+Assumption 4.1. The evaluation metric lD : R+ →R+ is the Negative Log Likelihood (NLL)
+evaluated on the data distribution D for the variational standard deviation σq:
+lD(σq) = −E(x,y)∼D,W ∼q(·|σq)[log P(y|x, W )].
+(10)
+Furthermore, we assume lD is locally convex, i.e., ∃ϵ0 > 0 s.t. l′′
+D(σq) > 0, ∀σq ∈[0, ϵ0).
+Remark. The local convexity of the loss function is not unrealistic [43]. For instance, a local
+minimum W0 of a twice-differentiable loss function l will imply the local convexity around W0, as
+assumed in Laplace Approximation [53, 6].
+Theorem 4.1 (Equivalent Variational Distribution of the Full Weight W in TFB). With the pre-
+trained weight matrix W0 ∈Rm×n, the low-rank weight update matrix {B′ ∈Rm×r, A′ ∈Rr×n}
+transformed from the given matrices {B, A} following Eqn. 4 and 5, suppose that the variational
+4While traditional search algorithms require monotonicity within the search range to guarantee optimal
+solutions, empirically a near-optimal σq is sufficient for effective uncertainty estimation.
+5
+
+=== PAGE 6 ===
+distribution of A′ is Gaussian q(A′|θ) = Q
+ij N(Aij|Mij, Ω2
+ij), where M = [Mij = A′
+ij] ∈Rr×n
+is its mean and Ω= [Ωij] ∈Rr×n is the standard deviation calculated as in Eqn. 7. The equivalent
+variational distribution q(vec(W )|σq) defined on the full weight W is
+q(vec(W )|σq) = N(vec(W )|µq, Σq),
+where
+µq = vec(W0 + B′M),
+Σq = σ2
+qIn ⊗
+
+Ir
+0m−r
+
+.
+(11)
+Theorem 4.1 establishes that for any given σq, our algorithm for regrouping B, A and computing
+the standard deviation matrix Ωsuccessfully constrains the corresponding full-weight variational
+distributions to the family of low-rank isotropic Gaussian distributions. This lays the foundation for
+the equivalence between our TFB and generalized variational inference to approximate the posterior
+distribution of LLM parameters (details in Theorem 4.2).
+While alternative families of Gaussian distributions parameterized by a single scale σq are possible,
+our empirical results demonstrate that our approach achieves superior performance (Sec. 5.4).
+Theorem 4.2 (TFB as Generalized Variational Inference). Suppose the evaluation metric lD(σq)
+defined following Assumption 4.1 is locally convex within the range of σq ∈[0, ϵ0). Suppose the
+approximate distribution of W given σq is defined following Theorem 4.1. Suppose we have the
+prior distribution P(vec(W )) = N(vec(W )|µp, Σp), where µp = µq = vec(W0 + B′M), and
+Σp = σ2
+pI with σp > ϵ0. Then for ∀λ > 0, ∃eϵ, s.t. the following two optimization problems
+(i) Generalized Variational Inference [7, 22, 30, 34]
+min
+σq
+lD(σq) + λ KL[q(W |σq) ∥P(W )],
+(12)
+and (ii) Training-Free Bayesianization (TFB)
+max
+σq
+s.t.
+lD(σq) ≤eϵ,
+(13)
+are equivalent, i.e., the two optimization problems have the same optimal solution, where λ is the
+regularization coefficient of the KL-divergence.
+This theorem provides the primary theoretical foundation for TFB. It demonstrates that under specific
+conditions – namely, local convexity within [0, ϵ0) and prior standard deviation σp > ϵ0 – maximizing
+the scale σq of the standard deviation matrix is equivalent to generalized variational inference [34],
+which approximates the posterior distribution of LLM parameters. Notably, when λ = 1/|D| is set to
+the reciprocal of the dataset size, generalized variational inference reduces to variational inference.
+Remark. TFB maintains theoretical soundness (through its equivalence to variational optimization)
+while offering practical simplicity, as it eliminates the need to explicitly specify the prior distribution’s
+standard deviation σp. The condition σp > ϵ0 is naturally satisfied by common choices such as the
+standard normal distribution (σp = 1) or uniform distribution (σp →+∞).
+5
+Experiments
+We evaluate TFB through comprehensive experiments.
+5.1
+Settings
+Models, Datasets, and Evaluation.
+We use the latest open-source Meta-Llama-3.1-8B as our
+primary LLM backbone while also providing additional results on other recent LLM architec-
+tures in Sec. 5.5, including llama-2-7b-hf, Meta-Llama-3-8B, and Mistral-7B-v0.3 from the
+Llama [12] and Mistral [26] families.
+For in-distribution experiments, we evaluate model performance on six commonsense reasoning tasks:
+Winogrande-Small (WG-S) and Winogrande-Medium (WG-M) [50], ARC-Challenge (ARC-C)
+and ARC-Easy (ARC-E) [11], Open Book Question Answering (OBQA) [42], and BoolQ [10].
+Furthermore, we use models fine-tuned on OBQA [42] to evaluate their generalization ability on out-
+of-distribution datasets: college-level chemistry (Chem) and physics (Phy) subsets of MMLU [20].
+Label spaces and prompt templates are detailed in Appendix E.1.
+6
+
+=== PAGE 7 ===
+Table 1: Performance of different methods applied to LoRA on Llama3.1-8B pre-trained
+weights, where Accuracy (ACC) and Expected Calibration Error (ECE) are reported in percentages.
+“TF?” denotes whether a method is Training-Free. The evaluation is done across six common-sense
+reasoning tasks with a shared hyper-parameter setting after fine-tuning of 5 epochs. We use N = 10
+samples during inference in all sampling-based methods including BLoB [62] and TFB. Rows with
+shading indicate training-free Bayesianization methods that use a pre-trained LoRA as their mean.
+Cells highlighted in BLUE indicate improved performance achieved by TFB compared to the weight
+mean. “↑” and “↓” indicate that higher and lower values are preferred, respectively. Boldface and
+underlining denote the best and the second-best performance, respectively.
+Metric
+Method
+TF?
+In-Distribution Datasets
+Out-of-Distribution Datasets (OBQA→X)
+Small Shift
+Large Shift
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+ARC-C
+ARC-E
+Chem
+Phy
+ACC (↑)
+MCD
+✗
+78.03±0.61 81.64±1.79 91.37±0.38 83.18±0.84 87.20±1.02 89.93±0.16 81.42±1.38 87.27±0.84 47.92±2.25 46.53±0.49
+ENS
+✗
+78.82±0.52 82.55±0.42 91.84±0.36 83.99±0.74 87.37±0.67 90.50±0.14 79.62±0.57 86.56±0.60 49.65±3.22 44.44±1.96
+LAP
+BP
+76.05±0.92 79.95±0.42 90.73±0.08 82.83±0.85 87.90±0.20 89.36±0.52 81.08±1.20 87.21±1.20 48.26±3.93 46.18±1.30
+MonteCLoRA
+✗
+69.20±0.18 78.38±0.89 90.79±0.62 74.79±0.23 84.13±0.31 89.17±0.30 79.63±0.87 86.58±0.49 50.00±1.04 42.01±2.41
+BLoB
+✗
+76.45±0.37 82.32±1.15 91.14±0.54 82.01±0.56 87.57±0.21 89.65±0.15 79.75±0.43 87.13±0.00 42.71±3.71 44.79±6.64
+MLE
+-
+77.87±0.54 81.08±0.48 91.67±0.36 82.30±0.53 87.90±0.87 89.58±0.26 81.48±2.41 86.83±0.87 45.83±0.85 42.36±1.77
++ TFB (Ours)
+✓
+77.44±0.30 82.53±1.00 91.33±0.37 82.53±0.56 88.53±0.57 89.75±0.25 79.76±1.24 85.52±0.56 44.33±4.03 37.00±2.16
+MAP
+-
+76.90±0.97 81.08±2.48 91.61±0.44 82.59±0.28 85.73±0.19 90.09±0.28 79.98±0.87 86.58±0.79 43.40±4.98 38.54±3.40
++ TFB (Ours)
+✓
+76.43±0.72 82.80±1.42 91.39±0.37 82.64±0.58 86.00±0.16 89.96±0.18 80.61±1.24 86.30±0.89 45.33±2.87 35.67±4.11
+BLoB-Mean
+✗
+77.72±0.12 82.60±0.60 91.64±0.55 83.92±0.48 88.00±0.80 89.86±0.05 82.06±1.15 88.54±0.31 39.93±5.20 39.93±4.02
++ TFB (Ours)
+✓
+77.81±0.36 83.33±0.19 91.76±0.48 83.81±0.39 87.80±0.16 90.11±0.28 82.93±1.54 87.64±0.51 39.67±7.32 37.33±6.65
+ECE (↓)
+MCD
+✗
+16.13±0.54 13.69±1.11
+6.73±0.71
+13.05±0.99
+9.76±0.71
+7.95±0.17
+13.63±1.18
+9.27±0.60
+30.91±3.57 33.08±1.40
+ENS
+✗
+14.72±0.17 13.45±1.19
+6.59±0.45
+11.17±0.92
+8.17±0.86
+7.35±0.55
+11.37±1.82
+7.21±1.13
+18.92±6.03 26.80±3.23
+LAP
+BP
+4.18±0.11
+9.26±3.08
+5.27±0.51
+3.50±0.78
+8.93±0.34
+1.93±0.22
+7.83±1.49
+7.80±1.99
+14.49±0.57 13.17±2.14
+MonteCLoRA
+✗
+18.29±0.27 12.22±0.75
+7.23±0.71
+15.97±0.45
+9.79±0.07
+7.09±0.52
+10.65±0.53
+8.18±0.26
+23.21±0.17 30.39±4.76
+BLoB
+✗
+9.93±0.22
+5.41±1.17
+2.70±0.87
+4.28±0.64
+2.91±0.92
+2.58±0.25
+5.61±0.40
+2.48±0.43
+16.67±0.87 12.78±4.18
+MLE
+-
+17.02±0.46 16.35±0.68
+7.00±0.53
+13.83±0.65
+9.77±0.81
+8.69±0.21
+14.45±2.19 10.78±0.50 32.46±2.60 38.41±4.44
++ TFB (Ours)
+✓
+12.98±0.37 11.63±0.68
+5.14±0.14
+10.01±0.70
+7.20±0.47
+7.39±0.26
+6.54±0.53
+5.69±1.64
+14.63±1.46 19.68±3.27
+MAP
+-
+18.71±0.74 15.77±1.60
+6.62±0.64
+14.26±0.92 12.19±0.55
+8.40±0.25
+16.46±0.44 11.36±0.58 34.79±3.76 38.50±2.18
++ TFB (Ours)
+✓
+14.95±0.65 11.27±2.53
+5.76±0.63
+10.97±1.19
+9.70±0.69
+6.86±0.31
+13.25±0.95
+9.22±0.91
+27.21±2.62 35.91±4.12
+BLoB-Mean
+✗
+15.43±0.15 12.41±1.52
+4.91±0.28
+9.37±1.33
+6.44±0.15
+6.26±0.29
+11.22±0.38
+6.34±0.71
+26.65±3.06 25.40±5.40
++ TFB (Ours)
+✓
+8.16±0.48
+6.48±0.36
+2.44±0.50
+3.83±0.43
+2.67±0.18
+3.10±0.59
+6.69±1.63
+3.61±0.87
+18.45±6.75 20.53±6.27
+NLL (↓)
+MCD
+✗
+0.83±0.01
+0.99±0.10
+0.45±0.06
+0.64±0.03
+0.62±0.08
+0.49±0.01
+1.03±0.02
+0.61±0.03
+1.91±0.18
+2.02±0.15
+ENS
+✗
+0.75±0.02
+0.80±0.11
+0.38±0.03
+0.55±0.02
+0.45±0.05
+0.42±0.05
+0.72±0.07
+0.44±0.03
+1.40±0.18
+1.50±0.13
+LAP
+BP
+0.56±0.00
+1.18±0.02
+1.04±0.01
+0.51±0.00
+0.94±0.00
+0.43±0.00
+1.17±0.01
+1.11±0.00
+1.27±0.01
+1.28±0.00
+MonteCLoRA
+✗
+0.82±0.02
+0.71±0.03
+0.51±0.04
+0.74±0.02
+0.55±0.02
+0.36±0.02
+0.68±0.03
+0.49±0.01
+1.43±0.00
+1.44±0.06
+BLoB
+✗
+0.58±0.00
+0.51±0.03
+0.23±0.01
+0.43±0.01
+0.34±0.01
+0.26±0.01
+0.56±0.02
+0.35±0.02
+1.34±0.04
+1.35±0.10
+MLE
+-
+0.88±0.04
+1.20±0.11
+0.46±0.04
+0.68±0.01
+0.61±0.06
+0.52±0.01
+1.07±0.06
+0.72±0.06
+1.91±0.16
+2.25±0.21
++ TFB (Ours)
+✓
+0.68±0.03
+0.85±0.02
+0.33±0.03
+0.53±0.01
+0.46±0.04
+0.42±0.00
+0.66±0.02
+0.44±0.01
+1.39±0.11
+1.49±0.05
+MAP
+-
+0.99±0.07
+1.12±0.23
+0.46±0.03
+0.74±0.07
+0.79±0.02
+0.52±0.01
+1.19±0.04
+0.83±0.06
+1.97±0.13
+2.32±0.10
++ TFB (Ours)
+✓
+0.77±0.05
+0.80±0.15
+0.38±0.03
+0.57±0.05
+0.61±0.03
+0.40±0.01
+0.96±0.08
+0.66±0.06
+1.69±0.16
+2.12±0.08
+BLoB-Mean
+✗
+0.74±0.02
+0.73±0.04
+0.29±0.03
+0.47±0.03
+0.37±0.02
+0.32±0.02
+0.67±0.07
+0.39±0.03
+1.53±0.13
+1.54±0.15
++ TFB (Ours)
+✓
+0.55±0.01
+0.53±0.04
+0.23±0.02
+0.40±0.01
+0.33±0.02
+0.27±0.01
+0.52±0.05
+0.35±0.02
+1.36±0.13
+1.46±0.11
+To assess uncertainty estimation, we measure Expected Calibration Error (ECE [45]) and Negative
+Log-Likelihood (NLL) on the test dataset. We also report Accuracy (ACC) to ensure models maintain
+strong performance. Additional evaluation details are provided in Appendix E.2.
+Baselines.
+We compare TFB with state-of-the-art uncertainty estimation methods for LoRA-adapted
+LLMs, including ensemble-based method: Deep Ensemble (ENS) [39, 4, 61], variational inference
+methods: Monte-Carlo Dropout (MCD) [14], Monte Carlo-enhanced LoRA (MonteCLoRA) [51],
+Bayesian LoRA by Backprop (BLoB) [62], and post-training method: Laplace-LoRA (LAP) [67].
+For reference, we also include two standard Parameter-Efficient Fine-Tuning (PEFT) baselines:
+Maximum Likelihood Estimation (MLE) [23] and Maximum A Posteriori (MAP). All baselines are
+implemented following the protocols established in BLoB, detailed in Appendix E.4.
+TFB Implementation.
+TFB can be directly applied to trained LoRA adapters without additional
+training. As indicated by the “TF?” column in Table 1, TFB is Training-Free and requires only
+LLM inference (✓), while the other methods need full retraining (✗) or gradient estimation with
+Backpropagation (BP). We evaluate TFB on three off-the-shelf LoRA checkpoints: MLE, MAP, and
+the mean component of BLoB (obtained by discarding BLoB’s standard deviation matrix Ω). More
+details are included in Appendix E.4.
+7
+
+=== PAGE 8 ===
+Table 2: A comparison of running time and maximum GPU memory cost between TFB and
+BLoB during the process of Bayesianizatioin. The experiments are conducted on a single NVIDIA
+A100 GPU. The subscripts in the table calculate the relative cost of a method compared to that of
+LoRA, a non-Bayesian baseline method. RED and GREEN represent worse and better efficiency,
+respectivley. Note that varying batch sizes do not impact the performance of TFB, as Algorithm 1 is
+independent of gradient and batch size
+Method
+Batch
+Size
+Datasets
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+Time (s) Mem. (MB)
+Time (s) Mem. (MB)
+Time (s) Mem. (MB)
+Time (s) Mem. (MB)
+Time (s) Mem. (MB)
+Time (s) Mem. (MB)
+LoRA
+4
+338 (0.00x) 12,894 (0.00x)
+632 (0.00x) 19,762 (0.00x) 1,238 (0.00x) 18,640 (0.00x) 1,339 (0.00x) 13,164 (0.00x) 2,692 (0.00x) 17,208 (0.00x) 6,489 (0.00x) 29,450 (0.00x)
+BLoB
+4
+371 (1.10x) 13,194 (1.02x)
+685 (1.08x) 21,736 (1.10x) 1,360 (1.10x) 20,700 (1.11x) 1,476 (1.10x) 13,194 (1.00x) 3,257 (1.21x) 18,046 (1.05x) 7,251 (1.12x) 30,578 (1.04x)
+TFB (Ours)
+4
+1,203 (3.56x) 10,372 (0.80x) 1,257 (1.99x) 11,966 (0.61x) 1,246 (1.01x) 11,202 (0.60x) 1,237 (0.92x) 10,344 (0.79x) 1,238 (0.46x) 10,376 (0.60x) 1,452 (0.22x) 16,340 (0.55x)
+TFB (Ours)
+8
+628 (1.86x) 10,666 (0.83x)
+731 (1.16x) 15,286 (0.77x)
+702 (0.57x) 12,598 (0.68x)
+634 (0.47x) 10,662 (0.81x)
+642 (0.24x) 12,116 (0.70x) 1,015 (0.16x) 22,146 (0.75x)
+TFB (Ours)
+12
+446 (1.31x) 12,064 (0.93x)
+599 (0.94x) 18,204 (0.92x)
+540 (0.43x) 14,310 (0.76x)
+441 (0.32x) 11,370 (0.86x)
+487 (0.18x) 13,410 (0.77x)
+908 (0.13x) 25,220 (0.85x)
+5.2
+TFB Improves Accuracy and Uncertainty Estimation across Distributional Shifts
+Table 1 shows results on comprehensive metrics for various methods applied to LoRA on Llama3.1-8B
+pre-trained weights. More empirical results on Llama2-7B can be found in Appendix F.10.
+In-Distribution Results.
+The addition of TFB maintains competitive accuracy while substantially
+improving model calibration across in-distribution datasets. For ECE, TFB yields notable improve-
+ments when applied to different base methods: MLE+TFB reduces ECE to 5.14% on ARC-E (from
+7.00%); similarly MAP+TFB and BLoB-Mean+TFB reduce ECE to 9.70% on OBQA (from 12.19%)
+and 3.83% on WG-M (from 9.37%), respectively. For NLL, TFB consistently produces better-
+calibrated predictions, with BLoB-Mean+TFB achieving strong performance across datasets: 0.23 on
+ARC-E (from 0.29), 0.33 on OBQA (from 0.37), and 0.27 on BoolQ (from 0.32). These improve-
+ments in both ECE and NLL demonstrate TFB’s effectiveness in enhancing model calibration while
+preserving accuracy on in-distribution tasks.
+Out-of-Distribution Results.
+For out-of-distribution datasets, which represent a more challenging
+evaluation scenario, TFB continues to show benefits, though the performance gaps are generally
+smaller. In both Small Shift and Large Shift scenarios, TFB-enhanced methods maintain relatively
+strong performance, particularly in the Small Shift cases (ARC-C and ARC-E). However, there’s a
+noticeable performance drop in the Large Shift scenarios (Chem and Phy), which is expected given
+the significant domain difference. Even in these challenging cases, TFB-enhanced methods tend
+to maintain better calibration (lower ECE scores) compared to their base counterparts, suggesting
+improved reliability in out-of-distribution settings.
+5.3
+Computational Efficiency of TFB
+We compare the computational efficiency of TFB and BLoB during the process of Bayesianization [62]
+in Table 2. We also report the computational cost of the standard LoRA fine-tuning as reference. All
+three methods are evaluated on the configurations detailed in Appendix E.4. For LoRA and BLoB,
+the evaluation of running time and maximum GPU memory is based on fine-tuning for 5 epochs.
+TFB uses a fixed number of 500 training examples to search for σ∗
+q across all datasets, and performs
+binary search for at most 5 rounds (sequentially).
+As shown in the table, TFB can be slower on small datasets (e.g., WG-S with ∼600 samples, nearly 3×
+slower than BLoB under the same batch size). However, on larger datasets (e.g., BoolQ with ∼10,000
+samples), TFB is up to 5× faster while using only half the GPU memory. Since TFB avoids gradient
+estimation, memory use is substantially reduced, allowing larger batch sizes; increasing from 4 to
+12 already yields lower time and memory than BLoB on most datasets. Remarkably, TFB is even
+more efficient than standard LoRA fine-tuning, thanks to its training-free nature. Importantly, our
+efficiency results cover the entire process of searching σ, whereas baselines report only successful
+runs and exclude hyperparameter tuning costs, biasing the comparison in their favor. Despite this,
+TFB still achieves superior time and memory efficiency, highlighting the advantages of its training-free
+approach and flexibility to trade off speed and memory under resource constraints.
+8
+
+=== PAGE 9 ===
+Table 3: Performance of TFB with different variational distribution families applied to BLoB-
+Mean on Llama3.1-8B pre-trained weights. FR: Full-rank isotropic Gaussian noises are applied to
+∆W ; C-STD: Standard deviation matrix Ω= [Ωij = σq] is constant. The evaluation protocol strictly
+follows Table 1. “Rk.”: Average ranking of each method when compared to all other approaches on
+in-distribution datasets. “↑” and “↓” indicate that higher and lower values are preferred, respectively.
+Boldface and underlining denote the best and the second-best performance, respectively.
+Metric
+Method
+In-Distribution Datasets
+Out-of-Distribution Datasets (OBQA→X)
+Small Shift
+Large Shift
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+Rk. (↓)
+ARC-C
+ARC-E
+Chem
+Phy
+ACC (↑)
+BLoB-Mean
+77.72±0.12 82.60±0.60 91.64±0.55 83.92±0.48 88.00±0.80 89.86±0.05
+2.50
+82.06±1.15 88.54±0.31 39.93±5.20 39.93±4.02
++ TFB (FR)
+75.57±0.25 83.20±0.65 91.58±0.67 82.19±1.09 88.73±0.41 89.46±0.17
+2.83
+81.33±0.82 88.06±0.75 42.00±2.16 41.33±5.44
++ TFB (C-STD) 76.35±0.08 83.20±0.33 91.33±0.70 81.79±0.51 88.20±0.57 89.65±0.08
+3.00
+81.73±0.68 88.18±0.65 43.00±1.41 39.33±3.86
++ TFB (Final)
+77.81±0.36 83.33±0.19 91.76±0.48 83.81±0.39 87.80±0.16 90.11±0.28
+1.67
+82.93±1.54 87.64±0.51 39.67±7.32 37.33±6.65
+ECE (↓)
+BLoB-Mean
+15.43±0.15 12.41±1.52
+4.91±0.28
+9.37±1.33
+6.44±0.15
+6.26±0.29
+4.00
+11.22±0.38
+6.34±0.71
+26.65±3.06 25.40±5.40
++ TFB (FR)
+10.42±0.29
+7.45±0.88
+2.01±1.03
+4.36±0.68
+3.70±1.04
+3.62±0.10
+2.67
+7.19±1.40
+3.29±1.03
+17.78±1.01 19.14±4.01
++ TFB (C-STD)
+9.23±0.20
+5.98±0.32
+2.94±0.67
+3.86±0.45
+3.17±0.21
+2.82±0.62
+1.83
+6.89±0.89
+2.76±0.88
+18.27±2.52 19.45±3.46
++ TFB (Final)
+8.16±0.48
+6.48±0.36
+2.44±0.50
+3.83±0.43
+2.67±0.18
+3.10±0.59
+1.50
+6.69±1.63
+3.61±0.87
+18.45±6.75 20.53±6.27
+NLL (↓)
+BLoB-Mean
+0.74±0.02
+0.73±0.04
+0.29±0.03
+0.47±0.03
+0.37±0.02
+0.32±0.02
+3.67
+0.67±0.07
+0.39±0.03
+1.53±0.13
+1.54±0.15
++ TFB (FR)
+0.60±0.01
+0.53±0.03
+0.23±0.02
+0.43±0.01
+0.33±0.02
+0.27±0.01
+2.00
+0.57±0.04
+0.34±0.02
+1.34±0.07
+1.42±0.09
++ TFB (C-STD)
+0.57±0.01
+0.51±0.02
+0.22±0.01
+0.43±0.01
+0.33±0.01
+0.26±0.01
+1.33
+0.56±0.04
+0.33±0.02
+1.34±0.08
+1.41±0.09
++ TFB (Final)
+0.55±0.01
+0.53±0.04
+0.23±0.02
+0.40±0.01
+0.33±0.02
+0.27±0.01
+1.50
+0.52±0.05
+0.35±0.02
+1.36±0.13
+1.46±0.11
+5.4
+TFB Beyond the Low-Rank Isotropic Gaussians
+In this section, we consider two simple TFB variants with other families of Gaussians for modeling the
+variational distributions of W : (i) Full-Rank Isotropic Gaussian (FR, Σq = σ2
+qI), and (ii) Constant
+Low-Rank Standard Deviation (C-STD, Ω= [Ωij = σq]). Similar to our final TFB, both distributions
+are controlled by a single σq parameter and fit the maximal variance search in Eqn. 8. For fair
+comparison, we adopt the same optimal σ∗
+q search protocol as described in Sec. 5.1. Table 3 shows the
+performances of TFB and its variants applied to the mean of BLoB (more in Table 11 of Appendix F.6).
+Table 4: Performance of different LLM
+backbones on the combined dataset.
+Method
+ACC (↑)
+ECE (↓)
+NLL (↓)
+Llama2-7B
+81.41±0.64
+4.50±0.37
+0.43±0.00
++ TFB (Ours)
+81.32±0.51
+1.24±0.22
+0.43±0.00
+Llama3-8B
+86.93±0.09
+4.28±0.54
+0.34±0.00
++ TFB (Ours)
+86.61±0.20
+1.64±0.64
+0.34±0.00
+Llama3.1-8B
+86.70±0.08
+4.74±0.28
+0.35±0.00
++ TFB (Ours)
+86.45±0.33
+1.05±0.06
+0.34±0.00
+Mistral-7B-v0.3
+86.88±0.51
+5.05±0.88
+0.35±0.02
++ TFB (Ours)
+86.64±0.28
+1.68±0.53
+0.33±0.01
+These results show that our final TFB outperforms both
+variants FR and C-STD across multiple metrics on in-
+distribution datasets, with notable improvements in cal-
+ibration (ECE reduced by up to 15.77%) and accuracy
+(e.g., 77.81% on WG-S). While C-STD shows better NLL
+scores, the improvement comes at the cost of a signifi-
+cantly degraded overall performance—particularly in ac-
+curacy, where it performs the worst—making it imprac-
+tical for real-world applications. Although our final TFB
+maintains strong performance on datasets with smaller
+distributional shifts, its advantages diminish on datasets
+with larger shifts in the domains of Physics and Chemistry.
+Advantages of Final TFB’s Variational Low-Rank Isotropic Gaussians.
+Compared to TFB (FR)
+and TFB (C-STD), TFB (Final) offers additional advantages. It is computationally more efficient than
+FR with noise complexity of O(rn) versus O(mn). Furthermore, unlike C-STD whose variational
+distributions vary with different but equivalent LoRA matrix pairs (see Appendix F.6 for details), TFB
+(Final) produces consistent Bayesianization for all equivalent LoRAs satisfying BA = ∆W .
+5.5
+TFB Beyond the Llama3.1-8B Backbone
+We conduct comprehensive experiments across multiple LLM backbones to validate our approach.
+Our experiments span several models from the Llama family [55, 12], including llama-2-7b-hf,
+Meta-Llama-3-8B, and Meta-Llama-3.1-8B. While we initially considered Llama-3.2-1B, we
+ultimately discarded its results due to poor adaptation performance with the smaller model architecture.
+We also extend our analysis to include Mistral-7B-v0.3 [26].
+Following commonsense-170k [24, 60], we combine the 6 reasoning sub-tasks from the main
+experiments with one shared label space (Combined) and train the base LoRA adapters with MLE.
+Break-down statistics of each sub-dataset are available in Appendix F.7. Table 4 shows the results,
+demonstrating TFB’s effectiveness: it dramatically reduces ECE across all models (e.g., from 4.74%
+to 1.05% for Llama3.1-8B) while maintaining strong ACC and NLL scores.
+9
+
+=== PAGE 10 ===
+5.6
+TFB Beyond the Naive LoRA
+Table 5: Performance of different LoRA-like
+PEFTs on the combined dataset.
+Method
+ACC (↑)
+ECE (↓)
+NLL (↓)
+LoRA
+86.70±0.08
+4.74±0.28
+0.35±0.00
++ TFB (Ours)
+86.45±0.33
+1.05±0.06
+0.34±0.00
+VeRA
+84.93±0.50
+5.11±0.55
+0.39±0.01
++ TFB (Ours)
+84.28±0.48
+1.44±0.44
+0.38±0.01
+PiSSA
+86.83±0.51
+4.26±0.14
+0.35±0.00
++ TFB (Ours)
+86.61±0.43
+1.17±0.22
+0.33±0.00
+Our proposed TFB is general, compatible with
+various LoRA-based methods that use different
+initialization strategies [41], parameter sharing
+schemes [35], and optimization approaches [68].
+We evaluate TFB on two representative LoRA vari-
+ants (see Appendix F.8 for details):
+• VeRA [35]: Uses shared low-rank matrices B
+and A across layers, with the layer-specific
+trainable scalar vector d and the bias vector b.
+• PiSSA [41]: Employs an alternative initializa-
+tion while maintaining LoRA’s training process.
+Table 5 shows the results, demonstrating TFB’s broad applicability: it substantially reduces ECE
+across all LoRA-like PEFT methods (e.g., from 5.11 to 1.44 for VeRA). Importantly, it maintains
+strong ACC and NLL with minimal performance degradation, validating the effectiveness of low-rank
+isotropic Gaussian distributions for variational inference of LLMs.
+5.7
+Improving Inference-Time Efficiency of TFB
+Table 6: Performance of Last-Layer TFB (LL TFB) applied
+to the combined dataset.
+Method
+#Sample (N)
+ACC (↑)
+ECE (↓)
+NLL (↓)
+Time (s)
+MLE
+-
+86.70±0.08 4.74±0.28
+0.35±0.00
+118
++ TFB
+10
+86.45±0.33 1.05±0.06
+0.34±0.00
+1,114
++ LL TFB
+10
+86.53±0.12 1.14±0.03
+0.34±0.00
+182
++ LL TFB
+100
+86.75±0.09 0.92±0.10 0.33±0.00
+924
+Inspired by Harrison et al. [19], in this
+section, we study the compactibility
+of TFB and Last-Layer Bayesianiza-
+tion to speed up inference. Specifi-
+cally, we employ the same standard
+deviation σ∗
+q as identified through
+the full-model TFB, but apply the
+Bayesianization to the last layer only.
+By limiting inference to sampling
+from the variational distribution of the last layer, the outputs of earlier layers can be reused, signifi-
+cantly improving inference speed. Although restricting Bayesianization to the last layer sacrifices
+some richness of the variational distribution family, this approach allows for a higher number of
+posterior samples, resulting in more accurate approximations.
+Table 6 shows the results. When only N = 10 samples are used, the uncertainty estimation of
+last-layer Bayesianization performs worse than that of full-model Bayesianization. Nevertheless, the
+improved posterior estimation with N = 100 samples enables last-layer Bayesianization to achieve
+better performance. For a comprehensive analysis of its performance, please refer to Appendix F.9.
+6
+Conclusion
+In this paper, we introduce Training-Free Bayesianization (TFB), a novel framework that transforms
+trained LoRA adapters into Bayesian ones without additional training. By systematically searching
+for the maximally acceptable variance in the weight posterior within a family of low-rank isotropic
+Gaussian distributions, TFB provides a practical solution to uncertainty estimation in LLMs. Our
+theoretical analysis shows that TFB’s variance maximization process is equivalent to generalized
+variational inference under mild conditions. Our empirical results verify its superior performance
+across various settings and model configurations. Our framework’s simplicity and effectiveness,
+requiring only an anchor dataset for search, makes it widely applicable across different domains. As
+LLMs continue to evolve, TFB represents a significant step toward more reliable and uncertainty-
+aware AI systems, paving the way for future research in adaptive and trustworthy machine learning.
+For Limitations, please refer to Appendix B.
+Acknowledgement
+We thank all reviewers, AC, and SAC for their valuable comments. HW is supported by Amazon
+Faculty Research Award, Microsoft AI & Society Fellowship, NSF CAREER Award IIS-2340125,
+NIH grant R01CA297832, and NSF grant IIS-2127918.
+10
+
+=== PAGE 11 ===
+References
+[1] Abdar, M., Pourpanah, F., Hussain, S., Rezazadegan, D., Liu, L., Ghavamzadeh, M., Fieguth,
+P., Cao, X., Khosravi, A., Acharya, U. R., et al. A review of uncertainty quantification in deep
+learning: Techniques, applications and challenges. Information fusion, 76:243–297, 2021.
+[2] Achiam, J., Adler, S., Agarwal, S., Ahmad, L., Akkaya, I., Aleman, F. L., Almeida, D.,
+Altenschmidt, J., Altman, S., Anadkat, S., et al. Gpt-4 technical report. arXiv preprint
+arXiv:2303.08774, 2023.
+[3] Anil, R., Dai, A. M., Firat, O., Johnson, M., Lepikhin, D., Passos, A., Shakeri, S., Taropa, E.,
+Bailey, P., Chen, Z., et al. Palm 2 technical report. arXiv preprint arXiv:2305.10403, 2023.
+[4] Balabanov, O. and Linander, H.
+Uncertainty quantification in fine-tuned llms using lora
+ensembles. arXiv preprint arXiv:2402.12264, 2024.
+[5] Biderman, S., Schoelkopf, H., Anthony, Q. G., Bradley, H., O’Brien, K., Hallahan, E., Khan,
+M. A., Purohit, S., Prashanth, U. S., Raff, E., et al. Pythia: A suite for analyzing large language
+models across training and scaling. In International Conference on Machine Learning, pp.
+2397–2430. PMLR, 2023.
+[6] Bishop, C. M. Pattern recognition and machine learning. Springer google schola, 2:1122–1128,
+2006.
+[7] Blundell, C., Cornebise, J., Kavukcuoglu, K., and Wierstra, D. Weight uncertainty in neural
+network. In International conference on machine learning, pp. 1613–1622. PMLR, 2015.
+[8] Brown, T., Mann, B., Ryder, N., Subbiah, M., Kaplan, J. D., Dhariwal, P., Neelakantan, A.,
+Shyam, P., Sastry, G., Askell, A., et al. Language models are few-shot learners. Advances in
+neural information processing systems, 33:1877–1901, 2020.
+[9] Chowdhery, A., Narang, S., Devlin, J., Bosma, M., Mishra, G., Roberts, A., Barham, P., Chung,
+H. W., Sutton, C., Gehrmann, S., et al. Palm: Scaling language modeling with pathways.
+Journal of Machine Learning Research, 24(240):1–113, 2023.
+[10] Clark, C., Lee, K., Chang, M.-W., Kwiatkowski, T., Collins, M., and Toutanova, K. BoolQ:
+Exploring the surprising difficulty of natural yes/no questions. In Burstein, J., Doran, C.,
+and Solorio, T. (eds.), Proceedings of the 2019 Conference of the North American Chapter
+of the Association for Computational Linguistics: Human Language Technologies, Volume 1
+(Long and Short Papers), pp. 2924–2936, Minneapolis, Minnesota, June 2019. Association for
+Computational Linguistics. doi: 10.18653/v1/N19-1300. URL https://aclanthology.org
+/N19-1300.
+[11] Clark, P., Cowhey, I., Etzioni, O., Khot, T., Sabharwal, A., Schoenick, C., and Tafjord, O. Think
+you have solved question answering? try arc, the ai2 reasoning challenge, 2018.
+[12] Dubey, A., Jauhri, A., Pandey, A., Kadian, A., Al-Dahle, A., Letman, A., Mathur, A., Schelten,
+A., Yang, A., Fan, A., et al. The llama 3 herd of models. arXiv preprint arXiv:2407.21783,
+2024.
+[13] Fan, X., Zhang, S., Chen, B., and Zhou, M. Bayesian attention modules. Advances in Neural
+Information Processing Systems, 33:16362–16376, 2020.
+[14] Gal, Y. and Ghahramani, Z. Dropout as a bayesian approximation: Representing model
+uncertainty in deep learning. In international conference on machine learning, pp. 1050–1059.
+PMLR, 2016.
+[15] Gawlikowski, J., Tassi, C. R. N., Ali, M., Lee, J., Humt, M., Feng, J., Kruspe, A., Triebel,
+R., Jung, P., Roscher, R., et al. A survey of uncertainty in deep neural networks. Artificial
+Intelligence Review, 56(Suppl 1):1513–1589, 2023.
+[16] Guo, C., Pleiss, G., Sun, Y., and Weinberger, K. Q. On calibration of modern neural networks.
+In International conference on machine learning, pp. 1321–1330. PMLR, 2017.
+11
+
+=== PAGE 12 ===
+[17] Gupta, N., Narasimhan, H., Jitkrittum, W., Rawat, A. S., Menon, A. K., and Kumar, S. Language
+model cascades: Token-level uncertainty and beyond. arXiv preprint arXiv:2404.10136, 2024.
+[18] Gustafsson, F. K., Danelljan, M., and Schon, T. B. Evaluating scalable bayesian deep learning
+methods for robust computer vision. In Proceedings of the IEEE/CVF conference on computer
+vision and pattern recognition workshops, pp. 318–319, 2020.
+[19] Harrison, J., Willes, J., and Snoek, J. Variational bayesian last layers. In The Twelfth Interna-
+tional Conference on Learning Representations, 2024.
+[20] Hendrycks, D., Burns, C., Basart, S., Zou, A., Mazeika, M., Song, D., and Steinhardt, J. Mea-
+suring massive multitask language understanding. Proceedings of the International Conference
+on Learning Representations (ICLR), 2021.
+[21] Hernández-Lobato, J. M. and Adams, R. Probabilistic backpropagation for scalable learning of
+bayesian neural networks. In International conference on machine learning, pp. 1861–1869.
+PMLR, 2015.
+[22] Higgins, I., Matthey, L., Pal, A., Burgess, C. P., Glorot, X., Botvinick, M. M., Mohamed, S., and
+Lerchner, A. beta-vae: Learning basic visual concepts with a constrained variational framework.
+ICLR (Poster), 3, 2017.
+[23] Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., and Chen, W. LoRA:
+Low-rank adaptation of large language models. In International Conference on Learning
+Representations, 2022. URL https://openreview.net/forum?id=nZeVKeeFYf9.
+[24] Hu, Z., Lan, Y., Wang, L., Xu, W., Lim, E.-P., Lee, R. K.-W., Bing, L., and Poria, S. Llm-
+adapters: An adapter family for parameter-efficient fine-tuning of large language models. arXiv
+preprint arXiv:2304.01933, 2023.
+[25] Hüllermeier, E. and Waegeman, W. Aleatoric and epistemic uncertainty in machine learning:
+An introduction to concepts and methods. Machine learning, 110(3):457–506, 2021.
+[26] Jiang, A. Q., Sablayrolles, A., Mensch, A., Bamford, C., Chaplot, D. S., Casas, D. d. l., Bressand,
+F., Lengyel, G., Lample, G., Saulnier, L., et al. Mistral 7b. arXiv preprint arXiv:2310.06825,
+2023.
+[27] Kadavath, S., Conerly, T., Askell, A., Henighan, T., Drain, D., Perez, E., Schiefer, N., Hatfield-
+Dodds, Z., DasSarma, N., Tran-Johnson, E., Johnston, S., El-Showk, S., Jones, A., Elhage, N.,
+Hume, T., Chen, A., Bai, Y., Bowman, S., Fort, S., Ganguli, D., Hernandez, D., Jacobson, J.,
+Kernion, J., Kravec, S., Lovitt, L., Ndousse, K., Olsson, C., Ringer, S., Amodei, D., Brown, T.,
+Clark, J., Joseph, N., Mann, B., McCandlish, S., Olah, C., and Kaplan, J. Language models
+(mostly) know what they know, 2022.
+[28] Kapoor, S., Gruver, N., Roberts, M., Collins, K., Pal, A., Bhatt, U., Weller, A., Dooley, S.,
+Goldblum, M., and Wilson, A. G. Large language models must be taught to know what they
+don’t know. arXiv preprint arXiv:2406.08391, 2024.
+[29] Karush, W. Minima of functions of several variables with inequalities as side constraints. M. Sc.
+Dissertation. Dept. of Mathematics, Univ. of Chicago, 1939.
+[30] Khan, M., Nielsen, D., Tangkaratt, V., Lin, W., Gal, Y., and Srivastava, A. Fast and scalable
+bayesian deep learning by weight-perturbation in adam. In International conference on machine
+learning, pp. 2611–2620. PMLR, 2018.
+[31] Kingma, D. P. and Ba, J. Adam: A method for stochastic optimization. arXiv preprint
+arXiv:1412.6980, 2014.
+[32] Kjeldsen, T. H. A contextualized historical analysis of the kuhn–tucker theorem in nonlinear
+programming: the impact of world war ii. Historia mathematica, 27(4):331–361, 2000.
+[33] Klema, V. and Laub, A. The singular value decomposition: Its computation and some applica-
+tions. IEEE Transactions on automatic control, 25(2):164–176, 1980.
+12
+
+=== PAGE 13 ===
+[34] Knoblauch, J., Jewson, J., and Damoulas, T. Generalized variational inference: Three arguments
+for deriving new posteriors. arXiv preprint arXiv:1904.02063, 2019.
+[35] Kopiczko, D. J., Blankevoort, T., and Asano, Y. M. Vera: Vector-based random matrix adaptation.
+arXiv preprint arXiv:2310.11454, 2023.
+[36] Krishnan, R., Esposito, P., and Subedar, M. Bayesian-torch: Bayesian neural network layers
+for uncertainty estimation. https://github.com/IntelLabs/bayesian-torch, January
+2022. URL https://doi.org/10.5281/zenodo.5908307.
+[37] Kuhn, H. W. and Tucker, A. W. Nonlinear programming. In Berkeley Symposium on Math-
+ematical Statistics and Probability, pp. 481–492. Berkeley: University of California Press,
+1951.
+[38] Kuhn, L., Gal, Y., and Farquhar, S. Semantic uncertainty: Linguistic invariances for uncertainty
+estimation in natural language generation. In The Eleventh International Conference on Learning
+Representations, 2023.
+[39] Lakshminarayanan, B., Pritzel, A., and Blundell, C. Simple and scalable predictive uncertainty
+estimation using deep ensembles. Advances in neural information processing systems, 30, 2017.
+[40] Lin, S., Hilton, J., and Evans, O. Teaching models to express their uncertainty in words.
+Transactions on Machine Learning Research, 2022.
+[41] Meng, F., Wang, Z., and Zhang, M. Pissa: Principal singular values and singular vectors
+adaptation of large language models. arXiv preprint arXiv:2404.02948, 2024.
+[42] Mihaylov, T., Clark, P., Khot, T., and Sabharwal, A. Can a suit of armor conduct electricity?
+a new dataset for open book question answering. In Riloff, E., Chiang, D., Hockenmaier, J.,
+and Tsujii, J. (eds.), Proceedings of the 2018 Conference on Empirical Methods in Natural
+Language Processing, pp. 2381–2391, Brussels, Belgium, October-November 2018. Association
+for Computational Linguistics. doi: 10.18653/v1/D18-1260. URL https://aclanthology
+.org/D18-1260.
+[43] Milne,
+T.
+Piecewise strong convexity of neural networks.
+In Wallach,
+H.,
+Larochelle, H., Beygelzimer, A., d'Alché-Buc, F., Fox, E., and Garnett, R. (eds.), Ad-
+vances in Neural Information Processing Systems, volume 32. Curran Associates, Inc.,
+2019.
+URL https://proceedings.neurips.cc/paper_files/paper/2019/file/b
+33128cb0089003ddfb5199e1b679652-Paper.pdf.
+[44] Min, S., Lyu, X., Holtzman, A., Artetxe, M., Lewis, M., Hajishirzi, H., and Zettlemoyer, L.
+Rethinking the role of demonstrations: What makes in-context learning work? arXiv preprint
+arXiv:2202.12837, 2022.
+[45] Naeini, M. P., Cooper, G., and Hauskrecht, M. Obtaining well calibrated probabilities using
+bayesian binning. In Proceedings of the AAAI conference on artificial intelligence, volume 29,
+2015.
+[46] Neal, R. M. Bayesian learning for neural networks, volume 118. Springer Science & Business
+Media, 2012.
+[47] Nikitin, A., Kossen, J., Gal, Y., and Marttinen, P. Kernel language entropy: Fine-grained
+uncertainty quantification for llms from semantic similarities. arXiv preprint arXiv:2405.20003,
+2024.
+[48] OpenAI. Introducing chatgpt. [online]. available: https://openai.com/blog/chatgpt.
+2022.
+[49] Radford, A., Wu, J., Child, R., Luan, D., Amodei, D., Sutskever, I., et al. Language models are
+unsupervised multitask learners. OpenAI blog, 1(8):9, 2019.
+[50] Sakaguchi, K., Bras, R. L., Bhagavatula, C., and Choi, Y. Winogrande: an adversarial winograd
+schema challenge at scale. Commun. ACM, 64(9):99–106, aug 2021. ISSN 0001-0782. doi:
+10.1145/3474381. URL https://doi.org/10.1145/3474381.
+13
+
+=== PAGE 14 ===
+[51] Sengupta, A., Seth, V., Pathak, A., Verma, A., Raman, N., Gopalakrishnan, S., Chatterjee, N.,
+and Chakraborty, T. Robust and efficient fine-tuning of llms with bayesian reparameterization
+of low-rank adaptation. arXiv preprint arXiv:2411.04358, 2024.
+[52] Tian, K., Mitchell, E., Zhou, A., Sharma, A., Rafailov, R., Yao, H., Finn, C., and Manning, C.
+Just ask for calibration: Strategies for eliciting calibrated confidence scores from language mod-
+els fine-tuned with human feedback. In Bouamor, H., Pino, J., and Bali, K. (eds.), Proceedings
+of the 2023 Conference on Empirical Methods in Natural Language Processing, pp. 5433–5442,
+Singapore, December 2023. Association for Computational Linguistics. doi: 10.18653/v1/2023.
+emnlp-main.330. URL https://aclanthology.org/2023.emnlp-main.330.
+[53] Tierney, L. and Kadane, J. B. Accurate approximations for posterior moments and marginal
+densities. Journal of the american statistical association, 81(393):82–86, 1986.
+[54] Touvron, H., Lavril, T., Izacard, G., Martinet, X., Lachaux, M.-A., Lacroix, T., Rozière, B.,
+Goyal, N., Hambro, E., Azhar, F., et al. Llama: Open and efficient foundation language models.
+arXiv preprint arXiv:2302.13971, 2023.
+[55] Touvron, H., Martin, L., Stone, K., Albert, P., Almahairi, A., Babaei, Y., Bashlykov, N., Batra,
+S., Bhargava, P., Bhosale, S., et al. Llama 2: Open foundation and fine-tuned chat models. arXiv
+preprint arXiv:2307.09288, 2023.
+[56] Wang, H. and Yeung, D.-Y. Towards bayesian deep learning: A framework and some existing
+methods. IEEE Transactions on Knowledge and Data Engineering, 28(12):3395–3408, 2016.
+[57] Wang, H., Shi, X., and Yeung, D.-Y. Natural-parameter networks: A class of probabilistic
+neural networks. Advances in neural information processing systems, 29, 2016.
+[58] Wang, H., Tan, S., Hong, Z., Zhang, D., and Wang, H. Variational language concepts for
+interpreting foundation language models. In Al-Onaizan, Y., Bansal, M., and Chen, Y.-N.
+(eds.), Findings of the Association for Computational Linguistics: EMNLP 2024, pp. 8645–
+8671, Miami, Florida, USA, November 2024. Association for Computational Linguistics. doi:
+10.18653/v1/2024.findings-emnlp.505. URL https://aclanthology.org/2024.findin
+gs-emnlp.505/.
+[59] Wang, H., Tan, S., and Wang, H. Probabilistic conceptual explainers: trustworthy conceptual
+explanations for vision foundation models. In Proceedings of the 41st International Conference
+on Machine Learning, ICML’24. JMLR.org, 2024.
+[60] Wang, H., Xiao, Z., Li, Y., Wang, S., Chen, G., and Chen, Y. Milora: Harnessing minor singular
+components for parameter-efficient llm finetuning. arXiv preprint arXiv:2406.09044, 2024.
+[61] Wang, X., Aitchison, L., and Rudolph, M. Lora ensembles for large language model fine-tuning,
+2023.
+[62] Wang, Y., Shi, H., Han, L., Metaxas, D., and Wang, H. Blob: Bayesian low-rank adaptation by
+backpropagation for large language models. arXiv preprint arXiv:2406.11675, 2024.
+[63] Wei, J., Bosma, M., Zhao, V. Y., Guu, K., Yu, A. W., Lester, B., Du, N., Dai, A. M., and Le,
+Q. V. Finetuned language models are zero-shot learners. arXiv preprint arXiv:2109.01652,
+2021.
+[64] Wei, J., Tay, Y., Bommasani, R., Raffel, C., Zoph, B., Borgeaud, S., Yogatama, D., Bosma,
+M., Zhou, D., Metzler, D., et al. Emergent abilities of large language models. arXiv preprint
+arXiv:2206.07682, 2022.
+[65] Xiong, M., Hu, Z., Lu, X., Li, Y., Fu, J., He, J., and Hooi, B. Can llms express their uncertainty?
+an empirical evaluation of confidence elicitation in llms. arXiv preprint arXiv:2306.13063,
+2023.
+[66] Yadkori, Y. A., Kuzborskij, I., György, A., and Szepesvári, C. To believe or not to believe your
+llm. arXiv preprint arXiv:2406.02543, 2024.
+14
+
+=== PAGE 15 ===
+[67] Yang, A. X., Robeyns, M., Wang, X., and Aitchison, L. Bayesian low-rank adaptation for large
+language models. arXiv preprint arXiv:2308.13111, 2023.
+[68] Zhang, Q., Chen, M., Bukharin, A., Karampatziakis, N., He, P., Cheng, Y., Chen, W., and Zhao,
+T. Adalora: Adaptive budget allocation for parameter-efficient fine-tuning. arXiv preprint
+arXiv:2303.10512, 2023.
+[69] Zhang, S., Fan, X., Chen, B., and Zhou, M. Bayesian attention belief networks. In International
+Conference on Machine Learning, pp. 12413–12426. PMLR, 2021.
+[70] Zhao, Z., Wallace, E., Feng, S., Klein, D., and Singh, S. Calibrate before use: Improving
+few-shot performance of language models. In International conference on machine learning,
+pp. 12697–12706. PMLR, 2021.
+15
+
+=== PAGE 16 ===
+Appendix
+In Appendix A, we present the full algorithmic description of TFB. In Appendix B, we present the
+limitations of TFB. Next, in Appendix C, we present a more detailed introduction to recent advances
+of Bayesian Low-Rank Adaptation. In Appendix D, we provide detailed proofs for all theorems
+presented in the main paper. In Appendix E, we describe our experimental methodology. Finally, in
+Appendix F, we present additional empirical results, including:
+• a visual study demonstrating TFB functions as a general Bayesian Neural Network (Ap-
+pendix F.1),
+• test-time sample size analysis (Appendix F.2),
+• anchor dataset size analysis (Appendix F.3),
+• TFB with unlabeled test data as the anchor data (Appendix F.4),
+• TFB with non-NLL evaluation metrics (Appendix F.5),
+• TFB with other single-parameter variational distribution families (Appendix F.6),
+• TFB with other LLM backbones than Llama3.1-8B (Appendix F.7),
+• TFB with other PEFT methods than LoRA (Appendix F.8),
+• improving inference-time efficiency of TFB with last-layer Bayesianization (Appendix F.9),
+and
+• the full results on a widely used LLM architecture Llama2-7B (Appendix F.10).
+A
+TFB: Algorithm
+Algorithm 1 Training-Free Bayesianization (TFB)
+input D: Anchor Dataset;
+{B, A}: Low-Rank Component;
+l: Model Evaluation Metric;
+ϵ: Performance Change Tolerance;
+[σqmin, σqmax]: search range of σq.
+1: Evaluate the original performance: p0 ←l(D|B, A).
+2: Singular Value Decomposition on B:
+U, diag(d), V ←SVD(B).
+▷Eqn. 4.
+3: Get an equivalent pair of the low-rank component:
+B′ ←U diag(d); A′ ←V ⊤A.
+▷Eqn. 5.
+4: while σq not converged do
+5:
+σq ←(σqmax+σqmin)/2.
+6:
+Calculate the standard deviation matrix Ωfor A′:
+Ωij = σq/di.
+▷Eqn. 7.
+7:
+Evaluate the performance:
+p ←l(D|B′, A′, Ω).
+8:
+if |p −p0| < ϵ then
+9:
+σqmin ←σq.
+10:
+else
+11:
+σqmax ←σq.
+12:
+end if
+13: end while
+output {B′, A′, Ω}: Bayesianized Low-Rank Adapter.
+B
+Broader Impact and Limitations
+Broader Impact.
+This research advances methods for making large language models more trustwor-
+thy and reliable through improved uncertainty estimation. While we focus on language models, the
+fundamental principles of our framework can enhance uncertainty quantification across the broader
+machine learning field. This wider applicability creates opportunities for improving model reliability
+and safety across diverse applications. To the best of our knowledge, there are no ethical or other
+concerns that need to be addressed.
+16
+
+=== PAGE 17 ===
+Limitations.
+TFB is subject to several limitations. First, our approach relies on the availability of
+an anchor dataset for determining search range and stopping criteria. Although this dataset doesn’t
+require supervision or prior use in LoRA training, its quality and representativeness could impact the
+effectiveness of uncertainty estimation. Second, by constraining the family of full-weight posteriors
+to low-rank isotropic Gaussian distributions, TFB may not capture more complex uncertainty patterns
+that could be present in the data. At first blush, this seems to imply a trade-off between computational
+efficiency and model expressiveness. However, in practice, the trade-off may not be necessary as
+TFB can often enjoy both computational efficiency and model expressiveness, getting the best of both
+worlds. Given TFB’s proven effectiveness and inherent simplicity, we recommend implementing TFB
+as the initial approach when developing reliable LLMs with existing LoRA adapters. If TFB fails to
+meet specific requirements, practitioners can then consider alternative expensive Bayesian methods.
+Finally, while we have demonstrated the effectiveness of TFB in various settings, its performance in
+more complex generation tasks requires further investigation. Future work could explore extending
+the framework to handle more sophisticated language generation scenarios and broader applications.
+C
+Related Work
+Bayesian Low-Rank Adaptation.
+The Bayesian framework provides a powerful approach for
+capturing and estimating uncertainty by defining prior distributions and approximating posterior
+distributions over the parameter space [46, 21, 14, 56, 18]. However, modeling parameter distri-
+butions across the entire parameter space during fine-tuning introduces significant computational
+overhead [13, 69]. To address this challenge, recent research has explored combining Bayesian
+methods with Parameter-Efficient Fine-Tuning (PEFT) techniques to improve the efficiency of uncer-
+tainty estimation. Several notable approaches have emerged in this direction. Wang et al. [61] and
+Balabanov & Linander [4] demonstrate improved performance by training multiple LoRA modules
+and ensemble their predictions during inference. Taking a different approach, Yang et al. [67] ap-
+plies a Kronecker-factorized Laplace approximation to fine-tuned LoRA parameters. More recently,
+BLoB [62] advances the field by simultaneously estimating both the mean and covariance of LLM
+parameters within a single fine-tuning stage, leading to substantial performance improvements. Our
+proposed training-free Bayesianization represents a significant departure from these existing methods.
+Unlike approaches that require re-training [14, 61, 4, 62] or rely on continued training and gradient
+estimation [67], our method achieves uncertainty estimation without any additional training steps,
+substantially improving the simplicity and efficiency for Bayesian learning of LLMs.
+D
+Proof of Theorems
+Theorem 4.1 (Equivalent Variational Distribution of the Full Weight W in TFB). With the pre-
+trained weight matrix W0 ∈Rm×n, the low-rank weight update matrix {B′ ∈Rm×r, A′ ∈Rr×n}
+transformed from the given matrices {B, A} following Eqn. 4 and 5, suppose that the variational
+distribution of A′ is Gaussian q(A′|θ) = Q
+ij N(Aij|Mij, Ω2
+ij), where M = [Mij = A′
+ij] ∈Rr×n
+is its mean and Ω= [Ωij] ∈Rr×n is the standard deviation calculated as in Eqn. 7. The equivalent
+variational distribution q(vec(W )|σq) defined on the full weight matrix W is
+q(vec(W )|σq) = N(vec(W )|µq, Σq),
+where
+µq = vec(W0 + B′M),
+Σq = σ2
+qIn ⊗
+
+Ir
+0m−r
+
+.
+(14)
+Proof. We have the following lemma from BLoB that calculates the covariance matrix of a given
+low-rank Bayesianization scheme {B, A, Ω} [62].
+Lemma D.1. With the pre-trained weight matrix W0 ∈Rm×n and the low-rank weight update matrix
+B ∈Rm×r, suppose that the variational distribution of the other low-rank update matrix A ∈Rr×n
+is Gaussian with q(A|θ = {M, Ω}) = Q
+ij N(Aij|Mij, Ω2
+ij), where M = [Mij] ∈Rr×n and
+Ω= [Ωij] ∈Rr×n are its mean and standard deviation, respectively. The equivalent variational
+17
+
+=== PAGE 18 ===
+distribution defined on the full weight matrix W is given by
+q(vec(W )|B, θ) = N(vec(W )|µq, Σq),
+where
+µq = vec(W0 + BM),
+Σq = [In ⊗B][diag(vec(Ω)2)][In ⊗B⊤].
+(15)
+Based on the assumption outlined in Eqn. 4, 5, and 7, we have the following properties about B′, M,
+and Ωof TFB:
+B′ =U diag(d),
+(16)
+Ω=[1/d, · · · , 1/d],
+(17)
+where U ⊤U = Ir, UU ⊤=
+
+Ir
+0m−r
+
+.
+(18)
+It now can be easily shown that the covariance matrix of TFB is:
+Σq = [In ⊗B′][diag(vec(Ω)2)][In ⊗B′⊤]
+(19)
+= [In ⊗B′][In ⊗diag(1/d)2][In ⊗B′⊤]
+(20)
+= In ⊗[B′ diag(σq/d)2B′⊤]
+(21)
+= In ⊗[U diag(d) diag(σq/d)2 diag(d)⊤U ⊤]
+(22)
+= σ2
+qIn ⊗
+
+Ir
+0m−r
+
+,
+(23)
+which proves that q(vec(W )) is a low-rank isotropic Gaussian distribution.
+Proposition D.1.1. The function proj(·) defined in Eqn. 3 projects the full-dimensional isotropic
+Gaussian to the low-rank subspace of LoRA. It can be formulated as
+proj(σ2
+qImn) = P (σ2
+qImn),
+(24)
+where
+P = In ⊗
+
+Ir
+0m−r
+
+.
+(25)
+Proof. By Theorem 4.1, we have
+P Imn = In ⊗
+
+Ir
+0m−r
+
+.
+(26)
+Hence it is trivial to have P = In ⊗
+
+Ir
+0m−r
+
+.
+Theorem 4.2 (TFB as Generalized Variational Inference). Suppose the evaluation metric lD(σq)
+defined following Assumption 4.1 is locally convex within the range of σq ∈[0, ϵ0). Suppose the
+approximate distribution of W given σq is defined following Theorem 4.1. Suppose we have the
+prior distribution P(vec(W )) = N(vec(W )|µp, Σp), where µp = µq = vec(W0 + B′M), and
+Σp = σ2
+pI with σp > ϵ0. Then for ∀λ > 0, ∃eϵ, s.t. the following two optimization problems
+(i) Generalized Variational Inference [7, 22, 30]
+min
+σq
+lD(σq) + λ KL[q(W |σq) ∥P(W )],
+(27)
+and (ii) Training-Free Bayesianization (TFB)
+max
+σq
+s.t.
+lD(σq) ≤eϵ,
+(28)
+are equivalent, i.e., the two optimization problems have the same optimal solution, where λ is the
+regularization coefficient of the KL-divergence.
+18
+
+=== PAGE 19 ===
+Proof. First we prove the KL divergence term is convex w.r.t. σq. For two Gaussian distributions q
+and p whose covariance matrices Σq ∈Rd×d and Σp ∈Rd×d are both full-rank, with their means as
+µq ∈Rd and µp ∈Rd, we have their KL-divergence as
+KL[q∥p] = 1
+2
+h
+log |Σp|
+|Σq| −d + tr(Σ−1
+p Σq) + (µq −µp)⊤Σ−1
+p (µq −µp)
+i
+.
+(29)
+For TFB, to avoid unbounded KL divergence, we project the original assumed Gaussian prior P into
+the same low-rank sub-space of the posterior q. We summarize the prior and variational distribution
+of the posterior as follows:
+q(vec(W )|σq) = N
+
+vec(W )|µq = vec(W0 + B′M), Σq = σ2
+qIn ⊗
+
+Ir
+0m−r
+
+,
+P(vec(W )|σp) = N
+
+vec(W )|µp = vec(W0 + B′M), Σp = σ2
+pIn ⊗
+
+Ir
+0m−r
+
+.
+(30)
+Substituting Eqn. 30 back into Eqn. 29, we have
+KL[q(vec(W )|σq)∥P(vec(W |σp))] = nr
+2
+h
+log(σ2
+p) −1 +
+n
+−log(σ2
+q) +
+σ2
+q
+σ2p
+oi
+,
+(31)
+which is convex w.r.t. σq and the global minimum of KL is achieved when σq = σp.
+With σq
+≤ϵ0, the convexity of two terms (KL and lD) holds.
+Hence we show by the
+Karush–Kuhn–Tucker theorem [32, 29, 37] that, for any given λ there exists eϵ such that the following
+two optimization problems are equivalent:
+1. Minimization of generalized variational inference in the Lagrange-form optimization
+min
+σq
+KL[q(vec(W )|σq) ∥P(vec(W )|σp)] + 1
+λlD(σq);
+(32)
+2. The constrained-form optimization corresponding to Eqn. 32
+min
+KL[q(vec(W )|σq) ∥P(vec(W )|σp)]
+s.t.
+lD(σq) ≤eϵ.
+(33)
+Since the KL term is monotonically decreasing when σq ∈[0, σp), and due to the fact that σp > ϵ0,
+the optimization in Eqn. 33 is equivalent to our final Training-Free Bayesianization (TFB):
+max
+σq
+s.t.
+lD(σq) ≤eϵ.
+(34)
+E
+Implementation Details
+E.1
+Datasets
+We provide details of the datasets used in this work, as shown in Table 7. The combined dataset
+consisting of the six commonsense reasoning tasks contains the label set of “[A, B, C, D, E, True,
+False]”.
+Table 7: Dataset Statistics. The size of the Anchor Set D is used in Table 1, 3 and 14.
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+Combined
+Size of Label Space
+2
+5
+5
+2
+4
+2
+7
+Size of Training Set
+640
+1,119
+2,251
+2,258
+4,957
+9,427
+20,652
+Size of Anchor Set D
+500 (78%)
+500 (45%)
+500 (22%)
+500 (22%)
+500 (10%)
+500 (5%)
+500 (2%)
+Size of Test Set
+1,267
+299
+570
+1,267
+500
+3,270
+7,173
+19
+
+=== PAGE 20 ===
+E.2
+Evaluation Metrics
+Negative Log-Likelihood (NLL) and Expected Calibration Error (ECE [45]) are key metrics for
+uncertainty estimation. For a model Pθ and test dataset {xn, yn}N
+n=1, NLL penalizes models that
+assign low probabilities to correct labels, and is defined as:
+NLL = 1
+N
+N
+X
+n=1
+−log Pθ(yn).
+(35)
+ECE measures the alignment between model confidence and accuracy by binning predictions:
+ECE =
+M
+X
+m=1
+|Bm|
+n
+|acc(Bm) −conf(Bm)| ,
+(36)
+where acc(Bm)
+=
+1/|Bm| P
+i∈Bm 1(byi = yi) is the average accuracy and conf(Bm)
+=
+1/|Bm| P
+i∈Bm P(byi) is the average confidence in bin Bm. We use bin size |Bm| = 15 throughout
+this paper.
+E.3
+Searched σq of TFB
+We report the searched σ∗
+q using Algorithm 1 in Table 8, where the reported values are the mean
+values of three random seeds.
+Table 8: Searched σ∗
+q of TFB using Algorithm 1.
+Base Model
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+MLE
+0.004500
+0.003917
+0.004500
+0.004354
+0.003771
+0.004063
+MAP
+0.004500
+0.003479
+0.003188
+0.004208
+0.003917
+0.005083
+BLoB-Mean
+0.005813
+0.005229
+0.005229
+0.006250
+0.006250
+0.005958
+E.4
+Bayesianization (Training)
+Shared Configuration.
+We report the mean and standard deviation of all experimental results
+calculated over three random seeds. For all training processes in our experiments, we employ the
+AdamW optimizer. The learning rate follows a linear decay schedule with a warmup ratio of 0.06
+and a maximum value of 2e −4. The batch size is set to 4, and the maximum sentence length is
+limited to 300 tokens. The LoRA configuration includes LoRA α = 16 and LoRA r = 8. PiSSA [41]
+follows the exact same configuration as the LoRA’s. For VeRA [35], due to its characteristic of shared
+weights across different layers which enables higher-rank setting with the same memory efficiency,
+we set its rank to r = 256 and learning rate to 5e −3 for the MLE training on the combined dataset.
+Baseline Configuration.
+The baseline configuration mainly follows BLoB [62]. MLE follows
+the standard LoRA implementation. For MAP, we implement it with a weight decay rate of 1e −5.
+MCD consists of an ensemble of 10 LoRAs with a dropout rate of p = 0.1. For ENS, we fine-tune 3
+LoRAs independently and combine them by averaging their logits during evaluation. We implement
+LAP and apply it to the MAP checkpoints. For BBB and BLoB, we use the default settings from
+Bayesian-Torch library [36], applying Bayesianization only to the A matrix. During training, the
+number of samples is set to K = 1 for both BBB and BLoB. At test time, we use N = 10 samples,
+matching the configuration of TFB.
+TFB Configuration.
+We randomly sample unlabeled training data points to construct the anchor
+dataset D = {xi, byi}i∈[M] where byi is the pseudo-label generated by the given LoRA adapter before
+Bayesianization; the anchor dataset size M = 500 is fixed for all the datasets. We use NLL as the
+metric l and set the performance change tolerance ϵ to 0.3% of relative performance change for all
+the datasets. To determine the optimal σ∗
+q, we perform a 5-step binary search with the initial range of
+[0.001, 0.015] using Algorithm 1. Similar to the other baseline methods, the final results of TFB are
+reported as averages across three random seeds using σ∗
+q.
+20
+
+=== PAGE 21 ===
+150
+100
+50
+0
+50
+100
+150
+200
+q = 0.0, [(YMLE
+[YTFB])2] = 0.00
+Data
+MLE
+True
+TFB
+±1 STD
+q = 0.1, [(YMLE
+[YTFB])2] = 0.06
+q = 0.3, [(YMLE
+[YTFB])2] = 0.74
+4
+2
+0
+2
+4
+150
+100
+50
+0
+50
+100
+150
+200
+q = 0.6, [(YMLE
+[YTFB])2] = 7.46
+4
+2
+0
+2
+4
+q = 1.0, [(YMLE
+[YTFB])2] = 13.07
+4
+2
+0
+2
+4
+q = 1.5, [(YMLE
+[YTFB])2] = 160.65
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+X
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Y
+Figure 2: Uncertainty estimation of TFB on a toy regression task. The true cubic function y = x3
+(GREEN) and noisy training samples (GRAY) are shown alongside predictions from a deterministic
+MLP baseline (RED) and our TFB (BLUE). The blue shaded region represents ±1 standard deviation
+from TFB predictions with σq = 1.0. TFB effectively captures predictive uncertainty, showing low
+variance in data-dense regions (x ∈[0, 2]) and increasing uncertainty for inputs outside the training
+distribution (x /∈[−4, 4]), with uncertainty proportional to distance from the training domain.
+F
+Additional Experimental Results
+We present additional experimental results in this section. Due to space constraints (and large table
+size), we defer several detailed tables to the end of this section rather than presenting them alongside
+the corresponding analyses.
+F.1
+TFB as a General Bayesian Neural Network: A Visual Study
+We demonstrate that TFB functions as a general Bayesian Neural Network (beyond its application to
+the LoRA adapters of LLMs) by evaluating its uncertainty estimation capabilities on a toy regression
+dataset, as illustrated in Fig. 2. We follow the regression task framework [21, 57] with the following
+specifications:
+• Input Features: {xi ∼U[−4, 4]}i∈[20] uniformly sampled from the interval [−4, 4].
+• True Function: y = x3 (plotted in GREEN).
+• Noisy Labels: yi = x3
+i + 9 · ϵi where ϵi ∼N(0, 1), representing the true function with
+added Gaussian noise. These data points appear as GRAY crosses.
+• MLE Baseline: A two-layer MLP with 16 hidden neurons fit to the sampled dataset,
+providing a deterministic baseline without uncertainty quantification. The MLE predictions
+are shown in RED.
+• MLE Training Configuration: Adam optimizer [31] with learning rate 0.1, trained for
+1000 steps until convergence.
+• TFB Implementation: We Bayesianize the MLE baseline using TFB with full-rank noise,
+defining the variational distribution as q(W |W0, σq) = Q
+ij N(Wij|W0,ij, σ2
+q). For in-
+ference, we draw N = 10 samples from the variational weight distribution and plot the
+average prediction as a BLUE curve. The shaded region represents ±1 standard deviation
+of the sampled predictions. We evaluate multiple settings of σq ∈[0.1, 0.3, 0.6, 1.0, 1.5]
+and report the average squared predictive difference between TFB and MLE in the figure.
+21
+
+=== PAGE 22 ===
+100
+101
+102
+#Samples
+74
+75
+76
+77
+78
+ACC (%)
+ACC (%) vs. #Samples
+100
+101
+102
+#Samples
+6
+8
+10
+12
+14
+16
+18
+ECE (%)
+ECE (%) vs. #Samples
+100
+101
+102
+#Samples
+0.5
+0.6
+0.7
+0.8
+0.9
+1.0
+NLL
+NLL vs. #Samples
+Figure 3: Performance of test-time scaling for TFB with varying numbers of samples N. The
+shaded region denotes the standard deviation across three random seeds. While larger N generally
+yields better performance, our choice of N = 10 provides a favorable trade-off between accuracy
+and efficiency at test time.
+As Fig. 2 demonstrates, with an appropriately calibrated standard deviation of the approximate
+posterior (σq = 1.0 in this case), TFB effectively captures predictive uncertainty: in regions with
+dense data sampling (x ∈[0, 2]), TFB produces low predictive uncertainty; conversely, for inputs
+outside the training domain (x /∈[−4, 4]), the predictive uncertainty increases proportionally with
+distance from the training distribution.
+F.2
+Test-Time Sample Size Analysis
+Increasing the number of samples generally yields more accurate estimates of the expected output,
+thereby improving model performance in terms of ECE and NLL. We ran additional experiments
+and report TFB’s performance for sample sizes ranging from N = 0 (reduced to BLoB-Mean)
+to N = 160 on the WG-S dataset [50] in Fig. 3. Each experiment is repeated three times with
+different random seeds on Llama3.1-8B.
+As shown Fig. 3, increasing the number of samples at test time generally improves the alignment
+between the Monte Carlo estimates and the expectations in theory, leading to better uncertainty
+estimation. Our choice of N = 10 samples in the paper balances performance and test-time efficiency:
+it achieves significant improvement in ECE and NLL while introducing acceptable computational
+overhead. The performance gap between this setting and extremely large N is also mild.
+F.3
+Anchor Dataset Size Analysis
+We present the performance of BLoB-Mean + TFB on the ARC-Easy dataset with varying
+anchor dataset sizes ranging from 100 to 2000 in Figure 4. Initially, we hypothesized a negative
+correlation between the performance variance and the anchor dataset size. However, as shown in the
+figure, across experiments with three different random seeds, neither the performance variance nor
+the average performance exhibits a significant correlation with the anchor dataset size. This suggests
+that TFB is robust to the size of the anchor dataset.
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+Anchor Dataset Size
+91.4
+91.6
+91.8
+92.0
+92.2
+92.4
+92.6
+92.8
+Accuracy
+Accuracy (%)
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+Anchor Dataset Size
+2
+3
+4
+5
+6
+ECE
+ECE (%)
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+Anchor Dataset Size
+0.21
+0.22
+0.23
+0.24
+0.25
+NLL
+NLL
+Figure 4: Performance of BLoB-Mean + TFB with different size of anchor dataset on the ARC-
+Easy dataset. The shaded area represents the standard deviation of results across three random seeds,
+indicating that TFB is not sensitive to the size of the anchor dataset.
+22
+
+=== PAGE 23 ===
+F.4
+TFB Beyond Training Data as Anchor Dataset
+In this section, we designate a portion of the unlabeled testing dataset as the anchor dataset, simulating
+a scenario where partial user input is accessible. The anchor dataset size remains fixed at 500 across
+all datasets. As illustrated in Table 10, the performance variation across different data sources for
+the anchor dataset is minimal, indicating that the choice of data source for the anchor dataset has
+negligible impact.
+F.5
+TFB Beyond the NLL Metric
+We report the additional results of TFB when using Accuracy (ACC) as the evaluation metrics
+l in Table 9. In our implementation, we adopt the change ratio of classification results as an
+accuracy-based evaluation metric (lACC) for the unsupervised anchor dataset. Comparing the two
+evaluation metrics (lACC vs lNLL) in Table 9, we observe comparable performance across all datasets.
+In some cases, accuracy-based evaluation (lACC) even yields slightly better results. For instance,
+BLoB-Mean+TFB achieves lower ECE on several datasets when using lACC. However, we adopt NLL
+as the primary evaluation metric in Table 1 since it better aligns with our theoretical framework in
+Theorem 4.2.
+F.6
+TFB Beyond the Low-Rank Isotropic Gaussians
+In Sec. 5.4, we compare TFB with two alternative Gaussian distribution families that are controlled
+by a single parameter σq:
+• Full-Rank Isotropic Gaussian (FR): given σq, the FR’s variational distribution of the weight
+matrix q(vec(W )) = N(vec(W )|µq, Σq) where µq = W0 + BA (same as TFB) and
+Σq = σ2
+qImn is full-rank.
+• Constant Standard Deviation Matrix (C-STD): given σq, the C-STD’s variational distribution
+of the weight matrix q(vec(W )) = N(vec(W )|µq, Σq) where µq = W0 + BA (same as
+TFB) and Σq = σ2
+qIn ⊗[BB⊤].
+C-STD’s covariance matrix Σq is derived through Lemma D.1:
+Σq = [In ⊗B][diag(vec(Ω)2)][In ⊗B⊤]
+(37)
+= [In ⊗B][σ2
+qIrn][In ⊗B⊤]
+(38)
+= σ2
+q[In ⊗B][In ⊗B⊤]
+(39)
+= σ2
+qIn ⊗[BB⊤].
+(40)
+This depends on B and thus varies for equivalent LoRA parameterizations B, A of the same ∆W .
+We report the additional results comparing TFB with other approximate families Gaussians
+(FR and C-STD as discussed in Sec. 5.4) when using Accuracy as the evaluation metrics l
+in Table 11. When the evaluation metric is set to Accuracy, the advantage of TFB becomes more
+significant compared to the results shown in Table 3. TFB with low-rank isotropic Gaussian as the
+variational distribution demonstrates superior calibration performance compared to both FR and
+C-STD variants while maintaining competitive accuracy. For ECE, TFB achieves better results across
+most datasets, with notable improvements on in-distribution tasks: 8.78% on WG-S (vs. 12.06%
+for FR and 11.61% for C-STD) and 1.28% on BoolQ (vs. 3.26% for FR and 2.65% for C-STD).
+Similarly for NLL, TFB consistently outperforms or matches the baseline variants, particularly on
+WG-S (0.55 vs. 0.63 for FR and 0.61 for C-STD) while preserving comparable accuracy scores.
+These results suggest that TFB’s approach to variance modeling is more effective than both full-rank
+isotropic and constant standard deviation alternatives.
+F.7
+TFB Beyond the Llama3.1-8B Backbone
+We report the detailed performance of TFB applied to various LLM backbones in Table 12.
+While the baseline MLE is typically trained for 2 epochs (shown with each backbone name), we
+also report results with reduced training (1 epoch) for comparison. Although training with fewer
+steps (early stopping) can effectively reduce model overconfidence, it typically leads to performance
+degradation.
+23
+
+=== PAGE 24 ===
+The results demonstrate that TFB consistently improves model calibration across different backbones
+while maintaining competitive accuracy. Specifically, for Llama2-7B, TFB reduces the ECE from
+4.50% to 1.24% on the combined dataset while preserving the accuracy (81.32% vs 81.41%). Sim-
+ilar improvements are observed with Llama3-8B, Llama3.1-8B, and Mistral-7B-v0.3, where TFB
+achieves better calibration than both the full training and early stopping baselines without sacrificing
+performance, suggesting its effectiveness as a general approach for enhancing LLM calibration.
+F.8
+TFB Beyond the Naive LoRA
+We report the detailed performance of TFB applied to various LoRA variants in Table 13. The
+baseline models are trained for 2 epochs using pre-trained Llama3.1-8B on the concatenated dataset
+of six commonsense reasoning tasks. Specifically, we consider the two LoRA variants:
+• VeRA [35]: Uses shared low-rank matrices B and A across layers, with layer-specific
+trainable scalar vector d and bias vector b. Concretely, the parameterization of VeRA’s
+updated weight matrix W is modeled as:
+W = W0 + ∆W = W0 + [diag(b)]B[diag(d)]A.
+(41)
+Hence after the fine-tuning of VeRA, we can easily regroup the weight matrices into {B′ =
+[diag(b)]B[diag(d)], A′ = A}, and apply the TFB Bayesianization scheme illustrated in
+Algorithm 1.
+• PiSSA [41]: Employs an alternative initialization scheme while maintaining LoRA’s param-
+eterization and training procedure. Hence the TFB process for PiSSA is trivial.
+The results in Table 13 show that TFB consistently improves calibration across different LoRA variants
+while preserving model performance. Notably, when applied to the standard LoRA, TFB significantly
+reduces the ECE from 4.74% to 1.05% on the combined dataset with minimal impact on accuracy
+(86.45% vs 86.70%). Similar improvements are observed with VeRA and PiSSA variants, where
+TFB achieves better calibration (reducing ECE to 1.44% and 1.17% respectively) while maintaining
+comparable accuracy levels. These results demonstrate that TFB can effectively enhance model
+calibration across different LoRA architectures without compromising their performance.
+F.9
+Improving the Inference-Time Efficiency of TFB
+We report the detailed performance of last-layer TFB (LL TFB) in Table 14. As indicated in the
+table, with only N = 10 samples, last-layer Bayesianization provides a less effective uncertainty
+estimation compared to full-model Bayesianization. However, increasing the number of samples
+to N = 100 significantly enhances the posterior estimation, allowing last-layer Bayesianization to
+achieve better accuracy. This improvement further allows it to outperform the full-model Bayesian-
+ization in terms of NLL across most datasets.
+F.10
+Additional Results on Llama2-7B
+We report the detailed performance of TFB applied to the Llama2-7B pre-trained weights in
+Table 15. The performance change tolerance ϵ is set adaptively to either 1% or 0.5%, depending
+on the checkpoint’s overfitting characteristics. To determine the optimal σ∗
+q, we conduct parallel
+experiments with eight values of σq ∈[0.01, 0.015, 0.02, 0.025, 0.03, 0.035, 0.04, 0.05] using a single
+random seed. We construct an approximate function bσq(p) through piecewise linear interpolation of
+the observed performance and estimate σ∗
+q ≈bσq(p0 −ϵ). Similar to other baseline methods, the final
+results of TFB are reported as averages across three random seeds using σ∗
+q.
+In-Distribution (IND) Results.
+We observed several key patterns from the IND Datasets results.
+For example, the MLE baseline shows relatively strong accuracy but suffers from high ECE values
+(e.g., 29.83% on WG-S), indicating significant overconfidence. This aligns with the common
+challenge of LLM overconfidence during conventional fine-tuning.
+TFB applied to BLoB-Mean demonstrates strong overall performance across the IND datasets,
+achieving the highest accuracy on several datasets (69.94% on WG-S, 70.72% on ARC-C, and 86.74%
+on ARC-E). More importantly, it achieves this while maintaining lower ECE values compared to
+methods like MCD and ENS, suggesting better calibrated predictions. The method also shows strong
+24
+
+=== PAGE 25 ===
+NLL performance, with values consistently among the lowest across datasets (0.62 for WG-S, 0.86
+for ARC-C).
+In summary, TFB consistently enhances the performance of baseline methods (MLE, MAP, and
+BLoB-Mean) across different evaluation scenarios, with notable improvements in both accuracy and
+calibration metrics. The improvements are particularly evident in the significant ECE reductions
+(e.g., from 29.83% to 16.26% for MLE on WG-S) while maintaining or improving accuracy, with the
+most substantial gains observed when TFB is combined with BLoB-Mean, achieving both the highest
+accuracy and lowest ECE values across most datasets.
+Out-of-Distribution (OOD) Results.
+The OOD evaluation reveals interesting patterns across both
+smaller and larger distribution shifts. For smaller shifts (ARC-C and ARC-E), BLoB-Mean with TFB
+maintains strong performance, achieving 70.38% and 80.16% accuracy respectively, while keeping
+ECE values low (12.28% and 8.07%). This suggests robust generalization under moderate distribution
+shifts.
+For larger shifts (Chem and Phy datasets), we see a more significant performance degradation
+across all methods, as expected. However, BLoB-Mean with TFB still maintains competitive per-
+formance, achieving 42.67% accuracy on Chem and 30.67% on Phy, while maintaining reasonable
+calibration metrics. The method’s NLL values (1.35 and 1.46 respectively) remain competitive with
+other approaches, indicating relatively well-calibrated uncertainty estimates even under substantial
+distribution shifts.
+Notable is the consistently strong performance of the BLoB variants (both w/ and w/o TFB) across
+different metrics and datasets, suggesting that this approach offers a robust framework for both
+in-distribution and out-of-distribution scenarios. The results demonstrate that the method successfully
+balances the trade-off between accuracy and calibration, particularly evident in the out-of-distribution
+scenarios where maintaining both aspects becomes more challenging.
+25
+
+=== PAGE 26 ===
+Table 9: Performance of different methods applied to LoRA on Llama3.1-8B pre-trained
+weights, where Accuracy (ACC) and Expected Calibration Error (ECE) are reported in percentages.
+“TF?” denotes whether a method is Training-Free. The evaluation is done across six common-sense
+reasoning tasks with a shared hyper-parameter setting after fine-tuning of 5 epochs . We sample
+N = 10 during inference in all sampling-based methods including BLoB [62] and TFB. Rows with
+shading indicate training-free Bayesianization methods that use a pre-trained LoRA as their mean.
+For TFB, we randomly sample a subset of the training data without labels as the anchor dataset
+D. For accuracy-based evaluation (lACC), we set the performance drop tolerance to ϵ = 1%. For
+NLL loss (lNLL), we use the same settings as in Table 1. “↑” and “↓” indicate that higher and lower
+values are preferred, respectively. Boldface and underlining denote the best and the second-best
+performance, respectively.
+Metric
+Method
+TF?
+In-Distribution Datasets
+Out-of-Distribution Datasets (OBQA→X)
+Small Shift
+Large Shift
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+ARC-C
+ARC-E
+Chem
+Phy
+ACC (↑)
+MCD
+✗
+78.03±0.61 81.64±1.79 91.37±0.38 83.18±0.84 87.20±1.02 89.93±0.16 81.42±1.38 87.27±0.84 47.92±2.25 46.53±0.49
+ENS
+✗
+78.82±0.52 82.55±0.42 91.84±0.36 83.99±0.74 87.37±0.67 90.50±0.14 79.62±0.57 86.56±0.60 49.65±3.22 44.44±1.96
+LAP
+BP
+76.05±0.92 79.95±0.42 90.73±0.08 82.83±0.85 87.90±0.20 89.36±0.52 81.08±1.20 87.21±1.20 48.26±3.93 46.18±1.30
+MLE
+-
+77.87±0.54 81.08±0.48 91.67±0.36 82.30±0.53 87.90±0.87 89.58±0.26 81.48±2.41 86.83±0.87 45.83±0.85 42.36±1.77
++ TFB (lACC)
+✓
+76.40±0.13 82.00±0.33 91.39±0.34 82.37±0.59 88.07±0.52 89.66±0.19 10.66±1.03
+6.44±1.14
+23.59±1.74 26.90±4.47
++ TFB (lNLL)
+✓
+77.44±0.30 82.53±1.00 91.33±0.37 82.53±0.56 88.53±0.57 89.75±0.25 79.76±1.24 85.52±0.56 44.33±4.03 37.00±2.16
+MAP
+-
+76.90±0.97 81.08±2.48 91.61±0.44 82.59±0.28 85.73±0.19 90.09±0.28 79.98±0.87 86.58±0.79 43.40±4.98 38.54±3.40
++ TFB (lACC)
+✓
+76.00±1.34 82.53±1.80 91.39±0.09 82.19±0.89 86.13±0.34 89.84±0.15 79.73±1.86 86.18±1.04 42.67±3.30 36.00±3.56
++ TFB (lNLL)
+✓
+76.43±0.72 82.80±1.42 91.39±0.37 82.64±0.58 86.00±0.16 89.96±0.18 80.61±1.24 86.30±0.89 45.33±2.87 35.67±4.11
+BLoB
+✗
+76.45±0.37 82.32±1.15 91.14±0.54 82.01±0.56 87.57±0.21 89.65±0.15 79.75±0.43 87.13±0.00 42.71±3.71 44.79±6.64
+BLoB-Mean
+✗
+77.72±0.12 82.60±0.60 91.64±0.55 83.92±0.48 88.00±0.80 89.86±0.05 82.06±1.15 88.54±0.31 39.93±5.20 39.93±4.02
++ TFB (lACC)
+✓
+75.28±0.33 82.80±0.33 91.64±0.15 81.84±0.74 88.00±0.16 89.60±0.35 82.93±1.91 86.97±0.62 36.00±5.66 36.00±5.72
++ TFB (lNLL)
+✓
+77.81±0.36 83.33±0.19 91.76±0.48 83.81±0.39 87.80±0.16 90.11±0.28 82.93±1.54 87.64±0.51 39.67±7.32 37.33±6.65
+ECE (↓)
+MCD
+✗
+16.13±0.54 13.69±1.11
+6.73±0.71
+13.05±0.99
+9.76±0.71
+7.95±0.17
+13.63±1.18
+9.27±0.60
+30.91±3.57 33.08±1.40
+ENS
+✗
+14.72±0.17 13.45±1.19
+6.59±0.45
+11.17±0.92
+8.17±0.86
+7.35±0.55
+11.37±1.82
+7.21±1.13
+18.92±6.03 26.80±3.23
+LAP
+BP
+4.18±0.11
+9.26±3.08
+5.27±0.51
+3.50±0.78
+8.93±0.34
+1.93±0.22
+7.83±1.49
+7.80±1.99
+14.49±0.57 13.17±2.14
+MLE
+-
+17.02±0.46 16.35±0.68
+7.00±0.53
+13.83±0.65
+9.77±0.81
+8.69±0.21
+14.45±2.19 10.78±0.50 32.46±2.60 38.41±4.44
++ TFB (lACC)
+✓
+8.77±0.64
+9.97±0.29
+4.32±0.42
+6.10±0.46
+5.96±0.76
+5.96±0.23
+10.66±1.03
+6.44±1.14
+23.59±1.74 26.90±4.47
++ TFB (lNLL)
+✓
+12.98±0.37 11.63±0.68
+5.14±0.14
+10.01±0.70
+7.20±0.47
+7.39±0.26
+6.54±0.53
+5.69±1.64
+14.63±1.46 19.68±3.27
+MAP
+-
+18.71±0.74 15.77±1.60
+6.62±0.64
+14.26±0.92 12.19±0.55
+8.40±0.25
+16.46±0.44 11.36±0.58 34.79±3.76 38.50±2.18
++ TFB (lACC)
+✓
+11.84±0.98
+8.61±2.53
+5.19±0.43
+7.51±1.92
+8.72±0.75
+5.55±0.64
+12.19±1.63
+8.08±1.24
+27.76±3.44 31.91±3.68
++ TFB (lNLL)
+✓
+14.95±0.65 11.27±2.53
+5.76±0.63
+10.97±1.19
+9.70±0.69
+6.86±0.31
+13.25±0.95
+9.22±0.91
+27.21±2.62 35.91±4.12
+BLoB
+✗
+9.93±0.22
+5.41±1.17
+2.70±0.87
+4.28±0.64
+2.91±0.92
+2.58±0.25
+5.61±0.40
+2.48±0.43
+16.67±0.87 12.78±4.18
+BLoB-Mean
+✗
+15.43±0.15 12.41±1.52
+4.91±0.28
+9.37±1.33
+6.44±0.15
+6.26±0.29
+11.22±0.38
+6.34±0.71
+26.65±3.06 25.40±5.40
++ TFB (lACC)
+✓
+3.04±0.12
+6.76±1.47
+4.81±1.18
+7.42±1.24
+5.26±0.71
+3.22±0.36
+6.55±1.04
+5.54±1.33
+17.00±4.71 16.65±4.33
++ TFB (lNLL)
+✓
+8.16±0.48
+6.48±0.36
+2.44±0.50
+3.83±0.43
+2.67±0.18
+3.10±0.59
+6.69±1.63
+3.61±0.87
+18.45±6.75 20.53±6.27
+NLL (↓)
+MCD
+✗
+0.83±0.01
+0.99±0.10
+0.45±0.06
+0.64±0.03
+0.62±0.08
+0.49±0.01
+1.03±0.02
+0.61±0.03
+1.91±0.18
+2.02±0.15
+ENS
+✗
+0.75±0.02
+0.80±0.11
+0.38±0.03
+0.55±0.02
+0.45±0.05
+0.42±0.05
+0.72±0.07
+0.44±0.03
+1.40±0.18
+1.50±0.13
+LAP
+BP
+0.56±0.00
+1.18±0.02
+1.04±0.01
+0.51±0.00
+0.94±0.00
+0.43±0.00
+1.17±0.01
+1.11±0.00
+1.27±0.01
+1.28±0.00
+MLE
+-
+0.88±0.04
+1.20±0.11
+0.46±0.04
+0.68±0.01
+0.61±0.06
+0.52±0.01
+1.07±0.06
+0.72±0.06
+1.91±0.16
+2.25±0.21
++ TFB (lACC)
+✓
+0.58±0.02
+0.73±0.02
+0.29±0.02
+0.46±0.01
+0.41±0.03
+0.36±0.00
+0.79±0.04
+0.49±0.05
+1.52±0.09
+1.82±0.09
++ TFB (lNLL)
+✓
+0.68±0.03
+0.85±0.02
+0.33±0.03
+0.53±0.01
+0.46±0.04
+0.42±0.00
+0.66±0.02
+0.44±0.01
+1.39±0.11
+1.49±0.05
+MAP
+-
+0.99±0.07
+1.12±0.23
+0.46±0.03
+0.74±0.07
+0.79±0.02
+0.52±0.01
+1.19±0.04
+0.83±0.06
+1.97±0.13
+2.32±0.10
++ TFB (lACC)
+✓
+0.65±0.02
+0.65±0.08
+0.35±0.03
+0.48±0.04
+0.54±0.04
+0.35±0.02
+0.88±0.03
+0.60±0.05
+1.58±0.12
+1.95±0.13
++ TFB (lNLL)
+✓
+0.77±0.05
+0.80±0.15
+0.38±0.03
+0.57±0.05
+0.61±0.03
+0.40±0.01
+0.96±0.08
+0.66±0.06
+1.69±0.16
+2.12±0.08
+BLoB
+✗
+0.58±0.00
+0.51±0.03
+0.23±0.01
+0.43±0.01
+0.34±0.01
+0.26±0.01
+0.56±0.02
+0.35±0.02
+1.34±0.04
+1.35±0.10
+BLoB-Mean
+✗
+0.74±0.02
+0.73±0.04
+0.29±0.03
+0.47±0.03
+0.37±0.02
+0.32±0.02
+0.67±0.07
+0.39±0.03
+1.53±0.13
+1.54±0.15
++ TFB (lACC)
+✓
+0.52±0.01
+0.52±0.03
+0.24±0.01
+0.45±0.01
+0.35±0.01
+0.28±0.00
+0.55±0.02
+0.37±0.01
+1.38±0.10
+1.41±0.09
++ TFB (lNLL)
+✓
+0.55±0.01
+0.53±0.04
+0.23±0.02
+0.40±0.01
+0.33±0.02
+0.27±0.01
+0.52±0.05
+0.35±0.02
+1.36±0.13
+1.46±0.11
+26
+
+=== PAGE 27 ===
+Table 10: Performance of different methods applied to LoRA on Llama3.1-8B pre-trained
+weights, where Accuracy (ACC) and Expected Calibration Error (ECE) are reported in percentages.
+(Dtrain) and (Dtest) denote the anchor dataset is randomly sampled from the training dataset and the
+testing dataset, respectively. “TF?” denotes whether a method is Training-Free. The evaluation
+is done across six common-sense reasoning tasks with a shared hyper-parameter setting after fine-
+tuning of 5 epochs . We sample N = 10 during inference in all sampling-based methods including
+BLoB [62] and TFB. Rows with shading indicate training-free Bayesianization methods that use a
+pre-trained LoRA as their mean. “↑” and “↓” indicate that higher and lower values are preferred,
+respectively. Boldface and underlining denote the best and the second-best performance, respectively.
+Metric
+Method
+TF?
+In-Distribution Datasets
+Out-of-Distribution Datasets (OBQA→X)
+Small Shift
+Large Shift
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+ARC-C
+ARC-E
+Chem
+Phy
+ACC (↑)
+MCD
+✗
+78.03±0.61 81.64±1.79 91.37±0.38 83.18±0.84 87.20±1.02 89.93±0.16 81.42±1.38 87.27±0.84 47.92±2.25 46.53±0.49
+ENS
+✗
+78.82±0.52 82.55±0.42 91.84±0.36 83.99±0.74 87.37±0.67 90.50±0.14 79.62±0.57 86.56±0.60 49.65±3.22 44.44±1.96
+LAP
+BP
+76.05±0.92 79.95±0.42 90.73±0.08 82.83±0.85 87.90±0.20 89.36±0.52 81.08±1.20 87.21±1.20 48.26±3.93 46.18±1.30
+MLE
+-
+77.87±0.54 81.08±0.48 91.67±0.36 82.30±0.53 87.90±0.87 89.58±0.26 81.48±2.41 86.83±0.87 45.83±0.85 42.36±1.77
++ TFB (Dtrain)
+✓
+77.44±0.30 82.53±1.00 91.33±0.37 82.53±0.56 88.53±0.57 89.75±0.25 79.76±1.24 85.52±0.56 44.33±4.03 37.00±2.16
++ TFB (Dtest)
+✓
+77.07±0.48 82.27±0.68 91.33±0.45 82.51±0.86 88.20±0.16 89.60±0.12 81.82±1.48 86.67±0.73 47.33±1.70 40.33±2.62
+MAP
+-
+76.90±0.97 81.08±2.48 91.61±0.44 82.59±0.28 85.73±0.19 90.09±0.28 79.98±0.87 86.58±0.79 43.40±4.98 38.54±3.40
++ TFB (Dtrain)
+✓
+76.43±0.72 82.80±1.42 91.39±0.37 82.64±0.58 86.00±0.16 89.96±0.18 80.61±1.24 86.30±0.89 45.33±2.87 35.67±4.11
++ TFB (Dtest)
+✓
+76.21±0.88 82.40±1.70 91.64±0.74 82.29±0.85 86.07±0.19 89.99±0.13 80.85±1.12 86.30±0.89 44.67±1.70 36.00±4.32
+BLoB
+✗
+76.45±0.37 82.32±1.15 91.14±0.54 82.01±0.56 87.57±0.21 89.65±0.15 79.75±0.43 87.13±0.00 42.71±3.71 44.79±6.64
+BLoB-Mean
+✗
+77.72±0.12 82.60±0.60 91.64±0.55 83.92±0.48 88.00±0.80 89.86±0.05 82.06±1.15 88.54±0.31 39.93±5.20 39.93±4.02
++ TFB (Dtrain)
+✓
+77.81±0.36 83.33±0.19 91.76±0.48 83.81±0.39 87.80±0.16 90.11±0.28 82.93±1.54 87.64±0.51 39.67±7.32 37.33±6.65
++ TFB (Dtest)
+✓
+77.65±0.65 83.20±1.18 91.94±0.09 83.41±0.62 87.73±0.38 89.71±0.06 82.93±1.47 87.15±0.34 37.67±4.50 37.00±6.48
+ECE (↓)
+MCD
+✗
+16.13±0.54 13.69±1.11
+6.73±0.71
+13.05±0.99
+9.76±0.71
+7.95±0.17
+13.63±1.18
+9.27±0.60
+30.91±3.57 33.08±1.40
+ENS
+✗
+14.72±0.17 13.45±1.19
+6.59±0.45
+11.17±0.92
+8.17±0.86
+7.35±0.55
+11.37±1.82
+7.21±1.13
+18.92±6.03 26.80±3.23
+LAP
+BP
+4.18±0.11
+9.26±3.08
+5.27±0.51
+3.50±0.78
+8.93±0.34
+1.93±0.22
+7.83±1.49
+7.80±1.99
+14.49±0.57 13.17±2.14
+MLE
+-
+17.02±0.46 16.35±0.68
+7.00±0.53
+13.83±0.65
+9.77±0.81
+8.69±0.21
+14.45±2.19 10.78±0.50 32.46±2.60 38.41±4.44
++ TFB (Dtrain)
+✓
+12.98±0.37 11.63±0.68
+5.14±0.14
+10.01±0.70
+7.20±0.47
+7.39±0.26
+6.54±0.53
+5.69±1.64
+14.63±1.46 19.68±3.27
++ TFB (Dtest)
+✓
+11.22±1.15 13.85±0.66
+5.62±0.86
+9.20±1.41
+7.40±0.60
+6.05±0.44
+13.41±0.72
+8.98±0.51
+29.72±3.01 36.22±3.50
+MAP
+-
+18.71±0.74 15.77±1.60
+6.62±0.64
+14.26±0.92 12.19±0.55
+8.40±0.25
+16.46±0.44 11.36±0.58 34.79±3.76 38.50±2.18
++ TFB (Dtrain)
+✓
+14.95±0.65 11.27±2.53
+5.76±0.63
+10.97±1.19
+9.70±0.69
+6.86±0.31
+13.25±0.95
+9.22±0.91
+27.21±2.62 35.91±4.12
++ TFB (Dtest)
+✓
+13.08±1.55 12.85±2.09
+5.03±0.44
+9.28±1.13
+9.86±0.94
+6.44±0.37
+11.07±1.54
+8.02±1.00
+24.51±3.76 33.25±5.63
+BLoB
+✗
+9.93±0.22
+5.41±1.17
+2.70±0.87
+4.28±0.64
+2.91±0.92
+2.58±0.25
+5.61±0.40
+2.48±0.43
+16.67±0.87 12.78±4.18
+BLoB-Mean
+✗
+15.43±0.15 12.41±1.52
+4.91±0.28
+9.37±1.33
+6.44±0.15
+6.26±0.29
+11.22±0.38
+6.34±0.71
+26.65±3.06 25.40±5.40
++ TFB (Dtrain)
+✓
+8.16±0.48
+6.48±0.36
+2.44±0.50
+3.83±0.43
+2.67±0.18
+3.10±0.59
+6.69±1.63
+3.61±0.87
+18.45±6.75 20.53±6.27
++ TFB (Dtest)
+✓
+7.77±0.77
+6.92±2.27
+2.98±0.67
+2.94±0.27
+3.69±0.57
+1.48±0.35
+4.91±1.21
+3.56±0.47
+17.15±3.28 16.81±5.33
+NLL (↓)
+MCD
+✗
+0.83±0.01
+0.99±0.10
+0.45±0.06
+0.64±0.03
+0.62±0.08
+0.49±0.01
+1.03±0.02
+0.61±0.03
+1.91±0.18
+2.02±0.15
+ENS
+✗
+0.75±0.02
+0.80±0.11
+0.38±0.03
+0.55±0.02
+0.45±0.05
+0.42±0.05
+0.72±0.07
+0.44±0.03
+1.40±0.18
+1.50±0.13
+LAP
+BP
+0.56±0.00
+1.18±0.02
+1.04±0.01
+0.51±0.00
+0.94±0.00
+0.43±0.00
+1.17±0.01
+1.11±0.00
+1.27±0.01
+1.28±0.00
+MLE
+-
+0.88±0.04
+1.20±0.11
+0.46±0.04
+0.68±0.01
+0.61±0.06
+0.52±0.01
+1.07±0.06
+0.72±0.06
+1.91±0.16
+2.25±0.21
++ TFB (Dtrain)
+✓
+0.68±0.03
+0.85±0.02
+0.33±0.03
+0.53±0.01
+0.46±0.04
+0.42±0.00
+0.66±0.02
+0.44±0.01
+1.39±0.11
+1.49±0.05
++ TFB (Dtest)
+✓
+0.63±0.04
+1.00±0.06
+0.36±0.05
+0.51±0.02
+0.46±0.05
+0.36±0.01
+0.83±0.06
+0.51±0.06
+1.59±0.15
+1.94±0.22
+MAP
+-
+0.99±0.07
+1.12±0.23
+0.46±0.03
+0.74±0.07
+0.79±0.02
+0.52±0.01
+1.19±0.04
+0.83±0.06
+1.97±0.13
+2.32±0.10
++ TFB (Dtrain)
+✓
+0.77±0.05
+0.80±0.15
+0.38±0.03
+0.57±0.05
+0.61±0.03
+0.40±0.01
+0.96±0.08
+0.66±0.06
+1.69±0.16
+2.12±0.08
++ TFB (Dtest)
+✓
+0.72±0.08
+0.92±0.20
+0.34±0.03
+0.51±0.03
+0.61±0.04
+0.37±0.02
+0.98±0.03
+0.66±0.08
+1.70±0.18
+2.12±0.15
+BLoB
+✗
+0.58±0.00
+0.51±0.03
+0.23±0.01
+0.43±0.01
+0.34±0.01
+0.26±0.01
+0.56±0.02
+0.35±0.02
+1.34±0.04
+1.35±0.10
+BLoB-Mean
+✗
+0.74±0.02
+0.73±0.04
+0.29±0.03
+0.47±0.03
+0.37±0.02
+0.32±0.02
+0.67±0.07
+0.39±0.03
+1.53±0.13
+1.54±0.15
++ TFB (Dtrain)
+✓
+0.55±0.01
+0.53±0.04
+0.23±0.02
+0.40±0.01
+0.33±0.02
+0.27±0.01
+0.52±0.05
+0.35±0.02
+1.36±0.13
+1.46±0.11
++ TFB (Dtest)
+✓
+0.54±0.01
+0.54±0.04
+0.24±0.01
+0.41±0.01
+0.34±0.01
+0.27±0.01
+0.54±0.03
+0.36±0.02
+1.38±0.10
+1.43±0.10
+Table 11: Performance of TFB with accuracy-based evaluation metric (l=ACC) using different
+posterior families applied to the mean of BLoB, based on Llama3.1-8B pre-trained weights.
+FR: Full-rank isotropic Gaussian noises are applied to ∆W ; C-STD: Standard deviation matrix
+Ω= [Ωij = σq] is constant. The evaluation protocol strictly follows Table 1. “↑” and “↓” indicate
+that higher and lower values are preferred, respectively. Boldface and underlining denote the best
+and the second-best performance, respectively (only for TFB variants).
+Metric
+Method
+In-Distribution Datasets
+Out-of-Distribution Datasets (OBQA→X)
+Small Shift
+Large Shift
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+ARC-C
+ARC-E
+Chem
+Phy
+ACC (↑)
+BLoB-Mean
+77.72±0.12
+82.60±0.60
+91.64±0.55 83.92±0.48
+88.00±0.80
+89.86±0.05 82.06±1.15
+88.54±0.31
+39.93±5.20
+39.93±4.02
++ TFB (FR)
+76.32±0.45 82.13±0.38 91.82±0.65 83.33±0.85 88.40±0.16 90.03±0.18 82.27±1.05 88.24±0.37 43.33±5.79 41.33±3.30
++ TFB (C-STD) 78.40±0.36 82.75±0.16 92.38±0.08 83.44±0.46 88.37±0.50 90.21±0.04 82.38±0.89 87.98±0.30 40.00±4.68
+41.67±4.12
++ TFB (Final)
+75.28±0.33 82.80±0.33 91.64±0.15 81.84±0.74 88.00±0.16 89.60±0.35 82.93±1.91 86.97±0.62 36.00±5.66
+36.00±5.72
+ECE (↓)
+BLoB-Mean
+15.43±0.15
+12.41±1.52
+4.91±0.28
+9.37±1.33
+6.44±0.15
+6.26±0.29
+11.22±0.38
+6.34±0.71
+26.65±3.06
+25.40±5.40
++ TFB (FR)
+11.49±0.35
+5.74±1.24
+3.21±0.43
+6.43±0.70
+4.22±0.14
+4.90±0.49
+8.85±1.74
+4.18±0.72
+17.63±4.29
+22.31±5.67
++ TFB (C-STD) 14.07±0.22
+9.85±1.48
+4.17±0.73
+8.94±0.50
+5.48±0.50
+5.72±0.28
+9.29±0.46
+6.13±0.41
+24.78±3.57
+24.51±2.65
++ TFB (Final)
+3.04±0.12
+6.76±1.47
+4.81±1.18
+7.42±1.24
+5.26±0.71
+3.22±0.36
+6.55±1.04
+5.54±1.33
+17.00±4.71 16.65±4.33
+NLL (↓)
+BLoB-Mean
+0.74±0.02
+0.73±0.04
+0.29±0.03
+0.47±0.03
+0.37±0.02
+0.32±0.02
+0.67±0.07
+0.39±0.03
+1.53±0.13
+1.54±0.15
++ TFB (FR)
+0.61±0.00
+0.49±0.02
+0.23±0.03
+0.43±0.02
+0.32±0.01
+0.29±0.02
+0.61±0.04
+0.35±0.02
+1.36±0.11
+1.51±0.10
++ TFB (C-STD)
+0.69±0.01
+0.59±0.05
+0.25±0.01
+0.46±0.02
+0.34±0.01
+0.31±0.01
+0.68±0.05
+0.37±0.02
+1.49±0.13
+1.45±0.13
++ TFB (Final)
+0.52±0.01
+0.52±0.03
+0.24±0.01
+0.45±0.01
+0.35±0.01
+0.28±0.00
+0.55±0.02
+0.37±0.01
+1.38±0.10
+1.41±0.09
+27
+
+=== PAGE 28 ===
+Table 12: TFB Performances with various LLM backbones [54, 55, 12, 26], where Accuracy (ACC)
+and Expected Calibration Error (ECE) are reported in percentages. The MLE training for each
+different backbone is conducted for 2 epochs on the concatenated dataset of six commonsense
+reasoning tasks, with a shared hyperparameter setting; “Fewer Epochs” represents training for 1
+epoch. We use N = 10 samples for TFB during inference and rows with shading indicate training-
+free Bayesianization methods that use a pre-trained LoRA as their mean. “↑” and “↓” indicate that
+higher and lower values are preferred, respectively. Boldface and underlining denote the best and the
+second-best performance, respectively.
+Metric
+Method
+Datasets
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+Combined
+ACC (↑)
+Llama2-7B
+72.30±0.90
+73.24±1.34
+87.66±0.81
+72.30±0.90
+83.27±1.53
+87.84±0.57
+81.41±0.64
++ Fewer Epochs
+63.85±3.68
+69.23±0.33
+86.73±0.97
+63.85±3.68
+79.67±1.55
+86.08±0.23
+76.88±1.11
++ TFB (Ours)
+72.03±0.88
+74.36±1.58
+87.31±1.14
+72.85±0.96
+83.73±0.70
+87.44±0.34
+81.32±0.51
+Llama3-8B
+81.45±0.00
+84.95±1.53
+92.63±0.93
+81.45±0.00
+88.20±0.53
+90.19±0.13
+86.93±0.09
++ Fewer Epochs
+79.08±1.18
+82.72±0.39
+92.22±0.83
+79.08±1.18
+86.07±0.90
+79.94±14.97
+82.01±5.76
++ TFB (Ours)
+81.19±0.51
+84.73±1.68
+92.98±0.80
+81.11±0.55
+87.73±0.64
+89.75±0.10
+86.61±0.20
+Llama3.1-8B
+81.24±0.05
+82.72±0.19
+92.11±1.05
+81.24±0.05
+87.80±2.03
+90.20±0.11
+86.70±0.08
++ Fewer Epochs
+78.11±0.12
+83.95±1.00
+91.17±1.17
+78.11±0.12
+85.33±0.90
+89.38±0.35
+84.96±0.22
++ TFB (Ours)
+80.66±0.70
+82.50±0.84
+91.93±1.05
+81.22±0.83
+87.73±1.29
+89.96±0.23
+86.45±0.33
+Mistral-7B-v0.3
+82.45±0.82
+84.28±1.53
+90.94±0.27
+82.45±0.82
+87.73±0.31
+89.71±0.48
+86.88±0.51
++ Fewer Epochs
+79.72±0.00
+83.95±0.33
+91.58±0.63
+79.72±0.00
+87.53±0.31
+89.20±0.20
+85.71±0.11
++ TFB (Ours)
+81.74±0.43
+84.06±1.68
+90.99±0.73
+81.74±0.75
+87.93±0.42
+89.71±0.32
+86.64±0.28
+ECE (↓)
+Llama2-7B
+9.17±0.74
+9.37±1.27
+2.65±0.16
+9.17±0.74
+5.54±0.66
+1.59±0.49
+4.50±0.37
++ Fewer Epochs
+4.83±1.17
+5.67±0.92
+4.46±0.23
+4.83±1.17
+4.41±0.83
+6.90±1.73
+2.00±0.34
++ TFB (Ours)
+5.44±0.80
+6.06±1.54
+3.83±0.74
+5.50±1.55
+3.87±1.15
+2.51±0.35
+1.24±0.22
+Llama3-8B
+8.49±0.14
+6.76±1.77
+2.57±0.84
+8.49±0.14
+3.84±0.37
+1.88±1.18
+4.28±0.54
++ Fewer Epochs
+4.45±0.32
+4.99±2.00
+2.83±0.58
+4.45±0.32
+3.14±0.13
+2.71±0.25
+1.79±1.16
++ TFB (Ours)
+3.47±0.74
+5.58±0.58
+4.34±1.59
+4.07±0.28
+3.79±0.90
+3.49±1.42
+1.64±0.64
+Llama3.1-8B
+8.58±0.56
+8.58±0.29
+2.92±0.92
+8.58±0.56
+3.85±1.18
+2.32±0.27
+4.74±0.28
++ Fewer Epochs
+4.76±0.91
+4.23±0.95
+3.11±0.76
+4.76±0.91
+3.99±0.93
+3.02±0.59
+1.45±0.38
++ TFB (Ours)
+4.45±0.36
+4.34±1.29
+2.97±0.26
+4.56±0.68
+3.55±0.55
+3.16±0.45
+1.05±0.06
+Mistral-7B-v0.3
+8.02±1.68
+6.98±1.18
+4.12±0.13
+8.02±1.68
+5.99±0.48
+3.17±0.55
+5.05±0.88
++ Fewer Epochs
+5.72±2.01
+4.74±1.31
+2.52±0.79
+5.72±2.01
+3.50±0.75
+1.70±0.47
+2.47±1.09
++ TFB (Ours)
+4.47±2.00
+4.72±0.83
+2.62±0.20
+4.01±1.08
+4.10±0.26
+0.97±0.18
+1.68±0.53
+NLL (↓)
+Llama2-7B
+0.58±0.01
+0.69±0.03
+0.35±0.00
+0.58±0.01
+0.48±0.03
+0.30±0.00
+0.43±0.00
++ Fewer Epochs
+0.64±0.03
+0.78±0.01
+0.39±0.01
+0.64±0.03
+0.56±0.02
+0.36±0.01
+0.50±0.01
++ TFB (Ours)
+0.56±0.01
+0.68±0.02
+0.35±0.02
+0.57±0.01
+0.46±0.03
+0.31±0.00
+0.43±0.00
+Llama3-8B
+0.48±0.01
+0.47±0.03
+0.22±0.01
+0.48±0.01
+0.35±0.01
+0.25±0.00
+0.34±0.00
++ Fewer Epochs
+0.46±0.01
+0.48±0.01
+0.22±0.02
+0.46±0.01
+0.37±0.02
+0.41±0.20
+0.40±0.08
++ TFB (Ours)
+0.44±0.01
+0.45±0.02
+0.23±0.00
+0.44±0.01
+0.35±0.01
+0.27±0.01
+0.34±0.00
+Llama3.1-8B
+0.48±0.01
+0.53±0.01
+0.24±0.03
+0.48±0.01
+0.33±0.03
+0.25±0.00
+0.35±0.00
++ Fewer Epochs
+0.48±0.00
+0.45±0.00
+0.23±0.01
+0.48±0.00
+0.37±0.01
+0.27±0.00
+0.36±0.00
++ TFB (Ours)
+0.44±0.01
+0.46±0.00
+0.23±0.02
+0.44±0.01
+0.33±0.02
+0.27±0.00
+0.34±0.00
+Mistral-7B-v0.3
+0.46±0.04
+0.47±0.02
+0.28±0.01
+0.46±0.04
+0.36±0.03
+0.26±0.01
+0.35±0.02
++ Fewer Epochs
+0.47±0.02
+0.46±0.01
+0.25±0.01
+0.47±0.02
+0.35±0.01
+0.26±0.00
+0.35±0.01
++ TFB (Ours)
+0.42±0.02
+0.43±0.02
+0.26±0.01
+0.42±0.02
+0.33±0.01
+0.26±0.01
+0.33±0.01
+28
+
+=== PAGE 29 ===
+Table 13: Performance of TFB when applied to variants of LoRAs [23, 68, 35, 41], where
+Accuracy (ACC) and Expected Calibration Error (ECE) are reported in percentages. The MLE
+training for each LoRA variant is conducted with pre-trained Llama3.1-8B model for 2 epochs on
+the concatenated dataset of six commonsense reasoning tasks, with a shared hyperparameter setting.
+We set the number of samples to N = 10 for TFB during inference and rows with shading indicate
+training-free Bayesianization methods that use a pre-trained LoRA as their mean. “↑” and “↓” indicate
+that higher and lower values are preferred, respectively. Boldface denotes the best performance.
+Metric
+Method
+Datasets
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+Combined
+ACC (↑)
+LoRA
+81.24±0.05
+82.72±0.19
+92.11±1.05
+81.24±0.05
+87.80±2.03
+90.20±0.11
+86.70±0.08
++ TFB (Ours)
+80.66±0.70
+82.50±0.84
+91.93±1.05
+81.22±0.83
+87.73±1.29
+89.96±0.23
+86.45±0.33
+VeRA
+78.24±1.03
+82.39±2.55
+90.47±1.17
+78.24±1.03
+86.13±0.23
+89.27±0.27
+84.93±0.50
++ TFB (Ours)
+76.82±0.97
+81.27±2.34
+90.35±0.91
+77.03±1.04
+86.07±0.64
+88.99±0.32
+84.28±0.48
+PiSSA
+81.45±1.45
+83.95±1.77
+92.22±0.54
+81.45±1.45
+88.40±0.69
+90.09±0.11
+86.83±0.51
++ TFB (Ours)
+80.77±1.42
+82.94±1.21
+92.40±0.66
+81.32±0.78
+88.13±0.42
+90.01±0.23
+86.61±0.43
+ECE (↓)
+LoRA
+8.58±0.56
+8.58±0.29
+2.92±0.92
+8.58±0.56
+3.85±1.18
+2.32±0.27
+4.74±0.28
++ TFB (Ours)
+4.45±0.36
+4.34±1.29
+2.97±0.26
+4.56±0.68
+3.55±0.55
+3.16±0.45
+1.05±0.06
+VeRA
+9.54±0.47
+7.26±2.62
+3.72±0.86
+9.54±0.47
+5.41±0.78
+2.28±0.40
+5.11±0.55
++ TFB (Ours)
+5.03±0.92
+5.92±1.53
+2.80±0.57
+5.09±0.87
+3.31±0.84
+1.78±0.40
+1.44±0.44
+PiSSA
+7.36±0.40
+8.12±1.28
+2.83±1.09
+7.36±0.40
+3.73±1.07
+2.59±0.30
+4.26±0.14
++ TFB (Ours)
+4.59±0.63
+4.97±0.63
+2.71±0.65
+4.37±0.32
+2.96±0.16
+1.41±0.64
+1.17±0.22
+NLL (↓)
+LoRA
+0.48±0.01
+0.53±0.01
+0.24±0.03
+0.48±0.01
+0.33±0.03
+0.25±0.00
+0.35±0.00
++ TFB (Ours)
+0.44±0.01
+0.46±0.00
+0.23±0.02
+0.44±0.01
+0.33±0.02
+0.27±0.00
+0.34±0.00
+VeRA
+0.54±0.01
+0.53±0.05
+0.29±0.03
+0.54±0.01
+0.41±0.03
+0.27±0.01
+0.39±0.01
++ TFB (Ours)
+0.51±0.01
+0.51±0.02
+0.27±0.02
+0.50±0.01
+0.39±0.02
+0.28±0.01
+0.38±0.01
+PiSSA
+0.47±0.01
+0.49±0.02
+0.23±0.02
+0.47±0.01
+0.32±0.03
+0.26±0.00
+0.35±0.00
++ TFB (Ours)
+0.44±0.01
+0.46±0.02
+0.23±0.01
+0.44±0.01
+0.32±0.02
+0.26±0.00
+0.33±0.00
+29
+
+=== PAGE 30 ===
+Table 14: Performance of Last-Layer TFB (LL TFB) applied to LoRA on Llama3.1-8B pre-trained
+weights, where Accuracy (ACC) and Expected Calibration Error (ECE) are reported in percentages.
+The evaluation is done across six common-sense reasoning tasks with a shared hyper-parameter
+setting after 5 epochs. We sample N times during inference in the sampling-based methods. Rows
+with shading indicate training-free Bayesianization methods that use a pre-trained LoRA as their
+mean. “↑” and “↓” indicate that higher and lower values are preferred, respectively. Boldface and
+underlining denote the best and the second-best performance, respectively.
+Metric
+Method
+#Sample (N)
+Datasets
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+ACC (↑)
+MLE
+-
+77.87±0.54
+81.08±0.48
+91.67±0.36
+82.30±0.53
+87.90±0.87
+89.58±0.26
++ TFB
+10
+77.44±0.30
+82.53±1.00
+91.33±0.37
+82.53±0.56
+88.53±0.57
+89.75±0.25
++ LL TFB
+10
+76.96±0.46
+82.00±0.40
+90.97±0.34
+82.67±0.49
+87.80±1.07
+89.62±0.12
++ LL TFB
+100
+77.39±0.32
+82.13±0.82
+91.33±0.37
+82.61±0.55
+87.80±0.91
+89.66±0.28
+MAP
+-
+76.90±0.97
+81.08±2.48
+91.61±0.44
+82.59±0.28
+85.73±0.19
+90.09±0.28
++ TFB (Ours)
+10
+76.43±0.72
+82.80±1.42
+91.39±0.37
+82.64±0.58
+86.00±0.16
+89.96±0.18
++ LL TFB
+10
+76.35±0.89
+83.07±1.97
+91.15±0.52
+82.27±0.53
+85.27±0.19
+90.09±0.20
++ LL TFB
+100
+76.72±0.77
+83.07±2.12
+91.15±0.60
+82.53±0.33
+85.60±0.16
+90.02±0.14
+BLoB
+10
+76.45±0.37
+82.32±1.15
+91.14±0.54
+82.01±0.56
+87.57±0.21
+89.65±0.15
+BLoB-Mean
+-
+77.72±0.12
+82.60±0.60
+91.64±0.55
+83.92±0.48
+88.00±0.80
+89.86±0.05
++ TFB (Ours)
+10
+77.81±0.36
+83.33±0.19
+91.76±0.48
+83.81±0.39
+87.80±0.16
+90.11±0.28
++ LL TFB
+10
+77.57±1.02
+82.80±0.33
+91.45±0.54
+83.23±0.57
+88.33±0.09
+89.85±0.13
++ LL TFB
+100
+77.60±0.62
+83.33±0.82
+91.39±0.60
+83.63±0.62
+87.60±0.43
+90.03±0.03
+ECE (↓)
+MLE
+-
+17.02±0.46
+16.35±0.68
+7.00±0.53
+13.83±0.65
+9.77±0.81
+8.69±0.21
++ TFB (Ours)
+10
+12.98±0.37
+11.63±0.68
+5.14±0.14
+10.01±0.70
+7.20±0.47
+7.39±0.26
++ LL TFB
+10
+14.42±0.41
+13.86±0.45
+6.92±0.62
+10.32±0.90
+8.56±0.96
+7.52±0.12
++ LL TFB
+100
+13.45±0.30
+13.17±0.62
+6.84±0.67
+10.76±0.88
+8.68±0.60
+7.46±0.10
+MAP
+-
+18.71±0.74
+15.77±1.60
+6.62±0.64
+14.26±0.92
+12.19±0.55
+8.40±0.25
++ TFB (Ours)
+10
+14.95±0.65
+11.27±2.53
+5.76±0.63
+10.97±1.19
+9.70±0.69
+6.86±0.31
++ LL TFB
+10
+16.03±0.64
+12.72±1.33
+6.54±0.68
+12.06±1.09
+11.36±0.34
+7.51±0.23
++ LL TFB
+100
+15.56±0.97
+12.84±2.17
+6.38±0.66
+11.80±1.14
+11.22±0.38
+7.30±0.41
+BLoB
+10
+9.93±0.22
+5.41±1.17
+2.70±0.87
+4.28±0.64
+2.91±0.92
+2.58±0.25
+BLoB-Mean
+-
+15.43±0.15
+12.41±1.52
+4.91±0.28
+9.37±1.33
+6.44±0.15
+6.26±0.29
++ TFB (Ours)
+10
+8.16±0.48
+6.48±0.36
+2.44±0.50
+3.83±0.43
+2.67±0.18
+3.10±0.59
++ LL TFB
+10
+9.68±0.70
+7.20±0.91
+3.01±0.66
+3.94±0.78
+3.33±0.93
+2.96±0.30
++ LL TFB
+100
+8.88±0.32
+6.47±1.55
+2.84±0.50
+3.40±0.82
+3.70±0.27
+2.51±0.46
+NLL (↓)
+MLE
+-
+0.88±0.04
+1.20±0.11
+0.46±0.04
+0.68±0.01
+0.61±0.06
+0.52±0.01
++ TFB (Ours)
+10
+0.68±0.03
+0.85±0.02
+0.33±0.03
+0.53±0.01
+0.46±0.04
+0.42±0.00
++ LL TFB
+10
+0.70±0.02
+0.96±0.12
+0.41±0.06
+0.53±0.02
+0.50±0.06
+0.42±0.01
++ LL TFB
+100
+0.66±0.02
+0.84±0.08
+0.39±0.07
+0.53±0.02
+0.49±0.05
+0.40±0.00
+MAP
+-
+0.99±0.07
+1.12±0.23
+0.46±0.03
+0.74±0.07
+0.79±0.02
+0.52±0.01
++ TFB (Ours)
+10
+0.77±0.05
+0.80±0.15
+0.38±0.03
+0.57±0.05
+0.61±0.03
+0.40±0.01
++ LL TFB
+10
+0.80±0.07
+0.88±0.19
+0.43±0.02
+0.60±0.05
+0.65±0.01
+0.43±0.02
++ LL TFB
+100
+0.77±0.06
+0.86±0.18
+0.41±0.02
+0.57±0.04
+0.63±0.02
+0.40±0.03
+BLoB
+10
+0.58±0.00
+0.51±0.03
+0.23±0.01
+0.43±0.01
+0.34±0.01
+0.26±0.01
+BLoB-Mean
+-
+0.74±0.02
+0.73±0.04
+0.29±0.03
+0.47±0.03
+0.37±0.02
+0.32±0.02
++ TFB
+10
+0.55±0.01
+0.53±0.04
+0.23±0.02
+0.40±0.01
+0.33±0.02
+0.27±0.01
++ LL TFB
+10
+0.56±0.02
+0.60±0.05
+0.26±0.02
+0.41±0.01
+0.33±0.01
+0.27±0.01
++ LL TFB
+100
+0.53±0.01
+0.54±0.04
+0.24±0.01
+0.39±0.01
+0.31±0.01
+0.26±0.01
+30
+
+=== PAGE 31 ===
+Table 15: Performance of different methods applied to LoRA on Llama2-7B pre-trained weights,
+where Accuracy (ACC) and Expected Calibration Error (ECE) are reported in percentages. “TF?”
+denotes whether a method is Training-Free. The evaluation is done across six common-sense
+reasoning tasks with a shared hyper-parameter setting after 5,000 gradient steps. We sample N = 10
+during inference in all sampling-based methods including BLoB [62] and TFB. Rows with shading
+indicate training-free Bayesianization methods that use a pre-trained LoRA as their mean. For TFB,
+the anchor dataset D is set to a randomly sampled subset of the original training set, the performance
+evaluation metric l is set to accuracy, and the performance drop tolerance is set adaptively to 1% or
+0.5% based on whether the given mean overfits. “↑” and “↓” indicate that higher and lower values are
+preferred, respectively. Boldface and underlining denote the best and the second-best performance,
+respectively.
+Metric
+Method
+TF?
+In-Distribution Datasets
+Out-of-Distribution Datasets (OBQA→X)
+Small Shift
+Large Shift
+WG-S
+ARC-C
+ARC-E
+WG-M
+OBQA
+BoolQ
+ARC-C
+ARC-E
+Chem
+Phy
+ACC (↑)
+MCD
+✗
+69.46±0.62 68.69±1.30 86.21±0.46 76.45±0.04 81.72±0.10 87.29±0.13 69.03±0.70 76.00±1.58 42.71±0.01 29.17±4.54
+ENS
+✗
+69.57±0.66 66.20±2.01 84.40±0.81 75.32±0.21 81.38±0.91 87.09±0.11 67.34±0.70 75.18±2.03 43.75±1.04 30.56±2.62
+BBB
+✗
+56.54±7.87 68.13±1.27 85.86±0.74 73.63±2.44 82.06±0.59 87.21±0.22 67.25±1.18 75.83±0.75 42.36±0.49 30.21±2.25
+LAP
+BP
+69.20±1.50 66.78±0.69 80.05±0.22 75.55±0.36 82.12±0.67 86.95±0.09 69.14±1.15 74.94±0.96 44.10±1.30 31.60±0.49
+MLE
+-
+68.99±0.58 69.10±2.84 85.65±0.92 74.53±0.66 81.52±0.25 86.53±0.28 66.20±0.87 75.12±0.85 40.62±2.25 28.82±1.30
++ TFB (Ours)
+✓
+69.83±1.02 68.13±1.03 86.21±0.90 75.95±0.34 82.80±0.35 87.66±0.35 69.93±2.11 78.87±1.06 34.67±3.51 31.00±2.00
+MAP
+-
+68.62±0.71 67.59±0.40 86.55±0.55 75.61±0.71 81.38±0.65 86.50±0.41 69.59±0.33 75.47±0.73 44.79±0.00 28.47±1.20
++ TFB (Ours)
+✓
+69.17±1.08 67.68±1.73 85.86±0.37 75.87±0.40 83.07±0.61 87.74±0.23 69.37±2.54 78.76±0.87 34.33±5.51 31.00±1.00
+BLoB
+✗
+68.80±0.53 67.59±0.43 86.37±0.34 73.26±1.36 81.99±1.48 86.58±0.18 67.71±1.13 76.37±0.80 44.79±1.47 31.60±2.73
+BLoB-Mean
+✗
+72.15±0.17 69.56±0.91 86.31±0.37 75.47±1.36 82.53±0.74 86.69±0.08 69.93±1.20 76.88±0.41 41.67±2.25 31.94±1.77
++ TFB (Ours)
+✓
+69.94±1.68 70.72±2.25 86.74±0.97 73.13±2.38 83.13±0.76 86.36±0.26 70.38±1.03 80.16±0.71 42.67±1.15 30.67±1.53
+ECE (↓)
+MCD
+✗
+27.98±0.44 27.53±0.80 12.20±0.56 19.55±0.47 13.10±0.11
+3.46±0.16
+19.54±0.33 15.32±1.16
+17.9±0.63
+29.53±4.20
+ENS
+✗
+28.52±0.55 29.16±2.37 12.57±0.58 20.86±0.43 15.34±0.27
+9.61±0.24
+7.59±1.43
+6.44±0.83
+12.04±4.57 17.52±1.28
+BBB
+✗
+21.81±12.95 26.23±1.47 12.28±0.58 15.76±4.71 11.38±1.07
+3.74±0.10
+19.90±0.66 13.41±0.85 15.67±1.23 26.10±4.76
+LAP
+BP
+4.15±1.12
+16.25±2.61 33.29±0.57
+7.40±0.27
+8.70±1.77
+1.30±0.33
+5.84±0.64
+8.51±1.06
+10.76±3.41 13.91±0.90
+MLE
+-
+29.83±0.58 29.00±1.97 13.12±1.39 20.62±0.74 12.55±0.46
+3.18±0.09
+22.20±0.39 16.47±0.86 21.72±0.30 29.60±1.29
++ TFB (Ours)
+✓
+16.26±0.36
+6.93±1.43
+5.82±0.87
+8.78±0.84
+4.60±0.62
+2.30±0.50
+8.47±2.04
+4.64±0.75
+15.87±5.17 16.77±4.10
+MAP
+-
+29.76±0.87 29.42±0.68 12.07±0.55 23.07±0.14 13.26±0.82
+3.16±0.23
+19.31±1.46 15.68±0.51 17.55±1.95 30.25±2.18
++ TFB (Ours)
+✓
+11.72±0.56
+6.07±1.89
+6.99±0.96
+5.21±0.86
+3.82±0.60
+2.65±0.30
+8.39±0.75
+4.86±1.03
+16.11±3.22 16.35±2.94
+BLoB
+✗
+8.98±0.58
+10.81±1.29
+4.54±0.90
+3.98±1.04
+3.64±0.54
+1.24±0.33
+9.55±0.40
+5.48±1.27
+9.77±1.35
+18.29±1.35
+BLoB-Mean
+✗
+18.63±0.31 22.51±0.93
+9.64±0.60
+11.58±1.24
+8.65±0.98
+2.88±0.07
+14.00±1.02 10.70±0.39 15.05±0.77 22.90±2.27
++ TFB (Ours)
+✓
+6.33±1.04
+5.77±0.32
+3.03±0.43
+4.07±1.65
+5.94±0.46
+5.37±0.44
+12.28±1.24
+8.07±1.01
+12.36±1.73 22.02±0.30
+NLL (↓)
+MCD
+✗
+2.79±0.53
+2.67±0.15
+1.00±0.14
+1.02±0.03
+0.77±0.03
+0.31±0.00
+1.08±0.01
+0.88±0.03
+1.59±0.07
+1.67±0.05
+ENS
+✗
+2.71±0.08
+2.46±0.22
+0.82±0.03
+1.25±0.03
+1.06±0.04
+0.57±0.02
+0.86±0.01
+0.69±0.03
+1.28±0.00
+1.39±0.03
+BBB
+✗
+1.40±0.55
+2.23±0.04
+0.91±0.06
+0.84±0.15
+0.66±0.05
+0.31±0.00
+1.06±0.01
+0.79±0.02
+1.49±0.05
+1.62±0.06
+LAP
+BP
+0.60±0.00
+1.03±0.04
+0.88±0.00
+0.57±0.01
+0.52±0.01
+0.31±0.00
+0.81±0.00
+0.70±0.02
+1.35±0.03
+1.36±0.01
+MLE
+-
+3.17±0.37
+2.85±0.27
+1.17±0.13
+0.95±0.07
+0.73±0.03
+0.32±0.00
+1.16±0.00
+0.92±0.03
+1.56±0.06
+1.66±0.05
++ TFB (Ours)
+✓
+0.86±0.06
+0.98±0.02
+0.48±0.04
+0.59±0.01
+0.54±0.02
+0.30±0.00
+0.87±0.03
+0.70±0.05
+1.46±0.03
+1.43±0.05
+MAP
+-
+2.46±0.34
+2.66±0.11
+0.90±0.05
+1.62±0.29
+0.75±0.01
+0.33±0.00
+1.10±0.07
+0.93±0.04
+1.55±0.06
+1.65±0.03
++ TFB (Ours)
+✓
+0.72±0.03
+0.96±0.03
+0.50±0.04
+0.55±0.01
+0.53±0.02
+0.30±0.00
+0.87±0.02
+0.71±0.05
+1.46±0.02
+1.42±0.05
+BLoB
+✗
+0.63±0.01
+0.84±0.00
+0.41±0.02
+0.54±0.01
+0.49±0.01
+0.31±0.00
+0.83±0.01
+0.60±0.01
+1.38±0.01
+1.46±0.02
+BLoB-Mean
+✗
+0.79±0.01
+1.27±0.02
+0.57±0.03
+0.60±0.03
+0.56±0.00
+0.32±0.01
+0.89±0.02
+0.67±0.02
+1.44±0.00
+1.53±0.02
++ TFB (Ours)
+✓
+0.62±0.03
+0.86±0.01
+0.42±0.03
+0.56±0.03
+0.50±0.01
+0.34±0.00
+0.84±0.03
+0.61±0.01
+1.35±0.01
+1.46±0.06
+31
+
+=== PAGE 32 ===
+NeurIPS Paper Checklist
+1. Claims
+Question: Do the main claims made in the abstract and introduction accurately reflect the
+paper’s contributions and scope?
+Answer: [Yes]
+Justification: Every claim in the Abstract and Introduction is supported either empirically as
+in Sec. 5 or theoretically as in Sec. 4.
+Guidelines:
+• The answer NA means that the abstract and introduction do not include the claims
+made in the paper.
+• The abstract and/or introduction should clearly state the claims made, including the
+contributions made in the paper and important assumptions and limitations. A No or
+NA answer to this question will not be perceived well by the reviewers.
+• The claims made should match theoretical and experimental results, and reflect how
+much the results can be expected to generalize to other settings.
+• It is fine to include aspirational goals as motivation as long as it is clear that these goals
+are not attained by the paper.
+2. Limitations
+Question: Does the paper discuss the limitations of the work performed by the authors?
+Answer: [Yes]
+Justification: Limitations are addressed in Appendix B.
+Guidelines:
+• The answer NA means that the paper has no limitation while the answer No means that
+the paper has limitations, but those are not discussed in the paper.
+• The authors are encouraged to create a separate "Limitations" section in their paper.
+• The paper should point out any strong assumptions and how robust the results are to
+violations of these assumptions (e.g., independence assumptions, noiseless settings,
+model well-specification, asymptotic approximations only holding locally). The authors
+should reflect on how these assumptions might be violated in practice and what the
+implications would be.
+• The authors should reflect on the scope of the claims made, e.g., if the approach was
+only tested on a few datasets or with a few runs. In general, empirical results often
+depend on implicit assumptions, which should be articulated.
+• The authors should reflect on the factors that influence the performance of the approach.
+For example, a facial recognition algorithm may perform poorly when image resolution
+is low or images are taken in low lighting. Or a speech-to-text system might not be
+used reliably to provide closed captions for online lectures because it fails to handle
+technical jargon.
+• The authors should discuss the computational efficiency of the proposed algorithms
+and how they scale with dataset size.
+• If applicable, the authors should discuss possible limitations of their approach to
+address problems of privacy and fairness.
+• While the authors might fear that complete honesty about limitations might be used by
+reviewers as grounds for rejection, a worse outcome might be that reviewers discover
+limitations that aren’t acknowledged in the paper. The authors should use their best
+judgment and recognize that individual actions in favor of transparency play an impor-
+tant role in developing norms that preserve the integrity of the community. Reviewers
+will be specifically instructed to not penalize honesty concerning limitations.
+3. Theory assumptions and proofs
+Question: For each theoretical result, does the paper provide the full set of assumptions and
+a complete (and correct) proof?
+Answer: [Yes]
+32
+
+=== PAGE 33 ===
+Justification: Yes, the assumptions are explicitly listed in Assumption 4.1, Sec. 4.
+Guidelines:
+• The answer NA means that the paper does not include theoretical results.
+• All the theorems, formulas, and proofs in the paper should be numbered and cross-
+referenced.
+• All assumptions should be clearly stated or referenced in the statement of any theorems.
+• The proofs can either appear in the main paper or the supplemental material, but if
+they appear in the supplemental material, the authors are encouraged to provide a short
+proof sketch to provide intuition.
+• Inversely, any informal proof provided in the core of the paper should be complemented
+by formal proofs provided in appendix or supplemental material.
+• Theorems and Lemmas that the proof relies upon should be properly referenced.
+4. Experimental result reproducibility
+Question: Does the paper fully disclose all the information needed to reproduce the main ex-
+perimental results of the paper to the extent that it affects the main claims and/or conclusions
+of the paper (regardless of whether the code and data are provided or not)?
+Answer: [Yes]
+Justification: Details of implementations of this paper and the baseline models are disclosed
+in Sec. 5 and Appendix E.
+Guidelines:
+• The answer NA means that the paper does not include experiments.
+• If the paper includes experiments, a No answer to this question will not be perceived
+well by the reviewers: Making the paper reproducible is important, regardless of
+whether the code and data are provided or not.
+• If the contribution is a dataset and/or model, the authors should describe the steps taken
+to make their results reproducible or verifiable.
+• Depending on the contribution, reproducibility can be accomplished in various ways.
+For example, if the contribution is a novel architecture, describing the architecture fully
+might suffice, or if the contribution is a specific model and empirical evaluation, it may
+be necessary to either make it possible for others to replicate the model with the same
+dataset, or provide access to the model. In general. releasing code and data is often
+one good way to accomplish this, but reproducibility can also be provided via detailed
+instructions for how to replicate the results, access to a hosted model (e.g., in the case
+of a large language model), releasing of a model checkpoint, or other means that are
+appropriate to the research performed.
+• While NeurIPS does not require releasing code, the conference does require all submis-
+sions to provide some reasonable avenue for reproducibility, which may depend on the
+nature of the contribution. For example
+(a) If the contribution is primarily a new algorithm, the paper should make it clear how
+to reproduce that algorithm.
+(b) If the contribution is primarily a new model architecture, the paper should describe
+the architecture clearly and fully.
+(c) If the contribution is a new model (e.g., a large language model), then there should
+either be a way to access this model for reproducing the results or a way to reproduce
+the model (e.g., with an open-source dataset or instructions for how to construct
+the dataset).
+(d) We recognize that reproducibility may be tricky in some cases, in which case
+authors are welcome to describe the particular way they provide for reproducibility.
+In the case of closed-source models, it may be that access to the model is limited in
+some way (e.g., to registered users), but it should be possible for other researchers
+to have some path to reproducing or verifying the results.
+5. Open access to data and code
+Question: Does the paper provide open access to the data and code, with sufficient instruc-
+tions to faithfully reproduce the main experimental results, as described in supplemental
+material?
+33
+
+=== PAGE 34 ===
+Answer: [No]
+Justification: At this time, we do not provide code for our method. We will release the code
+once accepted.
+Guidelines:
+• The answer NA means that paper does not include experiments requiring code.
+• Please see the NeurIPS code and data submission guidelines (https://nips.cc/pu
+blic/guides/CodeSubmissionPolicy) for more details.
+• While we encourage the release of code and data, we understand that this might not be
+possible, so “No” is an acceptable answer. Papers cannot be rejected simply for not
+including code, unless this is central to the contribution (e.g., for a new open-source
+benchmark).
+• The instructions should contain the exact command and environment needed to run to
+reproduce the results. See the NeurIPS code and data submission guidelines (https:
+//nips.cc/public/guides/CodeSubmissionPolicy) for more details.
+• The authors should provide instructions on data access and preparation, including how
+to access the raw data, preprocessed data, intermediate data, and generated data, etc.
+• The authors should provide scripts to reproduce all experimental results for the new
+proposed method and baselines. If only a subset of experiments are reproducible, they
+should state which ones are omitted from the script and why.
+• At submission time, to preserve anonymity, the authors should release anonymized
+versions (if applicable).
+• Providing as much information as possible in supplemental material (appended to the
+paper) is recommended, but including URLs to data and code is permitted.
+6. Experimental setting/details
+Question: Does the paper specify all the training and test details (e.g., data splits, hyper-
+parameters, how they were chosen, type of optimizer, etc.) necessary to understand the
+results?
+Answer: [Yes]
+Justification: Our algorithm has only one parameter to optimized and is fully discussed in
+our algorithmic description and experimental setup.
+Guidelines:
+• The answer NA means that the paper does not include experiments.
+• The experimental setting should be presented in the core of the paper to a level of detail
+that is necessary to appreciate the results and make sense of them.
+• The full details can be provided either with the code, in appendix, or as supplemental
+material.
+7. Experiment statistical significance
+Question: Does the paper report error bars suitably and correctly defined or other appropriate
+information about the statistical significance of the experiments?
+Answer: [Yes]
+Justification: All of our experiments are repeated with 3 different random seeds, the mean
+and the standard deviation of which are reported in our paper.
+Guidelines:
+• The answer NA means that the paper does not include experiments.
+• The authors should answer "Yes" if the results are accompanied by error bars, confi-
+dence intervals, or statistical significance tests, at least for the experiments that support
+the main claims of the paper.
+• The factors of variability that the error bars are capturing should be clearly stated (for
+example, train/test split, initialization, random drawing of some parameter, or overall
+run with given experimental conditions).
+• The method for calculating the error bars should be explained (closed form formula,
+call to a library function, bootstrap, etc.)
+34
+
+=== PAGE 35 ===
+• The assumptions made should be given (e.g., Normally distributed errors).
+• It should be clear whether the error bar is the standard deviation or the standard error
+of the mean.
+• It is OK to report 1-sigma error bars, but one should state it. The authors should
+preferably report a 2-sigma error bar than state that they have a 96% CI, if the hypothesis
+of Normality of errors is not verified.
+• For asymmetric distributions, the authors should be careful not to show in tables or
+figures symmetric error bars that would yield results that are out of range (e.g. negative
+error rates).
+• If error bars are reported in tables or plots, The authors should explain in the text how
+they were calculated and reference the corresponding figures or tables in the text.
+8. Experiments compute resources
+Question: For each experiment, does the paper provide sufficient information on the com-
+puter resources (type of compute workers, memory, time of execution) needed to reproduce
+the experiments?
+Answer: [Yes]
+Justification: Our proposed method is training-free, with only forward passes of models
+required, which does not rely on high-profile computational resources. We have detailed our
+computational resource type in Appendix 5.3.
+Guidelines:
+• The answer NA means that the paper does not include experiments.
+• The paper should indicate the type of compute workers CPU or GPU, internal cluster,
+or cloud provider, including relevant memory and storage.
+• The paper should provide the amount of compute required for each of the individual
+experimental runs as well as estimate the total compute.
+• The paper should disclose whether the full research project required more compute
+than the experiments reported in the paper (e.g., preliminary or failed experiments that
+didn’t make it into the paper).
+9. Code of ethics
+Question: Does the research conducted in the paper conform, in every respect, with the
+NeurIPS Code of Ethics https://neurips.cc/public/EthicsGuidelines?
+Answer: [Yes]
+Justification: N/A.
+Guidelines:
+• The answer NA means that the authors have not reviewed the NeurIPS Code of Ethics.
+• If the authors answer No, they should explain the special circumstances that require a
+deviation from the Code of Ethics.
+• The authors should make sure to preserve anonymity (e.g., if there is a special consid-
+eration due to laws or regulations in their jurisdiction).
+10. Broader impacts
+Question: Does the paper discuss both potential positive societal impacts and negative
+societal impacts of the work performed?
+Answer: [Yes]
+Justification: Discussed in Appendix B.
+Guidelines:
+• The answer NA means that there is no societal impact of the work performed.
+• If the authors answer NA or No, they should explain why their work has no societal
+impact or why the paper does not address societal impact.
+• Examples of negative societal impacts include potential malicious or unintended uses
+(e.g., disinformation, generating fake profiles, surveillance), fairness considerations
+(e.g., deployment of technologies that could make decisions that unfairly impact specific
+groups), privacy considerations, and security considerations.
+35
+
+=== PAGE 36 ===
+• The conference expects that many papers will be foundational research and not tied
+to particular applications, let alone deployments. However, if there is a direct path to
+any negative applications, the authors should point it out. For example, it is legitimate
+to point out that an improvement in the quality of generative models could be used to
+generate deepfakes for disinformation. On the other hand, it is not needed to point out
+that a generic algorithm for optimizing neural networks could enable people to train
+models that generate Deepfakes faster.
+• The authors should consider possible harms that could arise when the technology is
+being used as intended and functioning correctly, harms that could arise when the
+technology is being used as intended but gives incorrect results, and harms following
+from (intentional or unintentional) misuse of the technology.
+• If there are negative societal impacts, the authors could also discuss possible mitigation
+strategies (e.g., gated release of models, providing defenses in addition to attacks,
+mechanisms for monitoring misuse, mechanisms to monitor how a system learns from
+feedback over time, improving the efficiency and accessibility of ML).
+11. Safeguards
+Question: Does the paper describe safeguards that have been put in place for responsible
+release of data or models that have a high risk for misuse (e.g., pretrained language models,
+image generators, or scraped datasets)?
+Answer: [NA]
+Justification: This paper poses no such risks.
+Guidelines:
+• The answer NA means that the paper poses no such risks.
+• Released models that have a high risk for misuse or dual-use should be released with
+necessary safeguards to allow for controlled use of the model, for example by requiring
+that users adhere to usage guidelines or restrictions to access the model or implementing
+safety filters.
+• Datasets that have been scraped from the Internet could pose safety risks. The authors
+should describe how they avoided releasing unsafe images.
+• We recognize that providing effective safeguards is challenging, and many papers do
+not require this, but we encourage authors to take this into account and make a best
+faith effort.
+12. Licenses for existing assets
+Question: Are the creators or original owners of assets (e.g., code, data, models), used in
+the paper, properly credited and are the license and terms of use explicitly mentioned and
+properly respected?
+Answer: [Yes]
+Justification: No licensing issues involved.
+Guidelines:
+• The answer NA means that the paper does not use existing assets.
+• The authors should cite the original paper that produced the code package or dataset.
+• The authors should state which version of the asset is used and, if possible, include a
+URL.
+• The name of the license (e.g., CC-BY 4.0) should be included for each asset.
+• For scraped data from a particular source (e.g., website), the copyright and terms of
+service of that source should be provided.
+• If assets are released, the license, copyright information, and terms of use in the
+package should be provided. For popular datasets, paperswithcode.com/datasets
+has curated licenses for some datasets. Their licensing guide can help determine the
+license of a dataset.
+• For existing datasets that are re-packaged, both the original license and the license of
+the derived asset (if it has changed) should be provided.
+36
+
+=== PAGE 37 ===
+• If this information is not available online, the authors are encouraged to reach out to
+the asset’s creators.
+13. New assets
+Question: Are new assets introduced in the paper well documented and is the documentation
+provided alongside the assets?
+Answer: [NA]
+Justification: For now there is no new assets added by this submission.
+Guidelines:
+• The answer NA means that the paper does not release new assets.
+• Researchers should communicate the details of the dataset/code/model as part of their
+submissions via structured templates. This includes details about training, license,
+limitations, etc.
+• The paper should discuss whether and how consent was obtained from people whose
+asset is used.
+• At submission time, remember to anonymize your assets (if applicable). You can either
+create an anonymized URL or include an anonymized zip file.
+14. Crowdsourcing and research with human subjects
+Question: For crowdsourcing experiments and research with human subjects, does the paper
+include the full text of instructions given to participants and screenshots, if applicable, as
+well as details about compensation (if any)?
+Answer: [NA]
+Justification: No crowdsourcing is involved.
+Guidelines:
+• The answer NA means that the paper does not involve crowdsourcing nor research with
+human subjects.
+• Including this information in the supplemental material is fine, but if the main contribu-
+tion of the paper involves human subjects, then as much detail as possible should be
+included in the main paper.
+• According to the NeurIPS Code of Ethics, workers involved in data collection, curation,
+or other labor should be paid at least the minimum wage in the country of the data
+collector.
+15. Institutional review board (IRB) approvals or equivalent for research with human
+subjects
+Question: Does the paper describe potential risks incurred by study participants, whether
+such risks were disclosed to the subjects, and whether Institutional Review Board (IRB)
+approvals (or an equivalent approval/review based on the requirements of your country or
+institution) were obtained?
+Answer: [NA]
+Justification: No IRB is included.
+Guidelines:
+• The answer NA means that the paper does not involve crowdsourcing nor research with
+human subjects.
+• Depending on the country in which research is conducted, IRB approval (or equivalent)
+may be required for any human subjects research. If you obtained IRB approval, you
+should clearly state this in the paper.
+• We recognize that the procedures for this may vary significantly between institutions
+and locations, and we expect authors to adhere to the NeurIPS Code of Ethics and the
+guidelines for their institution.
+• For initial submissions, do not include any information that would break anonymity (if
+applicable), such as the institution conducting the review.
+16. Declaration of LLM usage
+37
+
+=== PAGE 38 ===
+Question: Does the paper describe the usage of LLMs if it is an important, original, or
+non-standard component of the core methods in this research? Note that if the LLM is used
+only for writing, editing, or formatting purposes and does not impact the core methodology,
+scientific rigorousness, or originality of the research, declaration is not required.
+Answer: [NA]
+Justification: No LLM usage for the core method is involved.
+Guidelines:
+• The answer NA means that the core method development in this research does not
+involve LLMs as any important, original, or non-standard components.
+• Please refer to our LLM policy (https://neurips.cc/Conferences/2025/LLM)
+for what should or should not be described.
+38

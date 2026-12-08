@@ -1,0 +1,12 @@
+# Decision Log — Bayesian ML New Research Discovery
+
+| Timestamp | Decision ID | Stage | Decision | Evidence / Rationale |
+|---|---|---|---|---|
+| 2026-12-08 | **D01** | Discovery Scope | Isolating new research cleanly inside `bayesian-ml-research/`, leaving `robust-bayesian-pomdp` (`src/`, `kaggle/`, `research/`, `results/`, `tests/`) 100% intact as coursework fallback | Mandatory preservation & clean-slate rule |
+| 2026-12-08 | **D02** | Eliminated Field | **REJECTED** `7B–30B` Bayesian LoRA (`BLoB`, `TFB`, `Bayesian-LoRA`, `IVON-LoRA`) and `BAL-PM` (`~1 A100 GPU-day/exp`) | Verified T4 16GB OOM / budget overflow + hyper-crowded 2024–2026 literature (`TFB` drops `1B` models) |
+| 2026-12-08 | **D03** | Eliminated Field | **REJECTED** `MESU` adaptive window / `K-FAC MESU` (`bonnet2025mesu`, `cottart2026bimu`) | Conceptual similarity to abandoned adaptive forgetting (`M2`) + technique-stitching risk; `BiMU` already solves uncertainty-gated binary continual AL |
+| 2026-12-08 | **D04** | Eliminated Candidate | **REJECTED** `DPR-VI` (`futami2025excess` + `franc2026epistemic`) | Full-text check of `futami2025excess` (AISTATS 2025) confirmed BER-to-EU VI equivalence & joint objective already solved |
+| 2026-12-08 | **D05** | Topic Selection | **SELECTED #1** `MCW-AGB` (`9.18/10`) over runner-up `LocHT-BO` (`7.35/10`) | Resolves verified 2026 gap unifying single-pass multimodal amortization (`sun2026amortized`) and bounded-PIF sparse-coordinate robustness (`bharti2026amortised`, `ward2022robust`) for $n \ge 1$ |
+| 2026-12-08 | **D06** | Algorithmic Fix | Added **arbitrary-subset soft-masked 1D-MDN (`MCW-SM`) + Plateau-IMQ ($\tau_0=2, p=3$)** after local check (`verify_math.py`) showed naive diagonal IMQ explodes (`[11.86, -12.86]`) and scalar IMQ inverts clean dims (`[1.49, -1.17]`) | Mathematical check (`verify_mcw.py`) confirmed `MCW-SM` recovers `[0.004, 1.069]` vs exact oracle `[0.0, 0.80]` without cross-coordinate leakage |
+| 2026-12-08 | **D07** | License & Data Hygiene | Excluded `Turin` local `.pt` assets (absent from `bharti-ayush/nsm-bayes` repo); enforced clean-room `MIT`/`Apache-2.0` reimplementation of baselines whose repos carry `license: None` | Direct GitHub API & `run_turin.py` inspection |
+| 2026-12-08 | **D08** | Approval Gate | **STOPPED** at `READY_FOR_EXTERNAL_REVIEW` with `0.00` GPU hours spent and zero full algorithm implementation | Strict External Approval Gate before Gate 1–2 execution |

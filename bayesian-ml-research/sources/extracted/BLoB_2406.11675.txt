@@ -1,0 +1,3498 @@
+=== PAGE 1 ===
+BLoB: Bayesian Low-Rank Adaptation by
+Backpropagation for Large Language Models
+Yibin Wang ∗†1
+Haizhou Shi ∗†1
+Ligong Han 12
+Dimitris Metaxas 1
+Hao Wang †1
+Abstract
+Large Language Models (LLMs) often suffer from overconfidence during inference,
+particularly when adapted to downstream domain-specific tasks with limited data.
+Previous work addresses this issue by employing approximate Bayesian estimation
+after the LLMs are trained, enabling them to quantify uncertainty. However,
+such post-training approaches’ performance is severely limited by the parameters
+learned during training. In this paper, we go beyond post-training Bayesianization
+and propose Bayesian Low-Rank Adaptation by Backpropagation (BLoB), an
+algorithm that continuously and jointly adjusts both the mean and covariance
+of LLM parameters throughout the whole fine-tuning process. Our empirical
+results verify the effectiveness of BLoB in terms of generalization and uncertainty
+estimation, when evaluated on both in-distribution and out-of-distribution data.
+Code is available at https://github.com/Wang-ML-Lab/bayesian-peft.
+1
+Introduction
+Despite the recent advancements in Large Language Models (LLMs) [9, 106, 105, 65, 15, 4, 91, 92, 77,
+12, 1, 71], addressing the challenges of reliability and responsibility remains imperative [41, 100, 99].
+LLMs often produce overconfident responses detached from factual grounding, posing potential harm
+to users [3, 107, 43, 42, 87, 49, 7, 118, 111, 120, 32, 68, 115, 44]. Therefore, accurately estimating
+response confidence (or uncertainty) is crucial to preemptively intervene before harm occurs. Current
+research predominantly focuses on eliciting the internal capability of uncertainty estimation of LLMs.
+For example, studies suggest that verbalized uncertainty yields better-calibrated results compared to
+conditional probability [87, 44].
+While effective, the aforementioned methods do not offer a universal solution for expressing LLM
+uncertainty across all scenarios, especially when adapted [113] to domain-specific corpora, human
+preferences, or downstream tasks [43]. Even a well-calibrated LLM may struggle to estimate
+uncertainty during fine-tuning due to catastrophic forgetting of general knowledge [84]. Moreover,
+when applied to limited-scale downstream tasks, excessively over-parameterized LLMs can rapidly
+overfit, leading to overconfidence. Thus, enabling accurate uncertainty estimation of LLMs is vital
+for their reliable and responsible deployment.
+Bayesian methods emerge as a natural solution for learning uncertainty estimation abilities among
+their counterparts [88, 11, 101, 98, 29, 45, 50, 60, 97, 57, 102, 20, 110]. These methods model
+predictive uncertainty P(y|x, D) by marginalizing the posterior parameter distribution P(θ|D) after
+observing the dataset D:
+P(y|x, D) =
+Z
+P(y|x, θ)P(θ|D)dθ.
+(1)
+However, adapting the Bayesian framework to LLMs poses significant challenges. LLM architectures
+typically incorporate complex components, including non-linear activation functions, rendering exact
+∗Equal Contribution. 1Rutgers University. 2MIT-IBM Watson AI Lab. †Correspondence to: Yibin Wang
+<yibin.wang@rutgers.edu>, Haizhou Shi <haizhou.shi@rutgers.edu>, Hao Wang <hw488@cs.rutgers.edu>.
+38th Conference on Neural Information Processing Systems (NeurIPS 2024).
+arXiv:2406.11675v5  [cs.LG]  27 Jan 2025
+
+=== PAGE 2 ===
+Bayesian inference of parameter posteriors intractable, i.e., unable to compute the integral precisely.
+Consequently, finding an accurate approximation algorithm for the true posterior distribution becomes
+a primary challenge. Additionally, modeling parameter posterior distributions demands extra memory
+space, imposing a prohibitive burden on systems due to the massive scale of LLMs.
+Contemporary methods leverage Parameter-Efficient Fine-Tuning (PEFT) to reduce the number
+of tunable parameters, thus alleviating computational and storage resource burdens [23, 40, 26,
+121, 55, 52]. Built on this, recent research explores Bayesianizing only the PEFT module during
+fine-tuning to calibrate LLMs [8, 103, 116, 69], somewhat relieving the burden of introducing more
+parameters for posterior approximation. However, initial investigations suggest that straightforward
+combinations of PEFT and basic Bayesian techniques like Monte-Carlo Dropout (MCD, [29]) or Deep
+Ensemble (ENS, [50, 8, 103]) yield only marginal improvements in generalization and uncertainty
+estimation. The most promising results to date involve Kronecker factorized Laplace approximation,
+applied after maximum a posteriori (MAP) estimation provided by any optimization algorithm [116].
+Nevertheless, we argue that such post-training procedures bifurcate posterior approximation into two
+stages, inevitably leading to suboptimal estimation.
+To address this challenge, we propose Bayesian Low-Rank Adaptation by Backpropagation (BLoB),
+a Bayesian Deep Learning framework for fine-tuning LLMs with LoRA. BLoB jointly estimates the
+low-rank variational distributions’ mean and covariance throughout the entire fine-tuning stage via
+backpropagation. Unlike methods relying on post-training approximation, BLoB enables simulta-
+neous estimation of both the parameter mode (i.e., the mean if one assumes Gaussian distributions)
+and the parameter variance. Random sampling of model parameters based on variance estimation
+can enhance mode estimation. It thereby improves model performance in terms of accuracy and
+uncertainty estimation on both in-distribution and out-of-distribution datasets, as verified by our
+extensive experiments across multiple datasets. In summary, our contributions are:
+• We propose a principled Bayesianization framework for Low-Rank Adaptation (LoRA) in
+Large Language Models (LLMs) by assuming that full weights’ approximate posterior dis-
+tribution has a low-rank structure containing a linear combination of independent Gaussian
+distributions.
+• We show that, under mild conditions, optimization of the full-weight variational distribution
+can be done efficiently in the low-rank space of the weight update matrices.
+• We introduce BLoB, a variational Bayesian low-rank adaptation framework for LLMs that
+jointly learns the mean and covariance of the variational distribution during fine-tuning.
+• Extensive evaluations demonstrate the superiority of BLoB in terms of generalization and
+uncertainty estimation across different scenarios.
+2
+Preliminaries
+In this section, we describe the notation as well as some preliminaries.
+Notation.
+In this paper, scalars are denoted by lowercase letters, vectors by lowercase boldface
+letters, and matrices by uppercase boldface letters. Probability, expectation, and the dataset are
+denoted by P, E, and D, respectively. We use [m] = {1, 2, · · · , m} to denote the set of consecutive
+integer numbers starting from 1 and ending at m. For a matrix X = [x1, · · · , xn] ∈Rm×n,
+we use vec(X) = [x⊤
+1 , x⊤
+2 , · · · , x⊤
+n ]⊤∈R(mn)×1 to denote the vectorization operation; we use
+∥X∥p =
+hP
+ij |Xij|pi1/p
+to define the p-norm of a matrix. We use ⊗and ◦to denote the Kronecker
+product and the element-wise product, respectively.
+2.1
+Low-Rank Adaptation (LoRA)
+Inspired by the pioneering work on identifying and leveraging the low intrinsic rank of over-
+parameterized models during fine-tuning [54, 2], Low-Rank Adaptation (LoRA) assumes a low
+rank for the network’s weight updates [40]. Typically in a single linear layer, LoRA decomposes
+each update matrix ∆W = BA into the product of two low-rank matrices, where B ∈Rm×r and
+A ∈Rr×n. Here, m, n, and r denote the number of input neurons, output neurons, and the rank of
+the decomposition, respectively [40]. The forward pass of the linear layer with LoRA is formulated
+2
+
+=== PAGE 3 ===
+as:
+z = W0h + ∆W h = W0h + BAh,
+(2)
+where h and z denote the input and output of the layer. Since the rank r ≪min{m, n} is significantly
+smaller than the numbers of input and output neurons (e.g., r = 8 ≪m = n = 4096 in the attention
+layer [40]), LoRA can drastically reduce the number of trainable parameters by approximately three
+orders of magnitude compared to full-parameter fine-tuning, while achieving comparable performance
+to the full-rank fine-tuning. This also leads to a similar reduction in memory consumption for storing
+optimizer states, thereby reducing the hardware requirements for fine-tuning LLMs to a great extent.
+2.2
+Variational Bayesian Networks (VBNs)
+Bayesian Neural Networks (BNNs) estimate the posterior distributions of network parameters rather
+than relying on single-point estimates [10, 102]. Due to the intractability of exact inference of the true
+posterior, Variational Bayesian Networks (VBNs) approximate the true posterior using a variational
+distribution; this is done by minimizing its KL divergence from the true posterior distribution [38,
+30, 11]. Specifically, if the weights W ’s variational distribution q(W |θ) is parameterized by
+θ, minimizing the divergence KL[q(W |θ)∥P(W |D)] is equivalent to minimizing the following
+variational free energy with respect to θ [67, 117, 28]:
+F(D, θ) ≜−Eq(W |θ)[log P(D|W )] + KL[q(W |θ) ∥P(W )].
+(3)
+The final formulation of the objective function in Eqn. 3 offers another interpretation beyond mini-
+mizing the KL divergence between the variational and true posterior distributions [11]. Specifically,
+the first term maximizes the likelihood of the data, while the second term regularizes the variational
+distribution q(W |θ). We refer to the first term as the likelihood cost and the second term as the com-
+plexity cost. Optimizing these two terms involves balancing the expressiveness of the approximate
+posterior distribution and its simplicity.
+Optimizing the first term of Eqn. 3 requires integrating out the parameterized variational distribution,
+necessitating Monte Carlo gradient estimation [51, 81]. Using this approach, we can incorporate
+the re-parameterization trick to enable backpropagation of the gradient to the underlying parameter
+θ [72, 46, 78]. In Bayes By Backprop (BBB) [11], the variational distribution is further simplified
+as a diagonal Gaussian N(µ, σ2), where σ = log(1 + exp(ρ)) ensures the standard deviation is
+positive. Then we have the Monte-Carlo estimation of Eqn. 3 that can pass the gradient to θ:
+F(D, θ) ≈−1
+K
+K
+X
+k=1
+log P(D|Wk) + 1
+K
+K
+X
+k=1
+[log q(Wk|θ) −log P(Wk)],
+(4)
+where Wk = µ+log(1+exp(ρ))⊙ϵk is the k-th sample of the weights yielded by parameterization
+and ϵk ∼N(0, I). In BBB, the authors assume the prior distribution P(W ) = πN(0, σ2
+1) + (1 −
+π)N(0, σ2
+2) to be a mixture of Gaussians. Consequently, they optimize the second term based on
+weight sampling. In different scenarios, a simpler form of the prior, which allows for a closed-form
+solution, can also be considered. Although our proposed method is largely based on the existing
+framework of BBB, trivially combining BBB with LoRA does not yield satisfactory results. It is
+important to note that our specific designs are necessary to encourage the fast convergence of the
+variational distribution, which will be introduced later in Sec. 3.
+3
+Methodology
+In this section, we formally introduce our proposed method, Bayesian Low-Rank Adaptation by
+Backpropagation (BLoB). We begin by discussing the design choices for Bayesianizing LoRA pa-
+rameters in Sec. 3.1, highlighting the assumptions BLoB makes about the approximate posterior in
+the full-weight space. Next, in Sec. 3.2, we explore the low-rank structure of the prior distribution
+in the full-weight space, which in turn motivates our choice of prior distributions in the low-rank
+parameter space. In Sec. 3.3, we introduce our parameterization method for the variational distribu-
+tions. In Sec. 3.4, we integrate Flipout [108] into LoRA for improved sampling efficiency and faster
+convergence. Finally, we present the complete algorithmic description of BLoB in Sec. 3.5. Proof of
+the theorems and claims in this section can be found in Appendix A.
+3
+
+=== PAGE 4 ===
+(a) LoRA
+A
+B
+r
+Pretrained
+Weights
+𝑾! ∈ℝ"×$
+Pretrained
+Weights
+𝑾! ∈ℝ"×$
+(c) BLoB (Ours)
+z
+m
+h
+𝑴!
+ 𝑴"
+Pretrained
+Weights
+𝑾! ∈ℝ"×$
+(b) Laplace LoRA
+𝜴!
+h
+h
+sample
+r
+ 𝜴"
+sample
+r
+𝑴!
+𝜴!
+sample
+B
+r
+A
+z
+m
+z
+m
+n
+n
+n
+copy
+Figure 1: Overview of our Bayesian Low-Rank Adaptation by Backpropagation, i.e., BLoB (right)
+as well as comparison with existing methods such as LoRA (left) and Laplace LoRA (middle).
+3.1
+Low-Rank Variational Approximate Posterior Distribution: LoRA Bayesianization
+Asymmetric LoRA Bayesianization. In LoRA [40], the weights are treated asymmetrically. A is
+randomly initialized, usually from the standard normal distribution or using Kaiming initialization,
+while B = 0 is initialized as a zero matrix to ensure that the model fully retains the capabili-
+ties of the pre-trained weights at the start of fine-tuning. The trivial solution of estimating the
+variational approximate posterior for the entire set of LoRA parameters can significantly hinder
+training convergence. For example, consider the Gaussian posteriors q(A|θ) = N(A|MA, Ω2
+A) and
+q(B|θ) = N(B|0, Ω2
+B), where ΩA and ΩB are variance estimates added to A and B, respectively.
+Although the expectation EA,B[(W0 + BA)x] = W0x + EA,B[BAx] = W0x preserves the
+functionality of the pre-trained model, accurate estimation requires an impractically large number of
+weight samples. Such variational distributions lead to significant fluctuations during the early stages
+of fine-tuning, unless the initial variance of B, ΩB →0+, is intentionally minimized towards zero.
+Therefore, we take an asymmetric approach to initialize ΩB = 0 and keep it fixed throughout the
+fine-tuning process. This, in effect, gives up Bayesian modeling of the B component and focuses
+only on the posterior of A in LoRA, as shown in Fig. 1.
+Additional Advantages. In addition to reducing sampling noise and improving convergence speed,
+our Bayesianization design has two further advantages. First, compared to modeling the variational
+distributions of both A and B, our approach significantly reduces additional memory cost by
+approximately 50% per layer. Second, our design is equivalent to finding a posterior estimate for
+the full-weight matrix with a low-rank structure. For instance, by assuming a deterministic B and
+Bayesianizing P(A|θ) = N(A|M, Ω2), each element of the full weight matrix Wij is calculated as
+Wij = W0,ij +
+r
+X
+k=1
+BikAkj,
+(5)
+where Akj ∼N(Mkj, Ω2
+kj) is drawn independently ∀k ∈[r]. It is noteworthy that due to the
+low-rank structure defined in Eqn. 5, the full-weight parameters of W are no longer independent
+from each other. The correlation among them can be reflected by the following theorem:
+Theorem 3.1 (Variational Distribution of the Full-Weight Matrix in BLoB). With the pre-trained
+weight matrix W0 ∈Rm×n and the low-rank weight update matrix B ∈Rm×r, suppose that
+the variational distribution of the other low-rank update matrix A ∈Rr×n is Gaussian with
+q(A|θ = {M, Ω}) = Q
+ij N(Aij|Mij, Ω2
+ij), where M = [Mij] ∈Rr×n and Ω= [Ωij] ∈Rr×n
+are its mean and standard deviation, respectively. The equivalent variational distribution defined on
+the full weight matrix W as in Eqn. 3 is given by
+q(vec(W )|B, θ) = N(vec(W )|µq, Σq),
+(6)
+where
+µq = vec(W0 + BM),
+(7)
+Σq = [In ⊗B][diag(vec(Ω)2)][In ⊗B⊤].
+(8)
+Theorem 3.1 shows that our asymmetric LoRA Bayesianization is equivalent to using a Gaussian
+variational distribution for the full weight W (i.e., Eqn. 6), with a flexible covariance matrix (i.e.,
+Eqn. 8), to approximate the posterior distribution of the full weight W .
+4
+
+=== PAGE 5 ===
+Remark. The covariance matrix Σq is strictly singular, which consequently inspires us to design a
+prior P(W ) with such low-rank structure in Sec. 3.2. Previous work on low-rank Gaussians typically
+considers covariance with a similar structure D2 + Σq, where D is diagonal [89, 70, 86, 90, 73].
+However, sampling from a Gaussian with this structure requires sampling noise of the same shape as
+the full-weight matrix, which is not parameter-efficient; we therefore do not adopt this in our work.
+3.2
+Low-Rank Prior Distribution
+In Eqn. 3, optimizing the KL divergence between the variational and prior distributions in the space
+of full weights can be burdensome. Therefore, we assume the prior distribution of the full weights to
+be a low-rank Gaussian, with its mean centered at the pre-trained weights vec(W0) and its covariance
+matrix parameterized by a rank-r′ matrix e
+R ∈R(mn)×r′:
+P(vec(W )) = N(vec(W )|µp, Σp),
+where
+µp = vec(W0),
+(9)
+Σp = e
+R e
+R⊤.
+Assuming a low-rank prior distribution and designing an appropriate e
+R allows us to optimize the KL
+divergence in the decomposed low-rank weight space, as suggested by the following theorem.
+Theorem 3.2 (Efficient Computation of Full-Weight KL Divergence). Suppose the pre-trained
+weights W0, update matrix B, and the variational distribution q(A|θ) are defined as in Theorem 3.1,
+and the prior distribution of the full-weight matrix P(vec(W )) is defined as Eqn. 9. Consider the
+Gaussian prior distribution P(A) = Q
+ij N(Aij|0, σ2
+p); we then have:
+KL[q(vec(W )|B, θ)∥P(vec(W ))] = KL[q(A|θ)∥P(A)],
+(10)
+if e
+R = [σpIn ⊗R], where R satisfies RR⊤= BB⊤.
+Theorem 3.2 shows that with a proper e
+R, one can compute the KL divergence for the high-dimensional
+full weight vec(W ) simply by computing the KL divergence for A, which is much lower-dimension,
+more parameter-efficient, more memory-efficient, and faster. Note that the Gaussian distributions
+we define for both the prior and the posterior are degenerate. However, they are valid for proba-
+bilistic inference [83], as (i) their probability density is well-defined, and (ii) their KL divergence is
+computable under the assumptions of Theorem 3.2. See Appendix A.1 for a detailed discussion.
+Concretely, we assume that the prior distribution in BLoB follows the low-rank structure described in
+Theorem 3.2 and minimize the KL divergence term for the low-rank component A using its analytical
+solution in Eqn. 3:
+KL[q(A|θ = {M, Ω})∥P(A)] =
+1
+2σ2p (∥M∥2
+2 + ∥Ω∥2
+2) −
+X
+ij
+log Ωij.
+(11)
+3.3
+Parameterization of the Low-Rank Variational Distribution
+The parameterization of the Gaussian variational distribution q(A|θ) significantly affects the conver-
+gence speed of the KL term in Eqn. 11. The mean matrix M of q(A|θ) has no additional constraints,
+we therefore parameterize it directly as the output of a neural network. Each entry of q(A|θ)’s diago-
+nal covariance matrix Ω(i.e., standard deviation) is non-negative; we therefore use element-wise
+parameterization Ωij = G2
+ij, where G = [Gij] ∈Rr×n is the real parameter matrix that determines
+the standard deviation Ω. Since Ωis usually initialized with small positive values close to zero, our
+parameterization method provides large gradients initially, contributing to the rapid decrease of the
+KL term. We further show, both theoretically and empirically, that our parameterization method,
+unlike BBB’s softplus function log(1 + exp(·)), is crucial for the fast convergence of Ωwhen q(A|θ)
+is close to the prior distribution P(A) (see more analysis in Appendix A.2).
+3.4
+On Improving the Sample Efficiency of BLoB
+Improving Sample Efficiency with Flipout. One main challenge in estimating the variational
+distribution (i.e., the approximate posterior) during fine-tuning lies in the sample efficiency of the
+5
+
+=== PAGE 6 ===
+Algorithm 1
+Bayesian Low-Rank Adaptation by Backpropagation (BLoB)
+Require: dataset D, pre-trained weight W0, low-rank component B, θ = {M, G} for parameteriz-
+ing the mean and variance of A;
+Require: prior standard deviation σp, initialization hyperparameter ϵ, number of input features n;
+Require: number of samples during training K, number of iterations T, learning rate η;
+1: G ∼U( ϵ
+√
+2, ϵ), M ∼U
+
+−
+q
+6
+n,
+q
+6
+n
+
+▷Initialization of A’s parameters.
+2: B ←0
+▷Initialization of B.
+3: for t = 1, · · · , T do
+4:
+Sample a mini-batch of data Dt ∼D containing b samples.
+5:
+for k = 1, · · · , K do
+6:
+Sample batched noise Ek ∼N (0, I).
+▷Sample the noise.
+7:
+Let { e
+Ekj}b
+j=1 ←BLoBFlipout(Ek).
+▷Eqn. 12
+8:
+Let {Akj = M + G2 ◦e
+Ekj}b
+j=1.
+9:
+end for
+10:
+Let bFt = −1
+Kb
+PK
+k=1
+Pb
+j=1 log P(Dt|Akj, B) +
+1
+2σ2p (∥M∥2
+2 + ∥G∥4
+2) −2 P
+ij log Gij.
+11:
+▷Eqn. 13 and 11.
+12:
+Calculate the gradient w.r.t. the parameters:
+∆M = ∂b
+Ft/∂M, ∆G = ∂b
+Ft/∂G, ∆B = ∂b
+Ft/∂B.
+13:
+Update the parameters:
+M ←M −η∆M;
+G ←G −η∆G;
+B ←B −η∆B .
+14: end for
+weights [109, 25, 57]. During mini-batch stochastic gradient descent, a batch of examples typically
+share the same weights drawn from the variational distribution. This can lead to slow convergence of
+the likelihood cost in Eqn. 3. Drawing inspiration from [108], we introduce the technique of flipout
+to speed up the sampling procedure of our low-rank variational distributions q(A|θ).
+LoRA Flipout. Unlike the original approach, which applies rank-1 random flipping to the full
+weights, we apply flipout exclusively to the low-rank component A. Specifically, suppose we have a
+mini-batch of input vectors H ∈Rn×b, where b represents the batch size. We randomly sample two
+low-rank flipping matrices S ∈{−1, +1}n×b and T ∈{−1, +1}b×r. Denoting as E ∈Rr×n the
+weight noise sampled for this mini-batch, the batched output Z after applying flipout is then
+Z = W0H + B(MH + [(E ◦Ω)(H ◦S)] ◦T ),
+(12)
+It is crucial that the independent noises added to the low-rank weight noise ∆A ≜E ◦Ωensure
+sampling independence across examples within a mini-batch, thereby enhancing the sampling
+efficiency of the algorithm. This is done without violating the assumptions outlined in Theorem 3.1
+and 3.2. As illustrated in algorithm 1, we use e
+Ekj to represent the equivalent noise applied to
+parameter A for the j-th example in the k-th batch after BLoBFlipout. Due to the low-rank structure
+of our Bayesianization method, the computational overhead of employing flipout in BLoB is also
+minimal.
+3.5
+BLoB: Final Algorithm
+We are now ready to present our full BLoB algorithm.
+During training, under the assumptions outlined in Theorem 3.1 and 3.2, optimizing the evidence
+lower bound on the full weight W can be efficiently done in the low-rank space, using the following
+final objective function:
+F(D, B, θ) = −Eq(W |B,θ)[log P(D|W )] + KL[q(W |B, θ) ∥P(W )]
+= −Eq(A|θ)[log P(D|A, B)] + KL[q(A|θ) ∥P(A)],
+(13)
+where θ = {M, Ω} denotes the set of the parameters underlying the variational distribution of
+the low-rank matrix A. Additionally, to trade off between data fitting and posterior approximation,
+6
+
+=== PAGE 7 ===
+we employ a KL re-weighting scheme, which is detailed in Appendix B.1. The full algorithmic
+description of BLoB training is shown in Algorithm 1.
+During inference, for an input x, we approximate the expected output distribution P(y|x) of BLoB
+by drawing N samples from the variational distribution q(W |θ). Empirically, N = 10 provides a
+good balance between estimation quality and computational efficiency:
+Eq(W |θ)[P(y|x, W )] ≈1
+N
+N
+X
+n=1
+P(y|x, Wn),
+Wn ∼q(W |θ).
+(14)
+4
+Experiments
+In this section, we compare our BLoB with existing methods on real-world datasets. Sec. 4.1
+introduces the experimental settings, including baselines, fine-tuning, and evaluation protocols.
+We then evaluate BLoB’s generalization and uncertainty estimation abilities in both in-distribution
+(Sec. 4.2) and out-of-distribution scenarios (Sec. 4.3).
+4.1
+Settings
+Fine-tuning and Evaluation. We implement BLoB in the PEFT library [62] and fine-tune the
+LlaMA2-7B [92] model on common-sense reasoning tasks. Following Laplace-LoRA [116], we
+apply LoRA to the output layer as well as the queries and values of all the attention layers. For
+hyperparameters, we strictly adhere to the default settings in the PEFT library and the original LoRA
+paper [62, 40] to ensure maximal reproducibility. This includes the number of training steps, learning
+rate, and LoRA rank r (see Appendix B.1 for details). For common-sense reasoning tasks, we select
+the next token logits corresponding to possible answers from each dataset and fine-tune the LLM to
+maximize the likelihood of the correct token. For evaluation, in addition to Accuracy (ACC), we use
+Expected Calibration Error (ECE [66]) and Negative Log-Likelihood (NLL) to assess the models’
+uncertainty estimation ability (see Appendix B.2 for details).
+Baselines and Implementation Details. We compare BLoB with state-of-the-art uncertainty estima-
+tion methods applied to the LoRA adapters of LLMs, including Monte-Carlo Dropout (MCD) [29],
+Bayes By Backprop (BBB) [11], Deep Ensemble (ENS) [50, 8, 103], and the latest Laplace-
+LoRA (LAP) [116]. We also report the performance of two standard PEFT baseline methods
+for reference: Maximum Likelihood Estimation (MLE) [40] and Maximum A Posteriori (MAP).
+For MLE, we use the LoRA implementation. For MAP, we use a weight decay rate of 1e −5. For
+MCD, we use an ensemble of 10 LoRAs with a dropout rate of p = 0.1. For ENS, we independently
+fine-tune 3 LoRAs and average their logits during evaluation. For BBB, we adopt the default settings
+from the Bayesian-Torch library [47] and only Bayesianize the A matrix, similar to BLoB. We sample
+N = 10 times for BBB during test. We re-implement LAP and apply it to the MAP checkpoints. We
+keep all BLoB-specific hyperparameters consistent across all datasets. Typically, we set the number
+of samples K = 1 during training for all our BLoB experiments, which highlights BLoB’s sampling
+efficiency. As shown in Table 1, we also report BLoB’s performance with different numbers of
+samples during Bayesian inference, where N = 0 indicates directly using the mean of the weight
+distribution for prediction.
+We fine-tune Llama2-7B on six common-sense reasoning tasks: Winogrande-small (WG-S),
+Winogrande-medium (WG-M) [82], ARC-Challenge (ARC-C) [18], ARC-Easy (ARC-E) [18], Open-
+BookQA (OBQA) [64], and BoolQ [17]. For all baseline methods, using the same pre-trained LLM
+backbone, we maintain consistent hyperparameters across all datasets and do not use additional
+validation sets to achieve higher performance (See Appendix B.3 for detailed settings).
+Table 1 shows the performance of BLoB compared to the baselines, including ACC, ECE, and NLL,
+on the in-distribution test set with the pre-trained Llama2-7B model. The high ECE and NLL for
+MLE indicate overconfidence in LLMs during conventional fine-tuning, except for BoolQ due to
+its large dataset size. Simple but popular baselines like MAP, MCD, and ENS show mixed results
+in terms of NLL and/or ECE, highlighting the challenge of uncertainty estimation during LLM
+fine-tuning. LAP, the most competitive post-training baseline for uncertainty estimation, significantly
+reduces NLL and ECE on some datasets but lacks consistent performance, as indicated by its failures
+on ARC-C and ARC-E. BBB mitigates the overconfidence issue in LLMs across almost all datasets,
+7
+
+=== PAGE 8 ===
+Table 1: Performance of different methods applied to LoRA on Llama2-7B pre-trained weights,
+where Accuracy (ACC) and Expected Calibration Error (ECE) are reported in percentages. The
+evaluation is done across six common-sense reasoning tasks with a shared hyper-parameter setting
+after 5,000 gradient steps. We use N to represent the number of samples during inference in BLoB.
+“↑” and “↓” indicate that higher and lower values are preferred, respectively. Boldface and underlining
+denote the best and the second-best performance, respectively.
+Metric
+Method
+Datasets
+WG-S [82]
+ARC-C [18]
+ARC-E [18]
+WG-M [82]
+OBQA [64]
+BoolQ [17]
+ACC (↑)
+MLE
+68.99±0.58
+69.10±2.84
+85.65±0.92
+74.53±0.66
+81.52±0.25
+86.53±0.28
+MAP
+68.62±0.71
+67.59±0.40
+86.55±0.55
+75.61±0.71
+81.38±0.65
+86.50±0.41
+MCD [29]
+69.46±0.62
+68.69±1.30
+86.21±0.46
+76.45±0.04
+81.72±0.10
+87.29±0.13
+ENS [50, 8, 103]
+69.57±0.66
+66.20±2.01
+84.40±0.81
+75.32±0.21
+81.38±0.91
+87.09±0.11
+BBB [11]
+56.54±7.87
+68.13±1.27
+85.86±0.74
+73.63±2.44
+82.06±0.59
+87.21±0.22
+LAP [116]
+69.20±1.50
+66.78±0.691
+80.05±0.22
+75.55±0.36
+82.12±0.67
+86.95±0.09
+BLoB (N=0)
+70.89±0.82
+70.83±1.57
+86.68±0.60
+74.55±1.94
+82.73±0.41
+86.80±0.23
+BLoB (N=5)
+66.30±0.62
+67.34±1.15
+84.74±0.33
+72.89±1.25
+81.79±0.94
+86.47±0.15
+BLoB (N=10)
+69.07±0.34
+68.81±1.09
+85.56±0.35
+73.69±0.17
+81.52±0.74
+86.99±0.24
+ECE (↓)
+MLE
+29.83±0.58
+29.00±1.97
+13.12±1.39
+20.62±0.74
+12.55±0.46
+3.18±0.09
+MAP
+29.76±0.87
+29.42±0.68
+12.07±0.55
+23.07±0.14
+13.26±0.82
+3.16±0.23
+MCD [29]
+27.98±0.44
+27.53±0.80
+12.20±0.56
+19.55±0.47
+13.10±0.11
+3.46±0.16
+ENS [50, 8, 103]
+28.52±0.55
+29.16±2.37
+12.57±0.58
+20.86±0.43
+15.34±0.27
+9.61±0.24
+BBB [11]
+21.81±12.95
+26.23±1.47
+12.28±0.58
+15.76±4.71
+11.38±1.07
+3.74±0.10
+LAP [116]
+4.15±1.12
+16.25±2.611
+33.29±0.57
+7.40±0.27
+8.70±1.77
+1.30±0.33
+BLoB (N=0)
+20.62±0.83
+20.61±1.16
+9.43±0.38
+11.23±0.69
+8.36±0.38
+2.46±0.07
+BLoB (N=5)
+10.89±0.83
+11.22±0.35
+6.16±0.23
+4.51±0.35
+3.40±0.57
+1.63±0.35
+BLoB (N=10)
+9.35±1.37
+9.59±1.88
+3.64±0.53
+3.01±0.12
+3.77±1.47
+1.41±0.19
+NLL (↓)
+MLE
+3.17±0.37
+2.85±0.27
+1.17±0.13
+0.95±0.07
+0.73±0.03
+0.32±0.00
+MAP
+2.46±0.34
+2.66±0.11
+0.90±0.05
+1.62±0.29
+0.75±0.01
+0.33±0.00
+MCD [29]
+2.79±0.53
+2.67±0.15
+1.00±0.14
+1.02±0.03
+0.77±0.03
+0.31±0.00
+ENS [50, 8, 103]
+2.71±0.08
+2.46±0.22
+0.82±0.03
+1.25±0.03
+1.06±0.04
+0.57±0.02
+BBB [11]
+1.40±0.55
+2.23±0.04
+0.91±0.06
+0.84±0.15
+0.66±0.05
+0.31±0.00
+LAP [116]
+0.60±0.00
+1.03±0.041
+0.88±0.00
+0.57±0.01
+0.52±0.01
+0.31±0.00
+BLoB (N=0)
+0.91±0.10
+1.19±0.02
+0.56±0.01
+0.60±0.01
+0.56±0.02
+0.32±0.00
+BLoB (N=5)
+0.68±0.01
+0.90±0.01
+0.46±0.02
+0.56±0.01
+0.53±0.01
+0.32±0.00
+BLoB (N=10)
+0.63±0.01
+0.78±0.02
+0.40±0.01
+0.54±0.00
+0.50±0.01
+0.31±0.00
+showcasing the advantage of jointly optimizing the mean and covariance of the variational weight
+distributions during fine-tuning. However, there remains considerable room for improvement.
+4.2
+Results on In-distribution Datasets
+BLoB consistently achieves better or comparable performance across all datasets. With the number
+of samples during inference set to N = 10, the same as MCD, BLoB provides the best uncertainty
+estimation performance, significantly reducing NLL and ECE, and greatly mitigating overconfidence
+while maintaining comparable or better ACC than MLE. Even with half the number of samples,
+N = 5, BLoB still delivers performance comparable to that of N = 10 and outperforms other
+baselines on most datasets. By abandoning the modeling of the posterior distribution, prediction
+using the mean of the weight distribution, i.e., BLoB (N=0) sacrifices some degree of calibration
+in exchange for improved accuracy. Appendix C.5 presents the trade-off between accuracy and
+calibration, which is controlled by the standard deviation of the prior Gaussian distribution).
+Besides Llama2-7B, we also include additional results for RoBERTa-base [59] on text classification
+tasks in Appendix C.1. Our method consistently achieved either the best or runner-up performance
+across nearly all datasets, demonstrating its versatility across different architectures.
+1 LAP encounters training failures on the ARC-C dataset under a unified setting, where the same hyper-
+parameter configuration is applied across all datasets. To achieve competitive performance with LAP on the
+ARC-C dataset, we deviate from this unified setting, allowing dataset-specific hyperparameters for LAP. Note
+that this introduces an unfair advantage for LAP. Specifically, for the LAP on ARC-C dataset, we set the dropout
+rate to 0.1, the learning rate to 5e-5, and applied early stopping at the 5,000-th iteration (out of 10,000).
+8
+
+=== PAGE 9 ===
+Table 2: Performance on in-distribution and out-of-distribution datasets. All the uncertainty
+estimation methods are applied to the LoRA adapter added upon the pre-trained Llama2-7B weights.
+Metric
+Method
+Datasets
+In-Dist.
+Smaller Dist. Shift
+Larger Dist. Shift
+OBQA [64]
+ARC-C [18]
+ARC-E [18]
+Chem [37, 36]
+Phy [37, 36]
+ACC (↑)
+MLE
+81.52±0.25
+66.20±0.87
+75.12±0.85
+40.62±2.25
+28.82±1.30
+MAP
+81.38±0.91
+69.59±0.33
+75.47±0.73
+44.79±0.00
+28.47±1.20
+MCD [29]
+81.72±0.10
+69.03±0.70
+76.00±1.58
+42.71±0.01
+29.17±4.54
+ENS [50, 8, 103]
+81.38±0.65
+67.34±0.70
+75.18±2.03
+43.75±1.04
+30.56±2.62
+BBB [11]
+82.06±0.59
+67.25±1.18
+75.83±0.75
+42.36±0.49
+30.21±2.25
+LAP [116]
+82.12±0.67
+69.14±1.15
+74.94±0.96
+44.10±1.30
+31.60±0.49
+BLoB (N=0)
+82.73±0.41
+69.93±1.20
+76.88±0.41
+41.67±2.25
+31.94±1.77
+BLoB (N=5)
+81.79±0.94
+68.36±1.39
+75.82±1.15
+40.62±3.07
+32.64±0.98
+BLoB (N=10)
+81.52±0.74
+67.71±1.13
+76.37±0.80
+44.79±1.47
+31.60±2.73
+ECE (↓)
+MLE
+12.55±0.46
+22.20±0.39
+16.47±0.86
+21.72±0.30
+29.60±1.29
+MAP
+15.34±0.27
+19.31±1.46
+15.68±0.51
+17.55±1.95
+30.25±2.18
+MCD [29]
+14.45±0.84
+19.54±0.33
+15.32±1.16
+17.9±0.63
+29.53±4.20
+ENS [50, 8, 103]
+13.26±0.82
+7.59±1.43
+6.44±0.83
+12.04±4.57
+17.52±1.28
+BBB [11]
+11.38±1.07
+19.90±0.66
+13.41±0.85
+15.67±1.23
+26.10±4.76
+LAP [116]
+8.70±1.77
+5.84±0.64
+8.51±1.06
+10.76±3.41
+13.91±0.90
+BLoB (N=0)
+8.36±0.38
+14.00±1.02
+10.70±0.39
+15.05±0.77
+22.90±2.27
+BLoB (N=5)
+3.40±0.57
+9.76±0.71
+5.96±0.93
+14.33±1.55
+18.15±1.96
+BLoB (N=10)
+3.77±1.47
+9.55±0.40
+5.48±1.27
+9.77±1.35
+18.29±1.35
+NLL (↓)
+MLE
+0.73±0.03
+1.16±0.00
+0.92±0.03
+1.56±0.06
+1.66±0.05
+MAP
+1.06±0.04
+1.10±0.07
+0.93±0.04
+1.55±0.06
+1.65±0.03
+MCD [29]
+1.06±0.08
+1.08±0.01
+0.88±0.03
+1.59±0.07
+1.67±0.05
+ENS [50, 8, 103]
+0.75±0.01
+0.86±0.01
+0.69±0.03
+1.28±0.00
+1.39±0.03
+BBB [11]
+0.66±0.05
+1.06±0.01
+0.79±0.02
+1.49±0.05
+1.62±0.06
+LAP [116]
+0.52±0.01
+0.81±0.00
+0.70±0.02
+1.35±0.03
+1.36±0.01
+BLoB (N=0)
+0.56±0.02
+0.89±0.02
+0.67±0.02
+1.44±0.00
+1.53±0.02
+BLoB (N=5)
+0.53±0.01
+0.85±0.00
+0.64±0.01
+1.39±0.02
+1.48±0.01
+BLoB (N=10)
+0.50±0.01
+0.83±0.01
+0.60±0.01
+1.38±0.01
+1.46±0.02
+4.3
+Results on Out-of-Distribution Datasets
+We use models fine-tuned on OBQA [64] to evaluate the generalization ability of different methods
+under distributional shifts. OBQA consists of multiple-choice elementary-level science questions. We
+categorize the distributional shifts into two types: smaller and larger shifts. The ARC [18] dataset,
+which also consists of multiple-choice science questions, represents a smaller distributional shift. The
+college-level chemistry and physics subsets of MMLU [37] represent larger distributional shifts.
+The results in Table 2 highlight BLoB’s superior OOD generalization ability compared to other
+methods on both smaller and larger distribution shifts. BLoB achieves the highest accuracy when
+solely utilizing the mean of the weight distribution in smaller distribution shifts. For larger distribution
+shifts, incorporating uncertainty through sampling improves model accuracy. Regarding uncertainty
+estimation, BLoB demonstrates the best or second-best performance in smaller distribution shifts.
+Although there is a slight performance drop with larger distribution shifts, BLoB remains comparable
+to baselines such as ENS and LAP.
+5
+Related Work
+Parameter-Efficient Fine-Tuning (PEFT) for LLMs. Due to the prohibitively large size of LLMs,
+parameter-efficient fine-tuning has become a trending topic. Computational paradigms in this area
+include adapter-based fine-tuning [39, 35, 80, 75, 61], prompt-based fine-tuning [33, 53, 58, 56, 94, 6],
+and partial fine-tuning [119, 124, 5, 112, 31]. Among these, LoRA [40] has gained significant
+attention due to its simplicity and effectiveness. Building on LoRA, numerous studies have aimed to
+further optimize parameter efficiency when fine-tuning large models [26, 34, 22, 21]. For instance,
+KronA models weight updates as the Kronecker product of two smaller matrices without decreasing
+the update rank [26], and SVDiff performs Singular Value Decomposition (SVD) on the original
+weight matrices, fine-tuning only the singular values [34]. However, in this paper, we focus solely on
+9
+
+=== PAGE 10 ===
+Bayesianizing LoRA due to its widespread application in existing works. We also note that BLoB
+can be naturally adapted to handle different LoRA variants.
+Uncertainty Estimation in Large Language Models. Large-scale pre-trained models are well-
+calibrated during pre-training [43], but fail to accurately express predictive uncertainty during
+inference [3, 107, 43, 42, 87], especially after fine-tuning [8, 103, 116, 69]. This indicates that
+measures effective during pre-training [93, 114, 16, 122, 14] may lose their power of uncertainty
+estimation after fine-tuning for domain-specific knowledge. To address this issue, [27, 123] define
+priors and approximate posteriors on the full attention weights during fine-tuning, achieving better
+uncertainty estimation but at a significant cost in time and space. Consequently, recent work integrates
+Bayesian methods and PEFT for efficient uncertainty estimation. For instance, [8, 103] train and
+store multiple copies of different LoRAs, ensembling their outputs during inference to achieve
+somewhat better results. [116] applies Kronecker factorized Laplace approximation on fine-tuned
+LoRA. However, such post-training procedures bifurcate posterior approximation into two stages,
+leading to suboptimal estimation. In contrast, our BLoB enables simultaneous estimation of both
+the mean and covariance of LLM parameters in a single fine-tuning stage, substantially improving
+performance.
+6
+Conclusion
+In this work, we propose a principled Bayesianization framework for parameter-efficiently fine-tuning
+LLMs. Our theoretical analysis shows that a full-weight variational distribution can be efficiently
+optimized by approximately using a low-rank space of the weight update matrices. Our empirical
+evaluations corroborate this theoretical insight, demonstrating superior generalization and uncertainty
+estimation capabilities across diverse scenarios compared to various baseline methods. Building
+on LoRA, our approach seamlessly integrates with existing LLM architectures while imposing
+minimal additional memory overhead and training time. Our method highlights that jointly learning
+the mean and covariance of the variational distribution during fine-tuning can mutually improve
+both, underscoring the powerful potential of Bayesian methods in enhancing the reliability and
+generalization of LLMs.
+7
+Limitations
+The main limitations of our proposed BLoB method are: (i) BLoB is confined to fine-tuning scenarios
+and is not applicable to training-free tasks, such as direct uncertainty estimation during inference [63].
+(ii) As a typical mean-field variational inference method, BLoB requires multiple sampling iterations
+during inference, which challenges stable and efficient deployment. (iii) While BLoB’s effectiveness
+has been empirically demonstrated for downstream classification tasks, its application to generation
+tasks requires further investigation.
+Acknowledgement
+The authors thank the reviewers/AC for the constructive comments to improve the paper. We thank
+Sanket Jantre for identifying improvements to our proof and for other valuable discussions. HS and
+HW are partially supported by Microsoft Research AI & Society Fellowship, NSF Grant IIS-2127918,
+NSF CAREER Award IIS-2340125, NIH Grant 1R01CA297832, and the Amazon Faculty Research
+Award. This research is also supported by NSF National Artificial Intelligence Research Resource
+(NAIRR) Pilot. The views and conclusions contained herein are those of the authors and should not
+be interpreted as necessarily representing the official policies, either expressed or implied, of the
+sponsors.
+References
+[1] J. Achiam, S. Adler, S. Agarwal, L. Ahmad, I. Akkaya, F. L. Aleman, D. Almeida,
+J. Altenschmidt, S. Altman, S. Anadkat, et al.
+Gpt-4 technical report.
+arXiv preprint
+arXiv:2303.08774, 2023.
+10
+
+=== PAGE 11 ===
+[2] A. Aghajanyan, S. Gupta, and L. Zettlemoyer. Intrinsic dimensionality explains the effec-
+tiveness of language model fine-tuning. In Proceedings of the 59th Annual Meeting of the
+Association for Computational Linguistics and the 11th International Joint Conference on
+Natural Language Processing (Volume 1: Long Papers), pages 7319–7328, 2021.
+[3] D. Amodei, C. Olah, J. Steinhardt, P. Christiano, J. Schulman, and D. Mané. Concrete problems
+in ai safety, 2016.
+[4] R. Anil, A. M. Dai, O. Firat, M. Johnson, D. Lepikhin, A. Passos, S. Shakeri, E. Taropa,
+P. Bailey, Z. Chen, et al. Palm 2 technical report. arXiv preprint arXiv:2305.10403, 2023.
+[5] A. Ansell, E. M. Ponti, A. Korhonen, and I. Vuli´c. Composable sparse fine-tuning for cross-
+lingual transfer. arXiv preprint arXiv:2110.07560, 2021.
+[6] A. Asai, M. Salehi, M. E. Peters, and H. Hajishirzi. Attempt: Parameter-efficient multi-task
+tuning via attentional mixtures of soft prompts. In Proceedings of the 2022 Conference on
+Empirical Methods in Natural Language Processing, pages 6655–6672, 2022.
+[7] A. Azaria and T. Mitchell. The internal state of an llm knows when its lying. arXiv preprint
+arXiv:2304.13734, 2023.
+[8] O. Balabanov and H. Linander. Uncertainty quantification in fine-tuned llms using lora
+ensembles. arXiv preprint arXiv:2402.12264, 2024.
+[9] S. Biderman, H. Schoelkopf, Q. G. Anthony, H. Bradley, K. O’Brien, E. Hallahan, M. A.
+Khan, S. Purohit, U. S. Prashanth, E. Raff, et al. Pythia: A suite for analyzing large language
+models across training and scaling. In International Conference on Machine Learning, pages
+2397–2430. PMLR, 2023.
+[10] C. M. Bishop. Pattern recognition and machine learning. Springer google schola, 2:1122–1128,
+2006.
+[11] C. Blundell, J. Cornebise, K. Kavukcuoglu, and D. Wierstra. Weight uncertainty in neural
+network. In International conference on machine learning, pages 1613–1622. PMLR, 2015.
+[12] T. Brown, B. Mann, N. Ryder, M. Subbiah, J. D. Kaplan, P. Dhariwal, A. Neelakantan,
+P. Shyam, G. Sastry, A. Askell, et al. Language models are few-shot learners. Advances in
+neural information processing systems, 33:1877–1901, 2020.
+[13] T. H. Chan, K. W. Lau, J. Shen, G. Yin, and L. Yu. Adaptive uncertainty estimation via
+high-dimensional testing on latent representations. In A. Oh, T. Naumann, A. Globerson,
+K. Saenko, M. Hardt, and S. Levine, editors, Advances in Neural Information Processing
+Systems, volume 36, pages 39975–39993. Curran Associates, Inc., 2023.
+[14] W. Chen and Y. Li. Calibrating transformers via sparse gaussian processes. arXiv preprint
+arXiv:2303.02444, 2023.
+[15] A. Chowdhery, S. Narang, J. Devlin, M. Bosma, G. Mishra, A. Roberts, P. Barham, H. W.
+Chung, C. Sutton, S. Gehrmann, et al. Palm: Scaling language modeling with pathways.
+Journal of Machine Learning Research, 24(240):1–113, 2023.
+[16] T. Cinquin, A. Immer, M. Horn, and V. Fortuin. Pathologies in priors and inference for
+bayesian transformers. arXiv preprint arXiv:2110.04020, 2021.
+[17] C. Clark, K. Lee, M.-W. Chang, T. Kwiatkowski, M. Collins, and K. Toutanova. BoolQ:
+Exploring the surprising difficulty of natural yes/no questions. In J. Burstein, C. Doran, and
+T. Solorio, editors, Proceedings of the 2019 Conference of the North American Chapter of the
+Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long
+and Short Papers), pages 2924–2936, Minneapolis, Minnesota, June 2019. Association for
+Computational Linguistics.
+[18] P. Clark, I. Cowhey, O. Etzioni, T. Khot, A. Sabharwal, C. Schoenick, and O. Tafjord. Think
+you have solved question answering? try arc, the ai2 reasoning challenge, 2018.
+11
+
+=== PAGE 12 ===
+[19] I. Dagan, O. Glickman, and B. Magnini. The pascal recognising textual entailment challenge.
+In J. Quiñonero-Candela, I. Dagan, B. Magnini, and F. d’Alché Buc, editors, Machine Learning
+Challenges. Evaluating Predictive Uncertainty, Visual Object Classification, and Recognising
+Tectual Entailment, pages 177–190, Berlin, Heidelberg, 2006. Springer Berlin Heidelberg.
+[20] E. Daxberger, A. Kristiadi, A. Immer, R. Eschenhagen, M. Bauer, and P. Hennig. Laplace
+redux - effortless bayesian deep learning. In M. Ranzato, A. Beygelzimer, Y. Dauphin, P. Liang,
+and J. W. Vaughan, editors, Advances in Neural Information Processing Systems, volume 34,
+pages 20089–20103. Curran Associates, Inc., 2021.
+[21] T. Dettmers, A. Pagnoni, A. Holtzman, and L. Zettlemoyer. Qlora: Efficient finetuning of
+quantized llms. Advances in Neural Information Processing Systems, 36, 2024.
+[22] N. Ding, X. Lv, Q. Wang, Y. Chen, B. Zhou, Z. Liu, and M. Sun. Sparse low-rank adaptation
+of pre-trained language models. arXiv preprint arXiv:2311.11696, 2023.
+[23] N. Ding, Y. Qin, G. Yang, F. Wei, Z. Yang, Y. Su, S. Hu, Y. Chen, C.-M. Chan, W. Chen, et al.
+Parameter-efficient fine-tuning of large-scale pre-trained language models. Nature Machine
+Intelligence, 5(3):220–235, 2023.
+[24] W. B. Dolan and C. Brockett. Automatically constructing a corpus of sentential paraphrases.
+In Proceedings of the Third International Workshop on Paraphrasing (IWP2005), 2005.
+[25] M. Dusenberry, G. Jerfel, Y. Wen, Y. Ma, J. Snoek, K. Heller, B. Lakshminarayanan, and
+D. Tran. Efficient and scalable Bayesian neural nets with rank-1 factors. In H. D. III and
+A. Singh, editors, Proceedings of the 37th International Conference on Machine Learning,
+volume 119 of Proceedings of Machine Learning Research, pages 2782–2792. PMLR, 13–18
+Jul 2020.
+[26] A. Edalati, M. Tahaei, I. Kobyzev, V. P. Nia, J. J. Clark, and M. Rezagholizadeh. Krona:
+Parameter efficient tuning with kronecker adapter. arXiv preprint arXiv:2212.10650, 2022.
+[27] X. Fan, S. Zhang, B. Chen, and M. Zhou. Bayesian attention modules. Advances in Neural
+Information Processing Systems, 33:16362–16376, 2020.
+[28] K. Friston, J. Mattout, N. Trujillo-Barreto, J. Ashburner, and W. Penny. Variational free energy
+and the laplace approximation. Neuroimage, 34(1):220–234, 2007.
+[29] Y. Gal and Z. Ghahramani. Dropout as a bayesian approximation: Representing model
+uncertainty in deep learning. In international conference on machine learning, pages 1050–
+1059. PMLR, 2016.
+[30] A. Graves. Practical variational inference for neural networks. Advances in neural information
+processing systems, 24, 2011.
+[31] D. Guo, A. M. Rush, and Y. Kim. Parameter-efficient transfer learning with diff pruning. In
+Proceedings of the 59th Annual Meeting of the Association for Computational Linguistics and
+the 11th International Joint Conference on Natural Language Processing (Volume 1: Long
+Papers), pages 4884–4896, 2021.
+[32] N. Gupta, H. Narasimhan, W. Jitkrittum, A. S. Rawat, A. K. Menon, and S. Kumar. Language
+model cascades: Token-level uncertainty and beyond. arXiv preprint arXiv:2404.10136, 2024.
+[33] K. Hambardzumyan, H. Khachatrian, and J. May. Warp: Word-level adversarial reprogram-
+ming. In Proceedings of the 59th Annual Meeting of the Association for Computational
+Linguistics and the 11th International Joint Conference on Natural Language Processing
+(Volume 1: Long Papers), pages 4921–4933, 2021.
+[34] L. Han, Y. Li, H. Zhang, P. Milanfar, D. Metaxas, and F. Yang. Svdiff: Compact parameter
+space for diffusion fine-tuning. In Proceedings of the IEEE/CVF International Conference on
+Computer Vision, pages 7323–7334, 2023.
+[35] J. He, C. Zhou, X. Ma, T. Berg-Kirkpatrick, and G. Neubig. Towards a unified view of
+parameter-efficient transfer learning. In International Conference on Learning Representations,
+2021.
+12
+
+=== PAGE 13 ===
+[36] D. Hendrycks, C. Burns, S. Basart, A. Critch, J. Li, D. Song, and J. Steinhardt. Aligning
+ai with shared human values. Proceedings of the International Conference on Learning
+Representations (ICLR), 2021.
+[37] D. Hendrycks, C. Burns, S. Basart, A. Zou, M. Mazeika, D. Song, and J. Steinhardt. Measuring
+massive multitask language understanding. Proceedings of the International Conference on
+Learning Representations (ICLR), 2021.
+[38] G. E. Hinton and D. Van Camp. Keeping the neural networks simple by minimizing the descrip-
+tion length of the weights. In Proceedings of the sixth annual conference on Computational
+learning theory, pages 5–13, 1993.
+[39] N. Houlsby, A. Giurgiu, S. Jastrzebski, B. Morrone, Q. De Laroussilhe, A. Gesmundo, M. At-
+tariyan, and S. Gelly. Parameter-efficient transfer learning for nlp. In International conference
+on machine learning, pages 2790–2799. PMLR, 2019.
+[40] E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, and W. Chen. LoRA:
+Low-rank adaptation of large language models. In International Conference on Learning
+Representations, 2022.
+[41] C. Huang, R. Wang, K. Xie, T. Yu, and L. Yao. Learn when (not) to trust language models: A
+privacy-centric adaptive model-aware approach, 2024.
+[42] L. Huang, W. Yu, W. Ma, W. Zhong, Z. Feng, H. Wang, Q. Chen, W. Peng, X. Feng, B. Qin, and
+T. Liu. A survey on hallucination in large language models: Principles, taxonomy, challenges,
+and open questions, 2023.
+[43] S. Kadavath, T. Conerly, A. Askell, T. Henighan, D. Drain, E. Perez, N. Schiefer, Z. Hatfield-
+Dodds, N. DasSarma, E. Tran-Johnson, S. Johnston, S. El-Showk, A. Jones, N. Elhage,
+T. Hume, A. Chen, Y. Bai, S. Bowman, S. Fort, D. Ganguli, D. Hernandez, J. Jacobson,
+J. Kernion, S. Kravec, L. Lovitt, K. Ndousse, C. Olsson, S. Ringer, D. Amodei, T. Brown,
+J. Clark, N. Joseph, B. Mann, S. McCandlish, C. Olah, and J. Kaplan. Language models
+(mostly) know what they know, 2022.
+[44] S. Kapoor, N. Gruver, M. Roberts, K. Collins, A. Pal, U. Bhatt, A. Weller, S. Dooley, M. Gold-
+blum, and A. G. Wilson. Large language models must be taught to know what they don’t know.
+arXiv preprint arXiv:2406.08391, 2024.
+[45] A. Kendall and Y. Gal. What uncertainties do we need in bayesian deep learning for computer
+vision? In I. Guyon, U. V. Luxburg, S. Bengio, H. Wallach, R. Fergus, S. Vishwanathan, and
+R. Garnett, editors, Advances in Neural Information Processing Systems, volume 30. Curran
+Associates, Inc., 2017.
+[46] D. P. Kingma and M. Welling. Auto-Encoding Variational Bayes. In 2nd International
+Conference on Learning Representations, ICLR 2014, Banff, AB, Canada, April 14-16, 2014,
+Conference Track Proceedings, 2014.
+[47] R. Krishnan, P. Esposito, and M. Subedar. Bayesian-torch: Bayesian neural network layers for
+uncertainty estimation. https://github.com/IntelLabs/bayesian-torch, Jan. 2022.
+[48] R. Krishnan, M. Subedar, and O. Tickoo. Specifying weight priors in bayesian deep neural net-
+works with empirical bayes. In Proceedings of the AAAI Conference on Artificial Intelligence,
+volume 34, pages 4477–4484, 2020.
+[49] L. Kuhn, Y. Gal, and S. Farquhar. Semantic uncertainty: Linguistic invariances for uncertainty
+estimation in natural language generation. arXiv preprint arXiv:2302.09664, 2023.
+[50] B. Lakshminarayanan, A. Pritzel, and C. Blundell. Simple and scalable predictive uncertainty
+estimation using deep ensembles. Advances in neural information processing systems, 30,
+2017.
+[51] Y. LeCun. Une procedure d’apprentissage ponr reseau a seuil asymetrique. Proceedings of
+Cognitiva 85, pages 599–604, 1985.
+13
+
+=== PAGE 14 ===
+[52] B. Lester, R. Al-Rfou, and N. Constant. The power of scale for parameter-efficient prompt
+tuning. arXiv preprint arXiv:2104.08691, 2021.
+[53] B. Lester, R. Al-Rfou, and N. Constant. The power of scale for parameter-efficient prompt
+tuning. In Proceedings of the 2021 Conference on Empirical Methods in Natural Language
+Processing, pages 3045–3059, 2021.
+[54] C. Li, H. Farkhoor, R. Liu, and J. Yosinski. Measuring the intrinsic dimension of objective
+landscapes. arXiv preprint arXiv:1804.08838, 2018.
+[55] X. L. Li and P. Liang. Prefix-tuning: Optimizing continuous prompts for generation. arXiv
+preprint arXiv:2101.00190, 2021.
+[56] X. L. Li and P. Liang. Prefix-tuning: Optimizing continuous prompts for generation. In
+Proceedings of the 59th Annual Meeting of the Association for Computational Linguistics and
+the 11th International Joint Conference on Natural Language Processing (Volume 1: Long
+Papers), pages 4582–4597, 2021.
+[57] J. Liu, Z. Lin, S. Padhy, D. Tran, T. Bedrax Weiss, and B. Lakshminarayanan. Simple and
+principled uncertainty estimation with deterministic deep learning via distance awareness.
+Advances in neural information processing systems, 33:7498–7512, 2020.
+[58] X. Liu, Y. Zheng, Z. Du, M. Ding, Y. Qian, Z. Yang, and J. Tang. Gpt understands, too. AI
+Open, 2023.
+[59] Y. Liu, M. Ott, N. Goyal, J. Du, M. Joshi, D. Chen, O. Levy, M. Lewis, L. Zettlemoyer,
+and V. Stoyanov. Roberta: A robustly optimized bert pretraining approach. arXiv preprint
+arXiv:1907.11692, 2019.
+[60] W. J. Maddox, P. Izmailov, T. Garipov, D. P. Vetrov, and A. G. Wilson. A simple baseline for
+bayesian uncertainty in deep learning. Advances in neural information processing systems, 32,
+2019.
+[61] R. K. Mahabadi, S. Ruder, M. Dehghani, and J. Henderson. Parameter-efficient multi-task
+fine-tuning for transformers via shared hypernetworks. In Proceedings of the 59th Annual
+Meeting of the Association for Computational Linguistics and the 11th International Joint
+Conference on Natural Language Processing (Volume 1: Long Papers), pages 565–576, 2021.
+[62] S. Mangrulkar, S. Gugger, L. Debut, Y. Belkada, S. Paul, and B. Bossan. Peft: State-of-the-art
+parameter-efficient fine-tuning methods. https://github.com/huggingface/peft, 2022.
+[63] L. Mi, H. Wang, Y. Tian, and N. Shavit. Training-free uncertainty estimation for neural
+networks. In AAAI, 2022.
+[64] T. Mihaylov, P. Clark, T. Khot, and A. Sabharwal. Can a suit of armor conduct electricity?
+a new dataset for open book question answering. In E. Riloff, D. Chiang, J. Hockenmaier,
+and J. Tsujii, editors, Proceedings of the 2018 Conference on Empirical Methods in Natural
+Language Processing, pages 2381–2391, Brussels, Belgium, Oct.-Nov. 2018. Association for
+Computational Linguistics.
+[65] S. Min, X. Lyu, A. Holtzman, M. Artetxe, M. Lewis, H. Hajishirzi, and L. Zettlemoyer.
+Rethinking the role of demonstrations: What makes in-context learning work? arXiv preprint
+arXiv:2202.12837, 2022.
+[66] M. P. Naeini, G. Cooper, and M. Hauskrecht. Obtaining well calibrated probabilities using
+bayesian binning. In Proceedings of the AAAI conference on artificial intelligence, volume 29,
+2015.
+[67] R. M. Neal and G. E. Hinton. A view of the em algorithm that justifies incremental, sparse,
+and other variants. In Learning in graphical models, pages 355–368. Springer, 1998.
+[68] A. Nikitin, J. Kossen, Y. Gal, and P. Marttinen. Kernel language entropy: Fine-grained
+uncertainty quantification for llms from semantic similarities. arXiv preprint arXiv:2405.20003,
+2024.
+14
+
+=== PAGE 15 ===
+[69] E. Onal, K. Flöge, E. Caldwell, A. Sheverdin, and V. Fortuin. Gaussian stochastic weight
+averaging for bayesian low-rank adaptation of large language models, 2024.
+[70] V. M.-H. Ong, D. J. Nott, and M. S. Smith. Gaussian variational approximation with a factor
+covariance structure. Journal of Computational and Graphical Statistics, 27(3):465–478,
+2018.
+[71] OpenAI. Introducing chatgpt. [online]. available: https://openai.com/blog/chatgpt.
+2022.
+[72] M. Opper and C. Archambeau. The variational gaussian approximation revisited. Neural
+computation, 21(3):786–792, 2009.
+[73] Y. Park and D. Blei.
+Density uncertainty layers for reliable uncertainty estimation.
+In
+International Conference on Artificial Intelligence and Statistics, pages 163–171. PMLR,
+2024.
+[74] E. Parzen. On Estimation of a Probability Density Function and Mode. The Annals of
+Mathematical Statistics, 33(3):1065 – 1076, 1962.
+[75] J. Pfeiffer, A. Kamath, A. Rücklé, K. Cho, and I. Gurevych. Adapterfusion: Non-destructive
+task composition for transfer learning. In Proceedings of the 16th Conference of the European
+Chapter of the Association for Computational Linguistics: Main Volume, pages 487–503,
+2021.
+[76] M. T. Pilehvar and J. Camacho-Collados. WiC: the word-in-context dataset for evaluating
+context-sensitive meaning representations. In J. Burstein, C. Doran, and T. Solorio, editors,
+Proceedings of the 2019 Conference of the North American Chapter of the Association
+for Computational Linguistics: Human Language Technologies, Volume 1 (Long and Short
+Papers), pages 1267–1273, Minneapolis, Minnesota, June 2019. Association for Computational
+Linguistics.
+[77] A. Radford, J. Wu, R. Child, D. Luan, D. Amodei, I. Sutskever, et al. Language models are
+unsupervised multitask learners. OpenAI blog, 1(8):9, 2019.
+[78] D. J. Rezende, S. Mohamed, and D. Wierstra. Stochastic backpropagation and approximate
+inference in deep generative models. In International conference on machine learning, pages
+1278–1286. PMLR, 2014.
+[79] M. Rosenblatt. Remarks on Some Nonparametric Estimates of a Density Function. The Annals
+of Mathematical Statistics, 27(3):832 – 837, 1956.
+[80] A. Rücklé, G. Geigle, M. Glockner, T. Beck, J. Pfeiffer, N. Reimers, and I. Gurevych. Adap-
+terdrop: On the efficiency of adapters in transformers. In Proceedings of the 2021 Conference
+on Empirical Methods in Natural Language Processing, pages 7930–7946, 2021.
+[81] D. E. Rumelhart, G. E. Hinton, and R. J. Williams.
+Learning representations by back-
+propagating errors. nature, 323(6088):533–536, 1986.
+[82] K. Sakaguchi, R. L. Bras, C. Bhagavatula, and Y. Choi. Winogrande: an adversarial winograd
+schema challenge at scale. Commun. ACM, 64(9):99–106, aug 2021.
+[83] J. C. Schoeman, C. E. van Daalen, and J. A. du Preez. Degenerate gaussian factors for
+probabilistic inference. International Journal of Approximate Reasoning, 143:159–191, 2022.
+[84] H. Shi, Z. Xu, H. Wang, W. Qin, W. Wang, Y. Wang, Z. Wang, S. Ebrahimi, and H. Wang.
+Continual learning of large language models: A comprehensive survey.
+arXiv preprint
+arXiv:2404.16789, 2024.
+[85] E. Stengel-Eskin and B. Van Durme. Calibrated interpretation: Confidence estimation in
+semantic parsing. Transactions of the Association for Computational Linguistics, 11:1213–
+1231, 2023.
+[86] L. S. Tan and D. J. Nott. Gaussian variational approximation with sparse precision matrices.
+Statistics and Computing, 28:259–275, 2018.
+15
+
+=== PAGE 16 ===
+[87] K. Tian, E. Mitchell, A. Zhou, A. Sharma, R. Rafailov, H. Yao, C. Finn, and C. Manning.
+Just ask for calibration: Strategies for eliciting calibrated confidence scores from language
+models fine-tuned with human feedback. In H. Bouamor, J. Pino, and K. Bali, editors,
+Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing,
+pages 5433–5442, Singapore, Dec. 2023. Association for Computational Linguistics.
+[88] L. Tierney and J. B. Kadane. Accurate approximations for posterior moments and marginal
+densities. Journal of the american statistical association, 81(393):82–86, 1986.
+[89] M. Titsias and M. Lázaro-Gredilla. Doubly stochastic variational bayes for non-conjugate
+inference. In E. P. Xing and T. Jebara, editors, Proceedings of the 31st International Conference
+on Machine Learning, volume 32 of Proceedings of Machine Learning Research, pages 1971–
+1979, Bejing, China, 22–24 Jun 2014. PMLR.
+[90] M. Tomczak, S. Swaroop, and R. Turner. Efficient low rank gaussian variational inference for
+neural networks. Advances in Neural Information Processing Systems, 33:4610–4622, 2020.
+[91] H. Touvron, T. Lavril, G. Izacard, X. Martinet, M.-A. Lachaux, T. Lacroix, B. Rozière,
+N. Goyal, E. Hambro, F. Azhar, et al. Llama: Open and efficient foundation language models.
+arXiv preprint arXiv:2302.13971, 2023.
+[92] H. Touvron, L. Martin, K. Stone, P. Albert, A. Almahairi, Y. Babaei, N. Bashlykov, S. Batra,
+P. Bhargava, S. Bhosale, et al. Llama 2: Open foundation and fine-tuned chat models. arXiv
+preprint arXiv:2307.09288, 2023.
+[93] D. Tran, M. Dusenberry, M. Van Der Wilk, and D. Hafner. Bayesian layers: A module for
+neural network uncertainty. Advances in neural information processing systems, 32, 2019.
+[94] T. Vu, B. Lester, N. Constant, R. Al-Rfou, and D. Cer. Spot: Better frozen model adaptation
+through soft prompt transfer. In Proceedings of the 60th Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers), pages 5039–5059, 2022.
+[95] A. Wang, Y. Pruksachatkun, N. Nangia, A. Singh, J. Michael, F. Hill, O. Levy, and S. R.
+Bowman. SuperGLUE: a stickier benchmark for general-purpose language understanding
+systems. Curran Associates Inc., Red Hook, NY, USA, 2019.
+[96] A. Wang, A. Singh, J. Michael, F. Hill, O. Levy, and S. Bowman. GLUE: A multi-task
+benchmark and analysis platform for natural language understanding. In T. Linzen, G. Chrupała,
+and A. Alishahi, editors, Proceedings of the 2018 EMNLP Workshop BlackboxNLP: Analyzing
+and Interpreting Neural Networks for NLP, pages 353–355, Brussels, Belgium, Nov. 2018.
+Association for Computational Linguistics.
+[97] H. Wang, C. Mao, H. He, M. Zhao, T. S. Jaakkola, and D. Katabi. Bidirectional inference
+networks: A class of deep bayesian networks for health profiling. In AAAI, volume 33, pages
+766–773, 2019.
+[98] H. Wang, X. Shi, and D.-Y. Yeung. Natural-parameter networks: A class of probabilistic
+neural networks. Advances in neural information processing systems, 29, 2016.
+[99] H. Wang, S. Tan, Z. Hong, D. Zhang, and H. Wang. Variational language concepts for
+interpreting foundation language models. In EMNLP, 2024.
+[100] H. Wang, S. Tan, and H. Wang. Probabilistic conceptual explainers: Towards trustworthy
+conceptual explanations for vision foundation models. In ICML, 2024.
+[101] H. Wang and D.-Y. Yeung. Towards bayesian deep learning: A framework and some existing
+methods. TDKE, 28(12):3395–3408, 2016.
+[102] H. Wang and D.-Y. Yeung. A survey on bayesian deep learning. ACM computing surveys
+(csur), 53(5):1–37, 2020.
+[103] X. Wang, L. Aitchison, and M. Rudolph. Lora ensembles for large language model fine-tuning,
+2023.
+16
+
+=== PAGE 17 ===
+[104] A. Warstadt, A. Singh, and S. R. Bowman. Neural network acceptability judgments. Transac-
+tions of the Association for Computational Linguistics, 7:625–641, 2019.
+[105] J. Wei, M. Bosma, V. Y. Zhao, K. Guu, A. W. Yu, B. Lester, N. Du, A. M. Dai, and Q. V. Le.
+Finetuned language models are zero-shot learners. arXiv preprint arXiv:2109.01652, 2021.
+[106] J. Wei, Y. Tay, R. Bommasani, C. Raffel, B. Zoph, S. Borgeaud, D. Yogatama, M. Bosma,
+D. Zhou, D. Metzler, et al. Emergent abilities of large language models. arXiv preprint
+arXiv:2206.07682, 2022.
+[107] L. Weidinger, J. Mellor, M. Rauh, C. Griffin, J. Uesato, P.-S. Huang, M. Cheng, M. Glaese,
+B. Balle, A. Kasirzadeh, Z. Kenton, S. Brown, W. Hawkins, T. Stepleton, C. Biles, A. Birhane,
+J. Haas, L. Rimell, L. A. Hendricks, W. Isaac, S. Legassick, G. Irving, and I. Gabriel. Ethical
+and social risks of harm from language models, 2021.
+[108] Y. Wen, P. Vicol, J. Ba, D. Tran, and R. Grosse. Flipout: Efficient pseudo-independent weight
+perturbations on mini-batches. In International Conference on Learning Representations,
+2018.
+[109] J. G. Wiese, L. Wimmer, T. Papamarkou, B. Bischl, S. Günnemann, and D. Rügamer. Towards
+efficient mcmc sampling in bayesian neural networks by exploiting symmetry. In Joint
+European Conference on Machine Learning and Knowledge Discovery in Databases, pages
+459–474. Springer, 2023.
+[110] A. G. Wilson and P. Izmailov. Bayesian deep learning and a probabilistic perspective of
+generalization, 2022.
+[111] M. Xiong, Z. Hu, X. Lu, Y. Li, J. Fu, J. He, and B. Hooi. Can llms express their uncertainty?
+an empirical evaluation of confidence elicitation in llms. arXiv preprint arXiv:2306.13063,
+2023.
+[112] R. Xu, F. Luo, Z. Zhang, C. Tan, B. Chang, S. Huang, and F. Huang. Raise a child in large
+language model: Towards effective and generalizable fine-tuning. In Proceedings of the 2021
+Conference on Empirical Methods in Natural Language Processing, pages 9514–9528, 2021.
+[113] Z. Xu, G.-H. Lee, Y. Wang, H. Wang, et al. Graph-relational domain adaptation. In ICLR,
+2022.
+[114] B. Xue, J. Yu, J. Xu, S. Liu, S. Hu, Z. Ye, M. Geng, X. Liu, and H. Meng. Bayesian transformer
+language models for speech recognition. In ICASSP 2021-2021 IEEE International Conference
+on Acoustics, Speech and Signal Processing (ICASSP), pages 7378–7382. IEEE, 2021.
+[115] Y. A. Yadkori, I. Kuzborskij, A. György, and C. Szepesvári. To believe or not to believe your
+llm. arXiv preprint arXiv:2406.02543, 2024.
+[116] A. X. Yang, M. Robeyns, X. Wang, and L. Aitchison. Bayesian low-rank adaptation for large
+language models. arXiv preprint arXiv:2308.13111, 2023.
+[117] J. S. Yedidia, W. Freeman, and Y. Weiss. Generalized belief propagation. Advances in neural
+information processing systems, 13, 2000.
+[118] Z. Yin, Q. Sun, Q. Guo, J. Wu, X. Qiu, and X. Huang. Do large language models know what
+they don’t know? arXiv preprint arXiv:2305.18153, 2023.
+[119] E. B. Zaken, Y. Goldberg, and S. Ravfogel. Bitfit: Simple parameter-efficient fine-tuning for
+transformer-based masked language-models. In Proceedings of the 60th Annual Meeting of
+the Association for Computational Linguistics (Volume 2: Short Papers), pages 1–9, 2022.
+[120] H. Zhang, S. Diao, Y. Lin, Y. R. Fung, Q. Lian, X. Wang, Y. Chen, H. Ji, and T. Zhang.
+R-tuning: Teaching large language models to refuse unknown questions. arXiv preprint
+arXiv:2311.09677, 2023.
+17
+
+=== PAGE 18 ===
+[121] J. O. Zhang, A. Sax, A. Zamir, L. Guibas, and J. Malik. Side-tuning: a baseline for network
+adaptation via additive side networks. In Computer Vision–ECCV 2020: 16th European
+Conference, Glasgow, UK, August 23–28, 2020, Proceedings, Part III 16, pages 698–714.
+Springer, 2020.
+[122] R. Zhang, C. Li, J. Zhang, C. Chen, and A. G. Wilson. Cyclical stochastic gradient mcmc for
+bayesian deep learning. arXiv preprint arXiv:1902.03932, 2019.
+[123] S. Zhang, X. Fan, B. Chen, and M. Zhou. Bayesian attention belief networks. In International
+Conference on Machine Learning, pages 12413–12426. PMLR, 2021.
+[124] M. Zhao, T. Lin, F. Mi, M. Jaggi, and H. Schütze.
+Masking as an efficient alternative
+to finetuning for pretrained language models. In Proceedings of the 2020 Conference on
+Empirical Methods in Natural Language Processing (EMNLP), pages 2226–2241, 2020.
+18
+
+=== PAGE 19 ===
+Appendix
+In Appendix A, we present the proofs for the theorems in the main body of our paper. In Appendix B,
+we introduce the experimental settings, including evaluation metrics and training schemes. Finally,
+in Appendix C, we present supplementary empirical results including the experiments on another
+language model and analysis of the space and time cost of our algorithm.
+A
+Proof of Theorems and Claims
+In this section, we first present the proof of the two main theorems (Theorem 3.1 and Theorem 3.2)
+in Appendix A.1. Next, we show how a analysis on our design of parameterization in Appendix A.2.
+Finally, we provide a detailed derivation of the LoRA Flipout in Appendix A.3.
+A.1
+Proof of Main Theorems
+Theorem 3.1 (Variational Distribution of the Full-Weight Matrix in BLoB). With the pre-trained
+weight matrix W0 ∈Rm×n and the low-rank weight update matrix B ∈Rm×r, suppose that
+the variational distribution of the other low-rank update matrix A ∈Rr×n is Gaussian with
+q(A|θ = {M, Ω}) = Q
+ij N(Aij|Mij, Ω2
+ij), where M = [Mij] ∈Rr×n and Ω= [Ωij] ∈Rr×n
+are its mean and standard deviation, respectively. The equivalent variational distribution defined on
+the full weight matrix W as in Eqn. 3 is given by
+q(vec(W )|B, θ) = N(vec(W )|µq, Σq),
+where
+µq = vec(W0 + BM),
+Σq = [In ⊗B][diag(vec(Ω)2)][In ⊗B⊤].
+Proof. We begin by calculating the mean value of q,
+µq = vec(E[W0 + BA])
+(15)
+= vec(W0 + BE[A])
+(16)
+= vec(W0 + BM).
+(17)
+Suppose the deterministic matrix B
+=
+[b1, b2, · · · , br]
+∈
+Rm×r, random matrix A
+=
+[a1, a2, · · · , ar]⊤∈Rr×n, with its underlying parameters of mean and standard deviation de-
+fined likewise M ∈Rr×n and Ω∈Rr×n. We have W = BA = Pr
+i=1 bia⊤
+i . We then rewrite
+vec(W ) in the form of Kronecker product ⊗:
+vec(W ) = vec(
+r
+X
+i=1
+bia⊤
+i ) =
+r
+X
+i=1
+(ai ⊗bi)
+(18)
+We then calculate the covariance matrix Σq as
+Σq = cov[vec(W ), vec(W )] = cov[
+r
+X
+i=1
+(ai ⊗bi),
+r
+X
+i=1
+(ai ⊗bi)]
+(19)
+=
+r
+X
+i=1
+cov[ai ⊗bi, ai ⊗bi] +
+X
+i̸=j
+cov[ai ⊗bi, aj ⊗bj]
+(20)
+=
+r
+X
+i=1
+
+Eai[(ai ⊗bi)(ai ⊗bi)⊤] −Eai[(ai ⊗bi)]Eai[(ai ⊗bi)⊤]
+	
+(21)
+=
+r
+X
+i=1
+
+Eai[(aia⊤
+i )] ⊗(bib⊤
+i ) −(Eai[ai]Eai[ai]⊤) ⊗(bib⊤
+i )
+	
+(22)
+=
+r
+X
+i=1
+diag(σ2
+i ) ⊗(bib⊤
+i )
+(23)
+= [In ⊗B][diag(vec(Ω2))][In ⊗B⊤],
+(24)
+completing the proof.
+19
+
+=== PAGE 20 ===
+It is crucial to note here, the final covariance matrix of q(vec(W )) follows a block-diagonal structure,
+which will be further utilized for the proof of Theorem 3.2. Defining Σi = diag(Ω2
+i:), we have:
+Σq =
+
+
+BΣ1B⊤
+...
+BΣnB⊤
+
+.
+(25)
+Another important fact about Σq is its singularity. It can be seen directly as we consider the rank of
+any one of the block matrix BΣiB⊤∈Rm×m, ∀i ∈[n]:
+r(BΣB⊤) ≤min{r(B), r(Σi), r(B⊤)} ≤r < m,
+(26)
+where r is the rank of LoRA, strictly smaller than the output dimension of m.
+Theorem 3.2 (Efficient Computation of Full-Weight KL Divergence). Suppose the pre-trained
+weights W0, update matrix B, and the variational distribution q(A|θ) are defined as in Theorem 3.1,
+and the prior distribution of the full-weight matrix P(vec(W )) is defined as Eqn. 9. Consider the
+Gaussian prior distribution P(A) = Q
+ij N(Aij|0, σ2
+p); we then have:
+KL[q(vec(W )|B, θ)∥P(vec(W ))] = KL[q(A|θ)∥P(A)],
+if e
+R = [σpIn ⊗R], where R satisfies RR⊤= BB⊤.
+Proof. We start by assuming the low-rank structure of the prior P(vec(W )), and then reveal the
+conditions reaching to our final conclusion step by step.
+Typically, for two Gaussian distributions q and p whose covariance matrices Σq ∈Rd×d and
+Σp ∈Rd×d are both full-rank, and their means as µq ∈Rd and µp ∈Rd, we have their KL-
+divergence as
+KL[q∥p] = 1
+2
+h
+log |Σp|
+|Σq| −d + tr(Σ−1
+p Σq) + (µq −µp)⊤Σ−1
+p (µq −µp)
+i
+.
+(27)
+The singularity of the covariance matrices of P(vec(W )) and q(vec(W )), i.e., |Σq| = |Σp| = 0, can
+cause issues when computing the KL-divergence as it includes the log-determinant term. Therefore in
+this proof, we consider the alternative of the covariance matrices, where an extremely small diagonal
+elements are added.
+For the prior distribution, following the alternative form of a degenerate Gaussian [83], as suggested
+in Eqn. 9, we assume
+P(vec(W )) = N(W0, Σp),
+(28)
+where
+Σp = λI + e
+R e
+R⊤,
+(λ →0+).
+By default, we assume that the low-rank tall matrix e
+R ∈R(mn)×r′ has the full column rank r′.
+Otherwise if r( e
+R) = r′′ < r′, then we can in effect consider a new matrix component e
+R′ ∈R(mn)×r′′
+that has the same rank as r′′, which satisfies our assumption of full column rank. Therefore, we have
+the SVD decomposition of e
+R is given by
+e
+R = URDRV ⊤
+R ,
+(29)
+where UR ∈R(mn)×(mn) and VR ∈Rr′×r′ are orthonormal, i.e., URU ⊤
+R = U ⊤
+R UR = I(mn) and
+VRV ⊤
+R = V ⊤
+R VR = Ir′. DR is a tall matrix where its upper part is diagonal and the lower part is a
+zero matrix, denoted as DR = [D∗
+R, O]⊤= [diag([dR1 > 0, dR2 > 0, · · · , dRr′ > 0]), O]⊤.
+For the approximate posterior q(vec(W )|B, θ), we consider
+q(vec(W )|B, θ) = N(W0 + BM, Σq),
+(30)
+where
+Σq = λI + e
+BΣ e
+B⊤,
+(λ →0+),
+where we simplify the notation for the covariance matrix Σq by defining e
+B = [In⊗B] ∈R(mn)×(mr)
+and Σ = diag(vec(Ω)2). Likewise, we have the SVD-decomposed matrices for e
+B where they are
+defined in the same way as Eqn. 29:
+e
+B = UBDBV ⊤
+B ,
+(31)
+20
+
+=== PAGE 21 ===
+where UB and VB are orthogonal matrices, and DB = [D∗
+B, O]⊤= [diag([dB1 > 0, dB2 >
+0, · · · , dBmr > 0]), O]⊤.
+First, we calculate the log-determinant part of the KL-divergence. For the log-determinant of the
+covariance matrix of the prior distribution Σp, by applying SVD decomposition in Eqn. 29, we have
+log |Σp| = log |λI + e
+R e
+R⊤| = log |λI + URDRV ⊤
+R VRD⊤
+RU ⊤
+R |
+(32)
+= log |UR(λI + DRD⊤
+R)U ⊤
+R |
+(33)
+= log
+UR
+
+(D∗
+R)2 + λIr′
+O
+O
+λImn−r′
+
+U ⊤
+R
+
+(34)
+= log |(D∗
+R)2 + λIr′| + log |λImn−r′|
+(35)
+= (mn −r′) log λ +
+r′
+X
+i=1
+log(d2
+Ri + λ).
+(36)
+Following (almost) the same idea, we now have the log-determinant of the variational distribution’s
+covariance Σq as
+log |Σq| = log |λI + e
+B e
+B⊤| = log
+
+D∗
+BV ⊤
+B ΣVBD∗
+B + λImr
+O
+O
+λImn−mr
+
+(37)
+= (mn −mr) log λ + 2 log |D∗
+B| + log |V ⊤
+B ΣVB + λ(D∗
+B)−2|
+(38)
+= (mn −mr) log λ + 2
+mr
+X
+i=1
+log dBi + log |Σ| + log |I + λV ⊤
+B Σ−1VB(D∗
+B)−2|.
+(39)
+We make two observations when λ →0+: (i) compare the terms that contain log λ on both sides, to
+make sure the log-determinant in the divergence term bounded, we have to set r′ = mr; (ii) the last
+term in Eqn. 39, log |I + λV ⊤
+B Σ−1VB(D∗
+B)−2| = log |I| = 0. Therefore, we have
+log |Σp|
+|Σq| =
+mr
+X
+i=1
+log
+d2
+Ri+λ
+d2
+Bi
+−log |Σ|.
+(40)
+Next we calculate tr(Σ−1
+p Σq) in Eqn. 27. Following the same assumptions and notations above, we
+have the inverse of the covariance of the prior distribution as
+Σ−1
+p
+= UR
+
+[(D∗
+R)2 + λI]−1
+O
+O
+λ−1I
+
+U ⊤
+R .
+(41)
+Hence we have
+tr(Σ−1
+p Σq) = tr(UR
+
+[(D∗
+R)2 + λI]−1
+O
+O
+λ−1I
+
+U ⊤
+R UB
+
+D∗
+BV ⊤
+B ΣVBD∗
+B + λI
+O
+O
+λI
+
+U ⊤
+B ).
+(42)
+By using the condition RR⊤= BB⊤and e
+R = [σpIn ⊗R] defined in Theorem 3.2, we have
+e
+R e
+R⊤= σ2
+p e
+B e
+B⊤,
+(43)
+and there exists an orthogonal matrix P ∈R(mr)×(mr), such that
+e
+R = σp e
+BP .
+(44)
+The SVD decomposition on e
+R can then be formulated as:
+e
+R = σpUBDBV ⊤
+B P
+(45)
+= (UR = UB)(DR = σpDB)(VR = V ⊤
+B P ).
+(46)
+Substituting UR, DR, VR back to Eqn. 42 and applying λ →0+, we have
+tr(Σ−1
+p Σq) = tr(Imn−nr) + tr([(σpD∗)2 + λI]−1[D∗
+BV ⊤
+B ΣVBD∗
+B])
+(47)
+= (mn −nr) + σ−2
+p
+tr(V ⊤
+B ΣVB)
+(48)
+= (mn −nr) + σ−2
+p
+tr(Σ).
+(49)
+21
+
+=== PAGE 22 ===
+For the quadratic term in Eqn. 27, the pre-trained weights W0 cancel out, and we can calculate it as
+vec(BM)⊤Σ−1
+p
+vec(BM)
+(50)
+=[M ⊤
+:1 B⊤, · · · , M ⊤
+:1 B⊤]
+
+
+(BΣ1B⊤)−1
+...
+(BΣnB⊤)−1
+
+
+
+
+BM:1
+...
+BM:n
+
+
+(51)
+=
+n
+X
+i=1
+M ⊤
+:i B⊤(BΣiB⊤)−1BM:i
+(52)
+=
+n
+X
+i=1
+M ⊤
+:i (VB
+
+
+d2
+B1
+σ2p(d2
+B1+λ)
+...
+d2
+Bmr
+σ2p(d2
+Bmr +λ)
+
+V ⊤
+B )M:i
+(53)
+= 1
+σ2p
+n
+X
+i=1
+M ⊤
+:i M:i
+(54)
+= 1
+σ2p ∥M∥2
+2.
+(55)
+Finally, proof is completed by combining Eqn. 40, Eqn. 49, and Eqn. 55.
+A.2
+Analysis on BLoB Parameterization
+General Analysis on Parameterization. Consider a path of parameterization for a single variable:
+ρ →σ = f(ρ) →L = l(σ),
+(56)
+where ρ is the real parameter we perform update on, f is our parameterization choice for the
+variable σ, and l represents the loss function we aim to minimize. When comparing two different
+parameterization methods, we consider the same initial conditions of σ = σ0, and we assume the
+same step size η on the real parameter ρ. To show the influence of the choice of parameterization,
+we calculate the decrease of the loss value by performing one step of gradient descent. First, by the
+chain rule, the gradient w.r.t. ρ0 is calculated as
+dL
+dρ
+
+ρ0 = dL
+dσ
+
+σ0 · dσ
+dρ
+
+ρ0 = l′(σ0) · f ′(ρ0).
+(57)
+After one step of the gradient descent, we have ρ1 as
+ρ1 = ρ0 −η · l′(σ0) · f ′(ρ0),
+(58)
+and the loss value decreased at ρ1 can be approximated by the first-order Taylor expansion,
+∆L = l(f(ρ0)) −l(f(ρ1))
+(59)
+= l(f(ρ0)) −[l(f(ρ0 −η · l′(σ0) · f ′(ρ0)))]
+(60)
+≈l(f(ρ0)) −[l(f(ρ0) −η · l′(σ0) · (f ′(ρ0))2)]
+(61)
+≈η · (l′(σ0))2 · (f ′(ρ0))2.
+(62)
+Since the initialization of the different parameterization variable ρ0 is set to ensure the same initial
+condition of σ0 for different fs, we can see that the amount the loss decreases by after one step of
+update is proportional to the squared gradient ∆L ∝(l′(σ0))2 · (f ′(ρ))2 = (dL/dρ)2.
+Parameterization with log(1 + exp(·)) or (·)2? Previous VBNs [11, 48] typically use a softplus
+function σq = log(1 + exp(ρ)) to parameterize the standard deviation. For a single element ρ, the
+derivative of the closed-form solution of the KL divergence in Eqn. 11 is calculated as
+d KL
+dρ
+= −
+eρ
+(1+eρ) log(1+eρ) + eρ log(1+eρ)
+σ2
+p(1+eρ) .
+(63)
+Due to the fact that σq is typically initialized to a small value close to 0 to ensure stable optimization of
+the likelihood cost term (e.g., 1e −3), and in order to ensure that the model obtains good uncertainty,
+22
+
+=== PAGE 23 ===
+σp is usually set to a larger value close to 1 (e.g., 1e −1). In this case, the derivative of ρ in Eqn. 63
+is almost always a constant −1, which, based on our previous analysis, leads to slow convergence for
+large σp values when σq is small.
+Therefore, we parameterize σq with quadratic function: σq = ρ2. In this case, the derivative of the
+KL divergence with respect to ρ in Eqn. 11 becomes:
+d KL
+dρ
+= −2
+ρ + 2ρ3
+σ2p .
+(64)
+Under the same initialization conditions, the derivative in Eqn. 64 is approximately of the order of
+ρ−1, leading to rapid convergence towards larger σp values when σq is small. Building on this, we
+use SGD without momentum to optimize the complexity loss term, thereby achieving the natural
+convergence of σq.
+Visualization. To visually demonstrate the differences in the convergence of KL divergence during
+training with these two parameterizations, we set σp = 1 and employ gradient descent to optimize
+the KL divergence. As introduced in B.1, in practical mini-batch gradient descent, the KL divergence
+is weighted by 1/#mini-batches. Therefore, assuming there are 100 mini-batches, the learning rate is
+set to 0.01, which translates to an actual learning rate of 1e −4 for ρ. We initialize σq = 0.01
+for both parameterizations. The growth of σq during the KL training, for σq = log(1 + eρ) and
+σq = ρ2 is shown in Fig. 2. In the same setting, the softplus parameterization takes nearly 100,000
+gradient steps to converge, while the square parameterization takes only about 5,000 gradient steps.
+This modification makes it suitable for our fine-tuning setup, where the number of gradient steps is
+relatively small.
+0
+50000
+100000
+iterations
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+q
+5000
+log(1 + e )
+2
+Figure 2: The growth curve of σq = log(1 + eρ) and σq = ρ2 during the optimization of KL
+divergence (without data likelihood). The number of gradient steps (5000) is marked with the red
+line.
+A.3
+Deriving Flipout for BLoB
+For the i-th input vector hi in a mini-batch, we randomly sample two flipping vector s ∈{−1, +1}n
+and t ∈{−1, +1}r. Denoting A as the weight matrix sampled from posterior distribution, and ∆A
+as the batched noise for sampling A, the output vector zi after applying flipout is:
+zi = W hi
+(65)
+= W0hi + BAhi
+(66)
+= W0hi + B(M + ∆A)hi
+(67)
+= W0hi + BMh + B( b
+A ◦tis⊤
+i )hi.
+(68)
+Similarly, for a mini-batch input matrix H ∈Rn×b with batch size b, we randomly sample two
+low-rank flipping matrices S ∈{−1, +1}n×b and T ∈{−1, +1}b×r. The batched output matrix Z
+after applying flipout is then:
+Z = W0H + B(MH +
+h
+b
+A(H ◦S)
+i
+◦T )
+(69)
+= W0H + B(MH + [(E ◦Ω)(H ◦S)] ◦T ).
+(70)
+23
+
+=== PAGE 24 ===
+Hyperparameter
+Model
+Roberta-base
+Llama2-7B
+Optimizer
+AdamW
+LR Scheduler
+Linear
+Warmup Ratio
+0.06
+Learning Rate
+5e −4
+1e −4
+Batch Size
+32
+4
+Max Seq. Len.
+512
+300
+LoRA α
+8
+16
+LoRA r
+8
+Table 3: Hyperparameters of LoRA
+Hyperparameter
+Model
+Roberta-base
+Llama2-7B
+Optimizer of KL
+SGD
+LR of KL
+0.002
+0.01
+σp
+0.2
+ϵ
+0.05
+γ
+8
+Table 4: BLoB-Specific Hyperparameters
+B
+Implementation Details
+In this section, we first introduce the implementation details of BLoB in Appendix B.1, including the
+KL Re-weighting scheme, initialization of the parameters, and learning scheduling, etc. Next, we
+introduce the two evaluation metrics for uncertainty estimation in Appendix B.2. Finally, we present
+some statistics of the adopted datasets in Appendix B.3.
+B.1
+Implementation of BLoB
+KL Re-weighting. In mini-batch SGD, the training data D is randomly divided into M equally sized
+subsets: D1, D2, . . . , DM. For mini-batch i = 1, 2, . . . , M, the cost function is:
+F(Di, θ) = −Eq(W |θ)[log P(Di|W )] + λi KL[q(W |θ) ∥P(W )],
+(71)
+where λi ∈[0, 1] and PM
+i=1 λi = 1. There are various approaches for controlling the weight of KL
+divergence. [30] utilizes λi = 1/M, while [11] adopts λi = 2M−i/2M−1. In fine-tuning tasks, we
+found that using a scheduler with λi = 2i/2M−1 performs well. This allows the model to find good
+fits to the data points within the early stages and then optimize the complexity cost in later stages.
+In multiple epochs of mini-batch SGD, larger datasets require more iterations to complete one
+epoch, resulting in delayed convergence of the complexity cost. To enhance the stability of BLoB’s
+performance across datasets with varying sizes, we pseudo-rescaled the size of the training dataset
+to make smaller datasets slightly larger and larger datasets slightly smaller. For the portions of the
+dataset that required expansion, we incorporated additional mini-batches from subsequent epochs.
+Conversely, for the datasets needing reduction, we deferred the excess mini-batches to subsequent
+epochs. We denote the size of original dataset as L0, The rescaled dataset size is:
+L∗= 100 · L
+π
+γ
+0 ,
+(72)
+where γ is a coefficient used to control the scaling magnitude, and we set it to 8 in all experiments.
+Pseudo-rescaling does not affect the likelihood cost in practical mini-batch gradient descent. It
+modifies the warm-up period in KL reweighting from M to L∗/batch size, enabling more consistent
+optimization of the complexity cost across datasets of different sizes. Pseudo-rescaling is specifically
+designed for training procedures that use a fixed number of iterations across different datasets.
+However, for training procedures with a fixed number of epochs across different datasets, pseudo-
+rescaling can be omitted since the complexity cost converges at an identical rate across all datasets.
+In Table 5, we present the results of BLoB without pseudo-rescaling after 5 epochs of LoRA fine-
+tuning, alongside other baseline methods. In this setting, we increase the maximum learning rate from
+1e-4 to 2e-4. Fine-tuning for 5 epochs reduces the number of gradient steps required for methods like
+MLE on smaller datasets such as WG-S, resulting in less overfitting (as evidenced by lower ECE
+and NLL) while maintaining comparable accuracy to fine-tuning with 5000 gradient steps. BLoB
+continues to demonstrate superior uncertainty estimation performance across nearly all datasets.
+24
+
+=== PAGE 25 ===
+Table 5: Comparison of BLoB without Pseudo-rescaling against baseline methods applied to
+LoRA on Llama2-7B pre-trained weights, where Accuracy (ACC) and Expected Calibration
+Error (ECE) are reported in percentages. The evaluation is done across six common-sense reasoning
+tasks with a shared hyper-parameter setting after 5 epochs. We use N to represent the number of
+samples during inference in BLoB. “↑” and “↓” indicate that higher and lower values are preferred,
+respectively. Boldface and underlining denote the best and the second-best performance, respectively.
+Metric
+Method
+Datasets
+WG-S [82]
+ARC-C [18]
+ARC-E [18]
+WG-M [82]
+OBQA [64]
+BoolQ [17]
+ACC (↑)
+MLE
+68.56±0.52
+71.39±0.52
+86.49±0.42
+76.81±0.17
+81.32±0.80
+88.09±0.21
+MAP
+68.96±0.65
+69.37±0.57
+86.27±0.25
+77.35±1.11
+82.33±0.41
+87.95±0.08
+MCD [29]
+69.15±1.23
+68.81±0.16
+87.50±0.63
+76.64±0.89
+81.65±0.75
+88.04±0.59
+ENS [50, 8, 103]
+67.88±0.79
+69.14±1.11
+87.73±0.17
+76.19±1.11
+82.06±0.57
+88.10±0.17
+LAP [116]
+69.01±0.49
+58.22±6.85
+66.49±9.56
+76.53±1.64
+82.66±0.49
+87.96±0.15
+BLoB (N=0)
+68.08±1.18
+70.42±2.23
+86.85±0.30
+74.89±1.19
+82.99±0.69
+88.60±0.35
+BLoB (N=10)
+66.69±1.12
+70.00±1.80
+86.37±0.47
+75.17±0.76
+82.92±0.74
+88.03±0.27
+ECE (↓)
+MLE
+19.56±0.56
+22.49±1.11
+11.33±0.51
+18.37±0.52
+15.60±0.32
+9.65±0.07
+MAP
+19.03±1.86
+24.15±0.90
+11.50±0.35
+17.29±0.64
+14.33±0.78
+9.88±0.13
+MCD [29]
+18.69±1.37
+23.94±1.02
+10.34±0.36
+16.78±0.41
+14.51±0.99
+9.25±0.58
+ENS [50, 8, 103]
+14.86±3.11
+21.86±0.94
+9.36±0.36
+9.21±2.16
+12.30±0.90
+7.65±0.02
+LAP [116]
+4.16±0.58
+19.27±4.13
+27.21±4.08
+7.80±0.98
+14.73±1.78
+5.76±1.59
+BLoB (N=0)
+14.93±0.97
+20.51±0.72
+9.63±0.38
+13.31±0.45
+9.95±0.98
+7.13±0.20
+BLoB (N=10)
+10.43±0.71
+11.93±0.50
+5.38±0.38
+6.82±1.29
+3.67±0.66
+3.73±0.48
+NLL (↓)
+MLE
+0.82±0.03
+1.48±0.10
+0.86±0.07
+0.88±0.01
+1.15±0.06
+0.67±0.01
+MAP
+0.83±0.08
+1.53±0.10
+0.79±0.02
+0.85±0.01
+0.97±0.05
+0.74±0.02
+MCD [29]
+0.80±0.04
+1.53±0.03
+0.77±0.06
+0.80±0.01
+0.97±0.09
+0.65±0.05
+ENS [50, 8, 103]
+0.72±0.06
+1.30±0.05
+0.58±0.00
+0.56±0.03
+0.74±0.04
+0.46±0.01
+LAP [116]
+0.61±0.00
+1.46±0.02
+1.41±0.02
+0.55±0.00
+1.04±0.01
+0.47±0.01
+BLoB (N=0)
+0.70±0.02
+1.07±0.03
+0.56±0.01
+0.63±0.00
+0.57±0.03
+0.39±0.01
+BLoB (N=10)
+0.65±0.01
+0.84±0.01
+0.44±0.00
+0.54±0.01
+0.46±0.01
+0.31±0.00
+Additional Details. We initialize standard deviation parameterization matrix G by element-wise
+sampling from a uniform distribution with a range of [ ϵ
+√
+2, ϵ], while keeping the remaining initializa-
+tion settings consistent with LoRA. To maintain consistency, we use the same learning rate scheduler
+and warmup ratio for the optimizer of the KL term as we do for the likelihood term. We sample only
+once during the training process. During inference, we sample N times, then take the average of
+the logits obtained after passing through the softmax function. Detailed hyperparameter settings are
+provided in the Table 4. Table 3 provides the hyperparameters for fine-tuning with LoRA shared with
+other baselines. Our experiments on Llama2-7B were conducted using 2 NVIDIA RTX A5000 GPUs
+for parallel training, while experiments on RoBERTa-base were conducted using 4 NVIDIA RTX
+A5000 GPUs for parallel training.
+B.2
+Evaluation Metrics for Uncertainty Estimation
+Negative Log-Likelihood (NLL) and Expected Calibration Error (ECE [66]) are two prevalent
+metrics for assessing uncertainty estimation. NLL calculates the sum of the negative expected log
+probability of predicting the actual label. Suppose this predicted probability is given by the model
+Pθ, and we have a test dataset {xn, yn}N
+n=1 of size N. Then the NLL measured on this dataset is
+NLL = 1
+N
+N
+X
+n=1
+−log Pθ(yn).
+(73)
+This metric prefers models that assign higher probabilities to correct labels. If the model exhibits over-
+confident in an incorrect prediction, the probability assigned to the correct label will be diminished,
+thereby increasing the NLL.
+On the other hand, ECE measures how well the model’s confidence matches its accuracy. This is
+done by binning the predictions based on their confidence levels and then computing a weighted
+average of the absolute difference between accuracy and confidence within each bin:
+25
+
+=== PAGE 26 ===
+ECE =
+M
+X
+m=1
+|Bm|
+n
+|acc(Bm) −conf(Bm)| ,
+(74)
+where acc(Bm) and conf(Bm) denote the average accuracy and confidence within bin Bm, respec-
+tively. These are given by:
+acc(Bm) =
+1
+|Bm|
+X
+i∈Bm
+1(byi = yi),
+conf(Bm) =
+1
+|Bm|
+X
+i∈Bm
+P(byi),
+(75)
+where |Bm| is the number of samples in bin m. We set |Bm| = 15 across all experiments.
+B.3
+Dataset Details
+Table 6 summarizes the size of the training set and the number of labels for each dataset. Table 7
+summarizes the prompt templates used for common sense reasoning tasks.
+Table 6: Size of the training set and number of labels for each dataset.
+WG-S [82] ARC-C [18] ARC-E [18] WG-M [82] OBQA [64] RTE [19] MRPC [24] WiC [76] CoLA [104] BoolQ [17]
+Size of Train. Set
+640
+1.12k
+2.25k
+2.56k
+4.96k
+2.49k
+3.67k
+5.43k
+8.55k
+9.43k
+Size of Label Space
+2
+5
+5
+2
+4
+2
+2
+2
+2
+2
+Table 7: Prompt templates for common sense reasoning tasks.
+Task
+Prompt
+Winogrande (WG-S/WG-M)
+Select one of the choices that answers the following question:
+{question} Choices: A. {option1}. B. {option2}. Answer:
+ARC (ARC-C/ARC-E),
+Openbook QA (OBQA),
+MMLU
+Select one of the choices that answers the following question:
+{question} Choices: A. {choice1}. B. {choice2}. C. {choice3}.
+D. {choice4}. Answer:
+BoolQ
+Answer the question with only True or False:
+{question} Context: {passage}.
+C
+Additional Experimental Results
+This section provides additional experimental results omitted from the main body of the paper due
+to space limitations. First, we present the results of BLoB when applied to RoBERTa, another
+pre-trained language model, in Appendix C.1. Next, in Appendix C.2, we conduct the ablation
+study on our proposed refinement in BLoB. Then we analyze the memory and training time costs in
+Appendix C.3. Finally, we provide visualization illustrating our BLoB’s advantage on embedding
+uncertainty in Appendix C.6.
+C.1
+Performance of RoBERTa on In-distribution Datasets
+We also evaluate different methods on RoBERTa-base, which has approximately 1/50 the parameter
+count of Llama2-7B. Table 8 shows the results. Compared to MLE, MAP shows minor improvements
+in NLL and ECE, while MCD, ENS, and LAP enjoy significant improvements. The convergence
+difficulty observed with the BBB algorithm is further exacerbated on the smaller model, resulting
+in significant decreases in ACC across all datasets, and even training failures on RTE and WiC. In
+contrast, our method demonstrates the best or runner-up performance in uncertainty estimation on
+almost all datasets. Only a slight decrease in ACC is observed on BoolQ and CoLA. We suspect that
+such decrease is caused by RoBERTa-base’s small model size compared to the large size of these
+datasets BoolQ and CoLA (i.e., underfitting). Using a larger pretrained model, e.g., Llama2-7B,
+would potentially address this issue.
+26
+
+=== PAGE 27 ===
+Table 8: Performance of different methods applied to LoRA on RoBERTa-base pre-trained
+weights. The evaluation is undertaken on five GLUE [96] and SuperGLUE [95] tasks, with a shared
+hyper-parameter setting without using individual validation dataset. “↑” and “↓” represent that higher
+and lower values are preferred, respectively. The boldface and underline are used to denote the best
+and runner-up performance, respectively. The asterisk “∗” denotes training failure.
+Metric
+Method
+Datasets
+RTE [19]
+MRPC [24]
+WiC [76]
+CoLA [104]
+BoolQ [17]
+ACC (↑)
+MLE
+75.81±0.78
+86.27±0.69
+64.52±0.91
+83.29±0.16
+77.67±0.51
+MAP
+75.81±2.26
+86.36±0.51
+65.46±1.04
+83.00±0.15
+77.69±0.65
+MCD [29]
+76.65±0.85
+87.75±0.53
+68.55±0.32
+84.76±0.62
+78.41±0.25
+ENS [50, 8, 103]
+77.74±1.10
+88.64±0.37
+65.83±0.41
+84.08±0.44
+78.57±0.36
+BBB [11]
+49.46∗±2.53
+68.38±0.00
+50.57∗±1.74
+69.13±0.00
+62.16±0.04
+LAP [116]
+76.05±0.95
+86.52±0.72
+64.52±0.91
+83.29±0.16
+77.67±0.52
+BLoB (N=0)
+76.05±0.17
+88.24±0.00
+63.17±0.22
+80.92±0.70
+74.80±2.10
+BLoB (N=5)
+74.61±0.61
+88.48±0.60
+64.00±0.53
+80.54±0.16
+74.77±1.77
+BLoB (N=10)
+75.45±0.51
+88.73±0.35
+64.26±1.00
+80.89±0.24
+75.49±1.60
+ECE (↓)
+MLE
+20.59±1.25
+11.13±1.05
+25.72±0.83
+10.70±0.49
+10.02±0.71
+MAP
+21.67±3.25
+11.12±0.45
+24.26±1.17
+10.61±0.49
+10.11±0.62
+MCD [29]
+13.06±0.59
+7.36±0.85
+16.94±0.75
+4.58±0.27
+6.21±0.33
+ENS [50, 8, 103]
+19.47±0.37
+10.13±0.56
+28.62±0.63
+12.44±0.42
+5.98±0.26
+BBB [11]
+2.66∗±2.24
+6.46±0.43
+2.53∗±0.39
+3.90∗±0.41
+5.02∗±0.29
+LAP [116]
+5.33±0.60
+6.29±0.99
+11.48±0.67
+3.13±0.28
+4.84±0.15
+BLoB (N=0)
+14.64±0.75
+5.61±0.06
+18.93±1.39
+10.90±0.24
+5.80±0.41
+BLoB (N=5)
+10.46±0.61
+4.49±0.32
+13.62±1.18
+7.76±0.21
+3.21±0.13
+BLoB (N=10)
+8.97±0.98
+3.30±0.19
+13.03±0.85
+7.83±0.27
+2.90±0.12
+NLL (↓)
+MLE
+1.11±0.02
+0.62±0.02
+1.19±0.03
+0.53±0.02
+0.56±0.01
+MAP
+1.23±0.10
+0.58±0.04
+1.14±0.06
+0.53±0.00
+0.55±0.02
+MCD [29]
+0.65±0.03
+0.39±0.04
+0.88±0.02
+0.39±0.01
+0.50±0.01
+ENS [50, 8, 103]
+1.04±0.05
+0.63±0.02
+1.70±0.07
+0.62±0.00
+0.48±0.00
+BBB [11]
+0.69∗±0.00
+0.63±0.00
+0.69∗±0.00
+0.62±0.00
+0.67±0.00
+LAP [116]
+0.55±0.00
+0.47±0.01
+0.63±0.00
+0.48±0.00
+0.53±0.00
+BLoB (N=0)
+0.56±0.01
+0.29±0.00
+0.76±0.02
+0.52±0.01
+0.52±0.02
+BLoB (N=5)
+0.50±0.01
+0.27±0.00
+0.68±0.01
+0.45±0.01
+0.51±0.02
+BLoB (N=10)
+0.48±0.01
+0.26±0.00
+0.67±0.01
+0.46±0.01
+0.51±0.01
+C.2
+Ablation Study
+We perform an ablation study on the Llama2-7B model to showcase the effects of a range of
+techniques we designed: KL Re-Weighting (RW, Appendix B.1), Re-Parameterization (RP, Sec. 3.3),
+and Asymmetric Bayesianization (AB, Sec. 3.1). In the scenarios w/o AB, we Bayesianize both
+matrices, A and B. In practice, using identical initialization and prior for the standard deviation
+matrix G of the variational distribution on both A and B leads to training failures caused by “NaN”
+loss across all datasets; this is consistent with the findings in Sec. 3.1. As a solution, we introduce a
+scaled standard deviation matrix G/100 on B to alleviate early-stage fluctuations. Nevertheless, it is
+important to note that not using AB incurs double the additional memory cost and training time, as
+described in Appendix C.3.
+As demonstrated in Table 9, BBB w/o AB fails to converge due to the unbounded NaN loss,
+which cannot be solved by using scaled standard deviation. By introducing KL Re-Weighting,
+Re-Parameterization, and scaled standard deviation, BLoB w/o AB achieves the runner-up perfor-
+mance and improves accuracy on small datasets. However, BLoB with all techniques achieves the
+best ECE and NLL with minimal additional computational cost.
+C.3
+Additional Results on Memory and Time Efficiency
+By introducing an additional standard deviation matrix Ωof the same size as the LoRA A matrix, the
+number of trainable parameters in BLoB increases by half compared to LoRA. In the case of BLoB
+w/o Asymmetric Bayesianization (AB), the number of trainable parameters are twice as many as those
+in LoRA. The calculation of KL divergence and the inclusion of the additional standard deviation
+27
+
+=== PAGE 28 ===
+Table 9: Ablation study of BLoB, applied to LoRA on Llama2-7B pre-trained weights, where
+RW, RP, and AB represent our designed techniques of KL Re-Weighting (Appendix B.1), Re-
+Parameterization (Sec. 3.3), and Asymmetric Bayesianization (Sec. 3.1), respectively. The evaluation
+is done following Table 1. We set the number of samples during training K = 1 and the number of
+samples during inference N = 10 across the variants (denoted by “−”) of the BBB [11] and BLoB
+for fair comparison. We denote by “∗” experiments with the scaled standard deviation matrix. The
+hyphen “−” in the table denotes training failure caused by “NaN” loss. “↑” and “↓” indicate that
+higher and lower values are preferred, respectively. Boldface and underlining denote the best and the
+second-best performance, respectively.
+Metric
+Method
+Techniques
+Datasets
+RW
+RP
+AB
+WG-S [82]
+ARC-C [18]
+ARC-E [18]
+WG-M [82]
+OBQA [64]
+BoolQ [17]
+ACC (↑)
+MLE
+-
+-
+-
+68.99±0.58
+69.10±2.84
+85.65±0.92
+74.53±0.66
+81.52±0.25
+86.53±0.28
+BBB-
+-
+-
+-
+-
+-
+-
+BBB-∗
+-
+-
+-
+-
+-
+-
+BBB [11]
+✓
+56.54±7.87
+68.13±1.27
+85.86±0.74
+73.63±2.44
+82.06±0.59
+87.21±0.22
+BLoB-
+✓
+✓
+69.75±0.60
+67.91±1.43
+86.03±0.74
+76.24±0.55
+81.65±0.66
+87.23±0.42
+BLoB-
+✓
+✓
+-
+-
+-
+-
+-
+-
+BLoB-
+✓
+✓
+-
+-
+-
+-
+-
+-
+BLoB-∗
+✓
+✓
+69.75±0.26
+70.27±0.48
+86.33±0.44
+74.92±0.19
+81.32±0.41
+86.47±0.46
+BLoB (Ours)
+✓
+✓
+✓
+69.07±0.34
+68.81±1.09
+85.56±0.35
+73.69±0.17
+81.52±0.74
+86.99±0.24
+ECE (↓)
+MLE
+-
+-
+-
+29.83±0.58
+29.00±1.97
+13.12±1.39
+20.62±0.74
+12.55±0.46
+3.18±0.09
+BBB-
+-
+-
+-
+-
+-
+-
+BBB-∗
+-
+-
+-
+-
+-
+-
+BBB [11]
+✓
+21.81±12.95
+26.23±1.47
+12.28±0.58
+15.76±4.71
+11.38±1.07
+3.74±0.10
+BLoB-
+✓
+✓
+26.60±0.78
+26.24±0.94
+11.53±0.52
+18.05±0.76
+12.36±0.42
+3.05±0.09
+BLoB-
+✓
+✓
+-
+-
+-
+-
+-
+-
+BLoB-
+✓
+✓
+-
+-
+-
+-
+-
+-
+BLoB-∗
+✓
+✓
+16.59±0.57
+13.85±1.06
+5.93±0.63
+8.33±0.78
+4.77±0.26
+1.18±0.20
+BLoB (Ours)
+✓
+✓
+✓
+9.35±1.37
+9.59±1.88
+3.64±0.53
+3.01±0.12
+3.77±1.47
+1.41±0.19
+NLL (↓)
+MLE
+-
+-
+-
+3.17±0.37
+2.85±0.27
+1.17±0.13
+0.95±0.07
+0.73±0.03
+0.32±0.00
+BBB-
+-
+-
+-
+-
+-
+-
+BBB-∗
+-
+-
+-
+-
+-
+-
+BBB [11]
+✓
+1.40±0.55
+2.23±0.04
+0.91±0.06
+0.84±0.15
+0.66±0.05
+0.31±0.00
+BLoB-
+✓
+✓
+1.96±0.20
+2.31±0.13
+0.84±0.03
+0.87±0.01
+0.68±0.00
+0.31±0.00
+BLoB-
+✓
+✓
+-
+-
+-
+-
+-
+-
+BLoB-
+✓
+✓
+-
+-
+-
+-
+-
+-
+BLoB-∗
+✓
+✓
+0.80±0.02
+0.91±0.04
+0.46±0.01
+0.55±0.01
+0.51±0.00
+0.32±0.00
+BLoB (Ours)
+✓
+✓
+✓
+0.63±0.01
+0.78±0.02
+0.40±0.01
+0.54±0.00
+0.50±0.01
+0.31±0.00
+Table 10: A comparison of time and maximum memory cost between standard LoRA and BLoB,
+during training. The evaluation is based on fine-tuning for 5,000 steps on the Llama2-7B model.
+Metric
+Method
+Datasets
+WG-S [82]
+ARC-C [18]
+ARC-E [18]
+WG-M [82]
+OBQA [64]
+BoolQ [17]
+Time (Seconds) (↓)
+Standard LoRA
+1399
+1614
+1586
+1408
+1822
+3382
+BLoB (N=10)
+1563
+1790
+1753
+1556
+2142
+3733
+Max Memory (MB) (↓)
+Standard LoRA
+14688
+16870
+17044
+14710
+14984
+20784
+BLoB (N=10)
+15015
+18863
+19015
+15015
+15890
+23552
+matrix in the likelihood loss computation result in additional forward and backward propagation time.
+We conduct parallel training using two NVIDIA RTX A5000 GPUs to observe the differences in GPU
+memory cost and training time between BLoB and standard LoRA fine-tuning on the Llama2-7B
+model. The results are shown in Table 10. BLoB increases memory cost by only about 3% to 13%
+compared to LoRA, with training time increased by about 15%.
+We further evaluate the inference time and maximum memory usage for standard LoRA, Laplace-
+LoRA (LAP), and our BLoB, as shown in Table 11. The experiments are conducted on two NVIDIA
+A100 GPUs. These results show that compared to LAP, our BLoB can achieve comparable or
+better ECE and NLL with less inference time and less memory usage. Notably, our BLoB’s memory
+overhead compared to standard LoRA is minimal, while LAP introduces significant memory overhead.
+28
+
+=== PAGE 29 ===
+Table 11: A comparison of time and max memory cost between Standard LoRA, LAP, and
+BLoB (N=10) during inference.
+Metric
+Method
+Datasets
+WG-S [82]
+ARC-C [18]
+ARC-E [18]
+WG-M [82]
+OBQA [64]
+BoolQ [17]
+Time (Seconds) (↓)
+Standard LoRA
+17
+5
+8
+17
+7
+58
+LAP
+311
+445
+814
+554
+1165
+2508
+BLoB (N=10)
+193
+45
+86
+193
+75
+627
+Max Memory (MB) (↓)
+Standard LoRA
+14391
+14157
+13081
+14391
+14391
+14160
+LAP
+43742
+61881
+64737
+43678
+55642
+67364
+BLoB (N=10)
+14171
+14411
+13911
+14407
+14478
+14177
+C.4
+Impact of Sample Size on Inference Performance
+Here we provide a more detailed empirical study on the sample size of BLoB during inference.
+Specifically, we report the results for different number of samples from N = 1 to N = 160 on the
+WG-S dataset, demonstrating improved uncertainty estimation with increased number of samples, as
+shown in Fig. 3.
+100
+101
+102
+N
+60
+62
+64
+66
+68
+70
+ACC (
+)
+ACC for Different Numbers of Samples N
+100
+101
+102
+N
+8
+10
+12
+14
+16
+18
+20
+ECE (
+)
+ECE for Different Numbers of Samples N
+100
+101
+102
+N
+0.65
+0.70
+0.75
+0.80
+0.85
+NLL (
+)
+NLL for Different Numbers of Samples N
+Figure 3: Performance of BLoB with Varying Sample Sizes N during Inference. We fine-tune the
+Llama2-7B model on the WG-S dataset for 5,000 steps, evaluating the model’s performance with
+different sample sizes, specifically when N is 1, 2, 3, 4, 5, 10, 20, 40, 80, and 160.
+C.5
+Trade-Off between Accuracy and Calibration Controlled by Gaussian Prior
+The empirical trade-off between accuracy and calibration caused by different model architectures
+is observed in [85]. By controlling the standard deviation of the prior Gaussian distribution, we
+observed a similar trade-off between accuracy and calibration. Specifically, we report results for
+different prior Gaussian standard deviations, ranging from 0.05 to 0.25, while proportionally scaling
+the learning rate of KL divergence from its original value of 0.01 to values between 0.0025 and
+0.0125. This highlights the trade-off between accuracy and calibration, as shown in Fig. 4.
+C.6
+Embedding Uncertainty of BLoB: A Preliminary Visual Study
+Estimating the uncertainty of LLMs in the embedding space has recently garnered significant attention
+in the community [13]. Expressing models’ uncertainty via their generated embeddings can benefit
+both discriminative (the focus of this paper) and generative models. In this section, we present
+a preliminary study on uncertainty estimation in the embedding spaces of different models, as
+illustrated in Fig. 5. We compare BLoB with two baseline models, BBB and MCD, which can
+generate embedding samples and effectively estimate uncertainty. We exclude LAP from this section
+due to its excessive memory consumption, which consistently results in Out-Of-Memory (OOM)
+errors during inference. The experiment is conducted on the OBQA dataset [64], which consists of
+four categories.
+29
+
+=== PAGE 30 ===
+0.05
+0.10
+0.15
+0.20
+0.25
+Prior Standard Deviation 
+p
+64
+65
+66
+67
+68
+69
+70
+ACC (
+)
+ACC for Different Prior Standard Deviations 
+p
+0.05
+0.10
+0.15
+0.20
+0.25
+Prior Standard Deviation 
+p
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+20.0
+22.5
+ECE (
+)
+ECE for Different Prior Standard Deviations 
+p
+0.05
+0.10
+0.15
+0.20
+0.25
+Prior Standard Deviation 
+p
+0.6
+0.7
+0.8
+0.9
+1.0
+1.1
+NLL (
+)
+NLL for Different Prior Standard Deviations 
+p
+0.0025
+0.0050
+0.0075
+0.0100
+0.0125
+Learning Rate of KL Divergence
+0.0025
+0.0050
+0.0075
+0.0100
+0.0125
+Learning Rate of KL Divergence
+0.0025
+0.0050
+0.0075
+0.0100
+0.0125
+Learning Rate of KL Divergence
+Figure 4: Performance of BLoB (N=10) with Varying Prior Gaussian Standard Deviations σp.
+We fine-tune the Llama2-7B model on the WG-S dataset for 5,000 gradient steps, evaluating the
+model’s performance with different prior Gaussian standard deviations and learning rates of KL
+divergence.
+For each input sequence s, we use the last token’s embedding generated by the final transformer
+block in Llama2-7B as the final embedding. Given the weights W , we denote the embedding as
+ϕ(s; W ). Generally, three types of embeddings can be generated using the Bayesian approach:
+(a) Embeddings generated by the mean of the weights (these embeddings are shown as “★” in
+Fig. 5):
+ϕ(s; EW ∼q(·|θ)[W ]) = ϕ(s; W0 + BM).
+(76)
+(b) Embedding samples generated by sampling different weights from the approximate posterior,
+whose distribution is plotted by the solid line (—).
+(c) The expectation of the embedding, which is approximated by averaging the sampled embeddings:
+EW ∼q(·|θ)[ϕ(s; W )] ≈1
+N
+N
+X
+n=1
+ϕ(s; W0 + B(M + En ◦Ω)),
+(77)
+where N denotes the number of samples during inference, and En denotes the n-th sampled
+noise for the weight matrix. We show this expectation as “▼” in Fig. 5.
+To visually demonstrate the confidence calibration effect of the Bayesian treatment, we adopt the
+following pipeline of visualization, which we believe can be further applied in visualizing other
+frameworks’ embedding uncertainty quality.
+(1) Acquire high-dimensional embeddings produced by the weight mean for the given test dataset,
+as decribed in (a) and Eqn. 76 above.
+(2) Use Linear Discriminant Analysis (LDA) [10] to project these high-dimensional embeddings
+into a low-dimensional 2D space.
+(3) In the 2D space, fit a logistic regression model to mimic the decision regions and color them
+based on the true labels.
+(4) Sample weights 10 times from the approximate posterior, generate the embeddings, and project
+them into the same 2D space using the previously learned LDA. Use Kernel Density Estimation
+(KDE) [79, 74] to show their distributions, as described in (b) above.
+(5) Average the sampled embeddings for each example and visualize them in the 2D space, as
+described in (c) and Eqn. 77 above.
+In Fig. 5, we show 4 correct and incorrect predictions made by each model. Ideally, a model with
+better uncertainty estimation should produce lower level of uncertainty (smaller embedding variance,
+i.e., smaller contours, and further away from the decision boundary) for correct predictions, and
+higher level of uncertainty (larger embedding variance, i.e., larger contours, and closer to the
+decision boundary). From the figure, we have the following observations:
+30
+
+=== PAGE 31 ===
+4
+2
+0
+2
+4
+d1
+4
+2
+0
+2
+4
+d2
+BLoB
+4
+2
+0
+2
+4
+d1
+4
+2
+0
+2
+4
+d2
+4
+2
+0
+2
+4
+d1
+4
+2
+0
+2
+4
+d2
+BBB
+4
+2
+0
+2
+4
+d1
+4
+2
+0
+2
+4
+d2
+4
+2
+0
+2
+4
+d1
+4
+2
+0
+2
+4
+d2
+MCD
+4
+2
+0
+2
+4
+d1
+4
+2
+0
+2
+4
+d2
+Incorrect Classification
+Correct Classification
+Distribution of Samples
+Mean of Samples
+Mean of Weights
+Figure 5: Visualization of embedding uncertainty quality for different methods. The model is
+fine-tuned for 5,000 steps on the Llama2-7B. We fine-tune the Llama2-7B model on the OBQA dataset
+for 5000 steps. The two contour lines represent the probability mass of 0.5 and 0.75, respectively.
+• All three Bayesian approaches produce higher embedding variance for incorrect predictions and
+lower embedding variance for correct predictions. However, BLoB achieves significantly larger
+embedding variance compared to the baselines, consistent with the quantitative evaluation shown
+in Table 1. BLoB’s produced variance is higher for the incorrect predictions, demonstrating its
+accurate uncertainty estimation even in the embedding space.
+• In BLoB, the mean embedding produced by sampling weights from the approximate posterior is
+closer to the decision boundary than the embedding generated by the mean of weights (★→▼).
+This effect is most apparent when the prediction is incorrect, consistent with the quantitative
+results yielded from the final softmax layer of the model. Again, this demonstrates BLoB’s
+Bayesian inference can bring the final prediction closer to the ground truth.
+31
+
+=== PAGE 32 ===
+NeurIPS Paper Checklist
+1. Claims
+Question: Do the main claims made in the abstract and introduction accurately reflect the
+paper’s contributions and scope?
+Answer: [Yes]
+Justification: The abstract and introduction contains summarized claims about this paper
+that accurately reflect our contributions.
+Guidelines:
+• The answer NA means that the abstract and introduction do not include the claims
+made in the paper.
+• The abstract and/or introduction should clearly state the claims made, including the
+contributions made in the paper and important assumptions and limitations. A No or
+NA answer to this question will not be perceived well by the reviewers.
+• The claims made should match theoretical and experimental results, and reflect how
+much the results can be expected to generalize to other settings.
+• It is fine to include aspirational goals as motivation as long as it is clear that these goals
+are not attained by the paper.
+2. Limitations
+Question: Does the paper discuss the limitations of the work performed by the authors?
+Answer: [Yes]
+Justification: Our main theorems (Theorem 3.1 and 3.2) state the hidden assumptions of
+the low-rank structure of the approximate posterior we propose for LLMs, and we have
+discussed the similar topics we do not consider in the Remark.
+Guidelines:
+• The answer NA means that the paper has no limitation while the answer No means that
+the paper has limitations, but those are not discussed in the paper.
+• The authors are encouraged to create a separate "Limitations" section in their paper.
+• The paper should point out any strong assumptions and how robust the results are to
+violations of these assumptions (e.g., independence assumptions, noiseless settings,
+model well-specification, asymptotic approximations only holding locally). The authors
+should reflect on how these assumptions might be violated in practice and what the
+implications would be.
+• The authors should reflect on the scope of the claims made, e.g., if the approach was
+only tested on a few datasets or with a few runs. In general, empirical results often
+depend on implicit assumptions, which should be articulated.
+• The authors should reflect on the factors that influence the performance of the approach.
+For example, a facial recognition algorithm may perform poorly when image resolution
+is low or images are taken in low lighting. Or a speech-to-text system might not be
+used reliably to provide closed captions for online lectures because it fails to handle
+technical jargon.
+• The authors should discuss the computational efficiency of the proposed algorithms
+and how they scale with dataset size.
+• If applicable, the authors should discuss possible limitations of their approach to
+address problems of privacy and fairness.
+• While the authors might fear that complete honesty about limitations might be used by
+reviewers as grounds for rejection, a worse outcome might be that reviewers discover
+limitations that aren’t acknowledged in the paper. The authors should use their best
+judgment and recognize that individual actions in favor of transparency play an impor-
+tant role in developing norms that preserve the integrity of the community. Reviewers
+will be specifically instructed to not penalize honesty concerning limitations.
+3. Theory Assumptions and Proofs
+Question: For each theoretical result, does the paper provide the full set of assumptions and
+a complete (and correct) proof?
+32
+
+=== PAGE 33 ===
+Answer: [Yes]
+Justification: In the main statement of the theorems and their proof, we clearly include the
+assumptions we make underlying them.
+Guidelines:
+• The answer NA means that the paper does not include theoretical results.
+• All the theorems, formulas, and proofs in the paper should be numbered and cross-
+referenced.
+• All assumptions should be clearly stated or referenced in the statement of any theorems.
+• The proofs can either appear in the main paper or the supplemental material, but if
+they appear in the supplemental material, the authors are encouraged to provide a short
+proof sketch to provide intuition.
+• Inversely, any informal proof provided in the core of the paper should be complemented
+by formal proofs provided in appendix or supplemental material.
+• Theorems and Lemmas that the proof relies upon should be properly referenced.
+4. Experimental Result Reproducibility
+Question: Does the paper fully disclose all the information needed to reproduce the main ex-
+perimental results of the paper to the extent that it affects the main claims and/or conclusions
+of the paper (regardless of whether the code and data are provided or not)?
+Answer: [Yes]
+Justification: We have provided the full settings of our experiments in Sec. 4 and Appendix B.
+Guidelines:
+• The answer NA means that the paper does not include experiments.
+• If the paper includes experiments, a No answer to this question will not be perceived
+well by the reviewers: Making the paper reproducible is important, regardless of
+whether the code and data are provided or not.
+• If the contribution is a dataset and/or model, the authors should describe the steps taken
+to make their results reproducible or verifiable.
+• Depending on the contribution, reproducibility can be accomplished in various ways.
+For example, if the contribution is a novel architecture, describing the architecture fully
+might suffice, or if the contribution is a specific model and empirical evaluation, it may
+be necessary to either make it possible for others to replicate the model with the same
+dataset, or provide access to the model. In general. releasing code and data is often
+one good way to accomplish this, but reproducibility can also be provided via detailed
+instructions for how to replicate the results, access to a hosted model (e.g., in the case
+of a large language model), releasing of a model checkpoint, or other means that are
+appropriate to the research performed.
+• While NeurIPS does not require releasing code, the conference does require all submis-
+sions to provide some reasonable avenue for reproducibility, which may depend on the
+nature of the contribution. For example
+(a) If the contribution is primarily a new algorithm, the paper should make it clear how
+to reproduce that algorithm.
+(b) If the contribution is primarily a new model architecture, the paper should describe
+the architecture clearly and fully.
+(c) If the contribution is a new model (e.g., a large language model), then there should
+either be a way to access this model for reproducing the results or a way to reproduce
+the model (e.g., with an open-source dataset or instructions for how to construct
+the dataset).
+(d) We recognize that reproducibility may be tricky in some cases, in which case
+authors are welcome to describe the particular way they provide for reproducibility.
+In the case of closed-source models, it may be that access to the model is limited in
+some way (e.g., to registered users), but it should be possible for other researchers
+to have some path to reproducing or verifying the results.
+5. Open access to data and code
+33
+
+=== PAGE 34 ===
+Question: Does the paper provide open access to the data and code, with sufficient instruc-
+tions to faithfully reproduce the main experimental results, as described in supplemental
+material?
+Answer: [Yes]
+Justification: we have submitted the anonymized code to Openreview, with the dependency
+specification of the packages and instructions for running the code.
+Guidelines:
+• The answer NA means that paper does not include experiments requiring code.
+• Please see the NeurIPS code and data submission guidelines (https://nips.cc/
+public/guides/CodeSubmissionPolicy) for more details.
+• While we encourage the release of code and data, we understand that this might not be
+possible, so “No” is an acceptable answer. Papers cannot be rejected simply for not
+including code, unless this is central to the contribution (e.g., for a new open-source
+benchmark).
+• The instructions should contain the exact command and environment needed to run to
+reproduce the results. See the NeurIPS code and data submission guidelines (https:
+//nips.cc/public/guides/CodeSubmissionPolicy) for more details.
+• The authors should provide instructions on data access and preparation, including how
+to access the raw data, preprocessed data, intermediate data, and generated data, etc.
+• The authors should provide scripts to reproduce all experimental results for the new
+proposed method and baselines. If only a subset of experiments are reproducible, they
+should state which ones are omitted from the script and why.
+• At submission time, to preserve anonymity, the authors should release anonymized
+versions (if applicable).
+• Providing as much information as possible in supplemental material (appended to the
+paper) is recommended, but including URLs to data and code is permitted.
+6. Experimental Setting/Details
+Question: Does the paper specify all the training and test details (e.g., data splits, hyper-
+parameters, how they were chosen, type of optimizer, etc.) necessary to understand the
+results?
+Answer: [Yes]
+Justification: We have provided the full settings of our experiments in Sec. 4 and Appendix B.
+Guidelines:
+• The answer NA means that the paper does not include experiments.
+• The experimental setting should be presented in the core of the paper to a level of detail
+that is necessary to appreciate the results and make sense of them.
+• The full details can be provided either with the code, in appendix, or as supplemental
+material.
+7. Experiment Statistical Significance
+Question: Does the paper report error bars suitably and correctly defined or other appropriate
+information about the statistical significance of the experiments?
+Answer: [Yes]
+Justification: Our experiments are repeated for 3 runs with different random seeds, and we
+have reported the standard deviation of all the methods in all the tables.
+Guidelines:
+• The answer NA means that the paper does not include experiments.
+• The authors should answer "Yes" if the results are accompanied by error bars, confi-
+dence intervals, or statistical significance tests, at least for the experiments that support
+the main claims of the paper.
+• The factors of variability that the error bars are capturing should be clearly stated (for
+example, train/test split, initialization, random drawing of some parameter, or overall
+run with given experimental conditions).
+34
+
+=== PAGE 35 ===
+• The method for calculating the error bars should be explained (closed form formula,
+call to a library function, bootstrap, etc.)
+• The assumptions made should be given (e.g., Normally distributed errors).
+• It should be clear whether the error bar is the standard deviation or the standard error
+of the mean.
+• It is OK to report 1-sigma error bars, but one should state it. The authors should
+preferably report a 2-sigma error bar than state that they have a 96% CI, if the hypothesis
+of Normality of errors is not verified.
+• For asymmetric distributions, the authors should be careful not to show in tables or
+figures symmetric error bars that would yield results that are out of range (e.g. negative
+error rates).
+• If error bars are reported in tables or plots, The authors should explain in the text how
+they were calculated and reference the corresponding figures or tables in the text.
+8. Experiments Compute Resources
+Question: For each experiment, does the paper provide sufficient information on the com-
+puter resources (type of compute workers, memory, time of execution) needed to reproduce
+the experiments?
+Answer: [Yes]
+Justification: See Appendix C.3.
+Guidelines:
+• The answer NA means that the paper does not include experiments.
+• The paper should indicate the type of compute workers CPU or GPU, internal cluster,
+or cloud provider, including relevant memory and storage.
+• The paper should provide the amount of compute required for each of the individual
+experimental runs as well as estimate the total compute.
+• The paper should disclose whether the full research project required more compute
+than the experiments reported in the paper (e.g., preliminary or failed experiments that
+didn’t make it into the paper).
+9. Code Of Ethics
+Question: Does the research conducted in the paper conform, in every respect, with the
+NeurIPS Code of Ethics https://neurips.cc/public/EthicsGuidelines?
+Answer: [Yes]
+Justification: We have read and fully considered the Code Of Ethics of NeurIPS, and we
+confirm we follow it strictly without any violation.
+Guidelines:
+• The answer NA means that the authors have not reviewed the NeurIPS Code of Ethics.
+• If the authors answer No, they should explain the special circumstances that require a
+deviation from the Code of Ethics.
+• The authors should make sure to preserve anonymity (e.g., if there is a special consid-
+eration due to laws or regulations in their jurisdiction).
+10. Broader Impacts
+Question: Does the paper discuss both potential positive societal impacts and negative
+societal impacts of the work performed?
+Answer: [Yes]
+Justification: We have some discussions on how our research can achieve a reliable LLM
+deployment with reduced harm to people by estimating the uncertainty of the prediction in
+Sec. 1.
+Guidelines:
+• The answer NA means that there is no societal impact of the work performed.
+• If the authors answer NA or No, they should explain why their work has no societal
+impact or why the paper does not address societal impact.
+35
+
+=== PAGE 36 ===
+• Examples of negative societal impacts include potential malicious or unintended uses
+(e.g., disinformation, generating fake profiles, surveillance), fairness considerations
+(e.g., deployment of technologies that could make decisions that unfairly impact specific
+groups), privacy considerations, and security considerations.
+• The conference expects that many papers will be foundational research and not tied
+to particular applications, let alone deployments. However, if there is a direct path to
+any negative applications, the authors should point it out. For example, it is legitimate
+to point out that an improvement in the quality of generative models could be used to
+generate deepfakes for disinformation. On the other hand, it is not needed to point out
+that a generic algorithm for optimizing neural networks could enable people to train
+models that generate Deepfakes faster.
+• The authors should consider possible harms that could arise when the technology is
+being used as intended and functioning correctly, harms that could arise when the
+technology is being used as intended but gives incorrect results, and harms following
+from (intentional or unintentional) misuse of the technology.
+• If there are negative societal impacts, the authors could also discuss possible mitigation
+strategies (e.g., gated release of models, providing defenses in addition to attacks,
+mechanisms for monitoring misuse, mechanisms to monitor how a system learns from
+feedback over time, improving the efficiency and accessibility of ML).
+11. Safeguards
+Question: Does the paper describe safeguards that have been put in place for responsible
+release of data or models that have a high risk for misuse (e.g., pretrained language models,
+image generators, or scraped datasets)?
+Answer: [NA]
+Justification: The paper does not pose any risks since there is no release of models.
+Guidelines:
+• The answer NA means that the paper poses no such risks.
+• Released models that have a high risk for misuse or dual-use should be released with
+necessary safeguards to allow for controlled use of the model, for example by requiring
+that users adhere to usage guidelines or restrictions to access the model or implementing
+safety filters.
+• Datasets that have been scraped from the Internet could pose safety risks. The authors
+should describe how they avoided releasing unsafe images.
+• We recognize that providing effective safeguards is challenging, and many papers do
+not require this, but we encourage authors to take this into account and make a best
+faith effort.
+12. Licenses for existing assets
+Question: Are the creators or original owners of assets (e.g., code, data, models), used in
+the paper, properly credited and are the license and terms of use explicitly mentioned and
+properly respected?
+Answer: [Yes]
+Justification: we perform all the experiments under the license, and have cited work properly
+in the paper.
+Guidelines:
+• The answer NA means that the paper does not use existing assets.
+• The authors should cite the original paper that produced the code package or dataset.
+• The authors should state which version of the asset is used and, if possible, include a
+URL.
+• The name of the license (e.g., CC-BY 4.0) should be included for each asset.
+• For scraped data from a particular source (e.g., website), the copyright and terms of
+service of that source should be provided.
+36
+
+=== PAGE 37 ===
+• If assets are released, the license, copyright information, and terms of use in the
+package should be provided. For popular datasets, paperswithcode.com/datasets
+has curated licenses for some datasets. Their licensing guide can help determine the
+license of a dataset.
+• For existing datasets that are re-packaged, both the original license and the license of
+the derived asset (if it has changed) should be provided.
+• If this information is not available online, the authors are encouraged to reach out to
+the asset’s creators.
+13. New Assets
+Question: Are new assets introduced in the paper well documented and is the documentation
+provided alongside the assets?
+Answer: [NA]
+Justification: There is no new assets introduced in this paper.
+Guidelines:
+• The answer NA means that the paper does not release new assets.
+• Researchers should communicate the details of the dataset/code/model as part of their
+submissions via structured templates. This includes details about training, license,
+limitations, etc.
+• The paper should discuss whether and how consent was obtained from people whose
+asset is used.
+• At submission time, remember to anonymize your assets (if applicable). You can either
+create an anonymized URL or include an anonymized zip file.
+14. Crowdsourcing and Research with Human Subjects
+Question: For crowdsourcing experiments and research with human subjects, does the paper
+include the full text of instructions given to participants and screenshots, if applicable, as
+well as details about compensation (if any)?
+Answer: [NA]
+Justification: No crowdsourcing experiments are involved in this paper.
+Guidelines:
+• The answer NA means that the paper does not involve crowdsourcing nor research with
+human subjects.
+• Including this information in the supplemental material is fine, but if the main contribu-
+tion of the paper involves human subjects, then as much detail as possible should be
+included in the main paper.
+• According to the NeurIPS Code of Ethics, workers involved in data collection, curation,
+or other labor should be paid at least the minimum wage in the country of the data
+collector.
+15. Institutional Review Board (IRB) Approvals or Equivalent for Research with Human
+Subjects
+Question: Does the paper describe potential risks incurred by study participants, whether
+such risks were disclosed to the subjects, and whether Institutional Review Board (IRB)
+approvals (or an equivalent approval/review based on the requirements of your country or
+institution) were obtained?
+Answer: [NA]
+Justification: No IRB is involved in this paper.
+Guidelines:
+• The answer NA means that the paper does not involve crowdsourcing nor research with
+human subjects.
+• Depending on the country in which research is conducted, IRB approval (or equivalent)
+may be required for any human subjects research. If you obtained IRB approval, you
+should clearly state this in the paper.
+37
+
+=== PAGE 38 ===
+• We recognize that the procedures for this may vary significantly between institutions
+and locations, and we expect authors to adhere to the NeurIPS Code of Ethics and the
+guidelines for their institution.
+• For initial submissions, do not include any information that would break anonymity (if
+applicable), such as the institution conducting the review.
+38

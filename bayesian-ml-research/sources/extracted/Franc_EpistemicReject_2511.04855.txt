@@ -1,0 +1,1651 @@
+=== PAGE 1 ===
+Epistemic Reject Option Prediction
+Vojtech Franc * 1 Jakub Paplham * 1
+Abstract
+In high-stakes applications, predictive models
+must not only produce accurate predictions but
+also quantify and communicate their uncertainty.
+Reject-option prediction addresses this by allow-
+ing the model to abstain when prediction un-
+certainty is high. Traditional reject-option ap-
+proaches focus solely on aleatoric uncertainty, an
+assumption valid only when large training data
+makes the epistemic uncertainty negligible. How-
+ever, in many practical scenarios, limited data
+makes this assumption unrealistic. This paper
+introduces the epistemic reject-option predictor,
+which abstains in regions of high epistemic un-
+certainty caused by insufficient data. Building on
+Bayesian learning, we redefine the optimal predic-
+tor as the one that minimizes expected regret – the
+performance gap between the learned model and
+the Bayes-optimal predictor with full knowledge
+of the data distribution. The model abstains when
+the regret for a given input exceeds a specified
+rejection cost. To our knowledge, this is the first
+principled framework that enables learning pre-
+dictors capable of identifying inputs for which the
+available training data is insufficient to support
+well-informed predictions.
+1. Introduction
+Predictive models learned from data lie at the core of most
+practical AI systems. These models are typically trained to
+minimize the average prediction error. However, in high-
+stakes applications such as medicine, it is crucial not only to
+achieve low prediction error but also to quantify the uncer-
+tainty of individual predictions and effectively communicate
+this uncertainty to the end user.
+Prediction uncertainty arises from two primary sources:
+aleatoric uncertainty and epistemic uncertainty (Hullermeier
+& Waegeman, 2021). Aleatoric uncertainty stems from the
+1Department of Cybernetics, FEE Czech Technical Uni-
+versity in Prague.
+Correspondence to:
+Vojtech Franc
+<xfrancv@fel.cvut.cz>.
+inherent randomness in the relationship between the inputs
+and the target outputs. It reflects noise in the data and is
+considered irreducible. In contrast, epistemic uncertainty
+arises due to the model being trained on a finite dataset
+instead of having access to the true data-generating distribu-
+tion. Unlike aleatoric uncertainty, epistemic uncertainty is
+reducible with more data.
+Prediction uncertainty can be leveraged to support decision-
+making in various ways. A widely used approach is reject-
+option prediction, where the model abstains from predicting
+when uncertainty is high, thus indicating an elevated risk
+of an incorrect outcome. Traditional reject-option predic-
+tors (Chow, 1970) consider only aleatoric uncertainty, a
+setting we term aleatoric reject-option prediction. Existing
+methods for training these predictors often rely on empir-
+ical risk minimization or maximum likelihood estimation,
+assuming a training dataset large enough to disregard epis-
+temic uncertainty (Hendrickx et al., 2024).
+In practical applications, training data is inherently finite,
+and consequently, ignoring epistemic uncertainty is often
+unjustified. Bayesian learning provides a principled method-
+ology for naturally incorporating both aleatoric and epis-
+temic uncertainties (Bishop, 2006; Gelman et al., 2013). Its
+application to reject-option prediction enables the develop-
+ment of models we call Bayesian reject-option predictors.
+Such models are designed to abstain from making a predic-
+tion when the overall predictive uncertainty, encompassing
+both its aleatoric and epistemic sources, is deemed too high.
+In this paper, we introduce a novel framework for construct-
+ing epistemic reject-option predictors that abstain when
+the learned predictor is expected to perform significantly
+worse than the Bayes-optimal predictor. We formalize this
+notion by extending the standard Bayesian learning frame-
+work to minimize expected regret rather than expected loss.
+Expected regret, which we use as a measure of epistemic
+uncertainty, is defined as the performance gap between the
+learned predictor and the Bayes-optimal predictor with full
+knowledge of the data-generating distribution. The resulting
+predictor abstains whenever this regret for a given input
+exceeds a user-specified rejection cost.
+To illustrate the distinction between existing reject-option
+strategies and the proposed approach, we consider the fol-
+lowing example.
+1
+arXiv:2511.04855v2  [cs.AI]  4 May 2026
+
+=== PAGE 2 ===
+Epistemic Reject Option Prediction
+Example 1. Imagine a system trained to predict house prices
+from their location. The training data comes primarily from
+the city center, which has many past sales, so the model
+is well informed in this region. However, prices in the
+center vary widely due to unobserved factors, representing
+aleatoric uncertainty.
+An aleatoric reject-option predictor abstains in locations
+where prices are highly variable and predicts where prices
+are stable. It is reliable only for locations drawn from the
+city center that are well covered by the training data.
+A Bayesian reject-option predictor rejects predictions both
+in unfamiliar suburbs, due to limited training data, and in
+well-sampled neighborhoods where prices are volatile.
+The proposed epistemic reject-option predictor abstains in
+unfamiliar suburbs, explicitly signaling that the available
+training data is insufficient. It continues to predict in the city
+center despite high price volatility; since it has sufficient
+data to claim that no predictor can perform substantially
+better there.
+The main contributions of this work are:
+1. We propose a principled framework for constructing
+reject-option predictors whose accept–reject decisions
+are based solely on epistemic uncertainty. We formulate
+epistemic reject-option prediction as a decision-making
+problem with a clear and interpretable objective. To our
+knowledge, this is the first framework that systematically
+enables predictors to identify inputs for which the avail-
+able training data is insufficient to support well-informed
+predictions.
+2. We provide a decision-theoretic justification for entropy-
+based and variance-based measures of epistemic uncer-
+tainty commonly used in Bayesian neural networks (De-
+peweg et al., 2018). Specifically, we show that these
+widely used uncertainty measures correspond to con-
+ditional regret—instantiated for different loss func-
+tions—which governs the accept–reject decisions of the
+theoretically optimal epistemic reject-option predictor.
+3. We empirically evaluate the proposed approach alongside
+existing reject-option predictors in a controlled setting
+where data are generated from known distributions, al-
+lowing the optimal predictors to be constructed and fairly
+evaluated. The experimental results support our theoreti-
+cal findings.
+2. Preliminaries
+In this section, we review existing methods for construct-
+ing reject-option predictors, illustrating them with a simple
+running example. While the material is well established
+(e.g., (Bishop, 2006)), we present it using consistent nota-
+tion and terminology to provide the necessary context for
+our novel framework of epistemic reject-option predictors.
+2.1. Aleatoric Reject-Option Prediction
+Let X denote the input space and Y the target space. As-
+sume that input-target pairs (x, y) are i.i.d. samples from
+a distribution p(x, y) defined over X × Y. The classical
+reject-option prediction framework (Chow, 1970) aims to
+construct a predictor q: X →Y ∪{reject} that for given
+x ∈X either outputs a prediction of the target q(x) ∈Y or
+abstains from predicting, q(x) = reject, on inputs x ∈X
+that are likely to be predicted incorrectly. We represent a
+reject-option predictor q by a pair of functions (h, c), where
+h: X →Y is a base predictor and c: X →{0, 1} is a
+selector, such that
+q(x) = (h, c)(x) =
+(
+h(x),
+if
+c(x) = 1 ,
+reject,
+if
+c(x) = 0 .
+Let ℓ: Y × Y →R+ be a prediction loss and ε ∈R+ a
+rejection cost. Then, the decision of a reject-option predictor
+q = (h, c) on a sample x ∼p(x) is penalized as follows:
+1. If it predicts, c(x) = 1, the penalty equals the condi-
+tional risk incurred by predicting h(x) at x:
+a(x) = Ey∼p(y|x)
+
+ℓ(y, h(x))
+
+,
+2. If it rejects, c(x) = 0, the penalty equals ε.
+The overall performance of the reject-option predictor q =
+(h, c) is then evaluated by:
+rε(h, c) = Ex∼p(x)
+h
+c(x) a(x) + ¬c(x) ε
+i
+,
+where we use shortcut ¬c(x) = 1 −c(x). The optimal
+aleatoric reject-option predictor qa = (h∗, ca) that mini-
+mizes rε(h, c) consists of the Bayes-optimal predictor
+h∗(x) = argmin
+ˆy∈Y
+Ey∼p(y|x)
+
+ℓ(y, ˆy)
+
+(1)
+and the selector ca(x) = 1{a∗(x) ≤ε} where
+a∗(x) = Ey∼p(y|x)
+
+ℓ(y, h∗(x))
+
+.
+(2)
+The conditional risk a∗(x) serves here as a measure of the
+aleatoric uncertainty of the Bayes-optimal predictor h∗(x)
+with full knowledge of the data distribution p(x, y). We
+refer to a∗(x) as the true aleatoric uncertainty.
+Example 2. Let X = R and Y = R. Assume (x, y) ∈X ×
+Y is a sample from p(x, y) = p(x) p(y | x), where p(x) =
+N(x | 0, 1) is a standard normal distribution and p(y | x) =
+N(y | µ(x), v(x)) is normal with input-dependent mean
+µ(x) = 0.5x + 1 and variance v(x) = 0.1 + 0.04(x + 8)2.
+Assume the squared loss ℓ(y, ˆy) = (y −ˆy)2. Then, the
+Bayes-optimal predictor (1) equals the conditional mean:
+h∗(x) = Ey∼p(y|x)[y] = µ(x) = 0.5x + 1.
+2
+
+=== PAGE 3 ===
+Epistemic Reject Option Prediction
+Accordingly, the true aleatoric uncertainty (2) is equal to
+the conditional variance of y given x:
+a∗(x) = Vary∼p(y|x)[y] = v(x) = 0.1 + 0.04(x + 8)2.
+Figure 1 illustrates the optimal aleatoric reject-option qa =
+(h∗, ca) using h∗(x) and a∗(x) from this example.
+−15
+−10
+−5
+0
+5
+Observation x
+−8
+−6
+−4
+−2
+0
+2
+4
+6
+Prediction y
+ϵ
+ϵ
+Accept
+a∗(x) ≤ϵ
+Reject
+a∗(x) > ϵ
+µ(x)
+µ(x) ± v(x)
+µ(x) ± ϵ
+Figure 1. The aleatoric reject-option predictor outputs the predic-
+tion h∗(x) in regions where the conditional risk a∗(x) does not
+exceed the rejection cost ε, and abstains otherwise. This example
+considers the squared loss ℓ(y, ˆy) = (y −ˆy)2, the reject cost
+ε = 1 and full knowledge of data distribution p(x, y) defined in
+Example 2. Under this loss, the Bayes optimal predictor h∗(x)
+returns the conditional mean µ(x), and the aleatoric uncertainty
+a∗(x) equals the conditional variance v(x).
+2.2. Maximum-Likelihood learning
+The aleatoric reject-option framework (c.f. Sec 2.1) assumes
+that the true data distribution p(x, y) is known, which is
+usually not the case. Instead, we are often given a training
+set D = ((xi, yi) ∈X × Y | i = 1, . . . , m) assumed to be
+i.i.d. drawn from p(x, y).
+In this setup, a common approach to approximate the opti-
+mal aleatoric reject-option predictor qa = (h∗, ca) is based
+on the Maximum-Likelihood (ML) learning. It requires to
+define parametric family of distributions {p(x, y | θ) | θ ∈
+Θ} assumed to contain the data distribution p(x, y). We
+further use an assumption common in supervised learning
+that the marginal distribution p(x) is not parametric, i.e.
+p(x, y | θ) = p(x) p(y | x, θ).
+Given the training set D, the ML learning outputs parameter
+estimate ˆθ ∈Θ by maximizing the log-likelihood:
+l(θ) = log p(D | θ)
+where
+p(D | θ) =
+m
+Y
+i=1
+p(xi, yi | θ).
+For example, training classification neural networks with
+soft-max output layer and cross-entropy loss can be inter-
+preted as special instances of ML learning. The output layer
+of the trained NN then represents p(y | x, ˆθ).
+The optimal aleatoric reject-option predictor (h∗, ca) is then
+approximated by (ˆh, ˆc) where ˆh = h(x, ˆθ) and ˆc = c(x, ˆθ)
+are the plug-in optimal predictor and selector, respectively:
+h(x, θ)
+=
+argmin
+ˆy∈Y
+Ey∼p(y|x,θ)[ℓ(y, ˆy)] ,
+(3)
+c(x, θ)
+=
+1{a(x, θ) ≤ε} .
+(4)
+a(x, θ)
+=
+min
+ˆy∈Y Ey∼p(y|x,θ)[ℓ(y, ˆy)] .
+(5)
+ML learning yields a point estimate (ˆh, ˆc) inferred from the
+training data D. This approach accounts only for aleatoric
+uncertainty which is justifiable when the epistemic uncer-
+tainty is negligible. This assumption is reasonable when the
+training set size m is sufficiently large, as the ML estimate
+is under some regularity conditions statistically consistent
+(e.g. (Wackerly et al., 2002)), i.e. ˆθ converges in probability
+to θ∗defining the true distribution p(x, y | θ∗) = p(x, y).
+Example 3. Assume p(x, y|θ)
+=
+p(x) p(y|x, θ) and
+p(y|x, θ) = N
+y|xθ1 + θ0, v(x)
+
+, where θ = (θ0, θ1) ∈
+Θ = R2 are unknown parameters to be learned and v(x) =
+0.1+0.04(x+8)2 is a known variance. Given i.i.d. training
+set D = ((xi, yi) ∈R2|i = 1, . . . , m), the ML estimate of
+the parameters reads:
+ˆθ =
+XT Σ−1X
+−1XΣ−1y ,
+where
+X =
+
+
+x1
+1
+...
+...
+xm
+1
+
+∈Rm×2 ,
+y =
+
+
+y1
+...
+ym
+
+∈Rm ,
+(6)
+represent the training data and
+Σ = diag
+[v(x1), . . . , v(xm)]
+
+∈Rm×m
++
+(7)
+the known heteroscedastic noise at the training inputs.
+2.3. Bayesian Learning
+Bayesian learning (BL) (Bishop, 2006; Gelman et al., 2013)
+is an established framework to infer predictors from data
+while modeling both the aleatoric and the epistemic uncer-
+tainty. It relies on a parametric generative model in which
+the model parameters are treated as random variables. Let
+θ ∈Θ denote the parameter, D ∈D = (X × Y)m the
+training data, x ∈X an input observation, and y ∈Y
+its associated target. The tuple (θ, D, x, y) is considered a
+sample from a joint distribution p(θ, D, x, y) defined over
+Θ × D × X × Y.
+The goal of BL is to construct a predictor H : X × (X ×
+Y)m →Y that, given data (x, D) composed of a training
+3
+
+=== PAGE 4 ===
+Epistemic Reject Option Prediction
+−15
+−10
+−5
+0
+5
+Observation x
+−8
+−6
+−4
+−2
+0
+2
+4
+6
+Prediction y
+Accept
+T∗(x, D) ≤ϵ
+Reject
+T∗(x, D) > ϵ
+ϵ
+ϵ
+µ(x)
+µm(x)
+µm(x) ± E∗(x, D)
+µm(x) ± T∗(x, D)
+Epistemic
+Aleatoric
+µm(x) ± ϵ
+Data
+(a) Bayesian reject-option predictor
+−15
+−10
+−5
+0
+5
+Observation x
+−8
+−6
+−4
+−2
+0
+2
+4
+6
+Prediction y
+Accept
+E∗(x, D) ≤δ
+Reject
+E∗(x, D) > δ
+δ
+δ
+µ(x)
+µm(x)
+µm(x) ± E∗(x, D)
+µm(x) ± δ
+Data
+(b) Epistemic reject-option predictor
+Figure 2. Fig 2a illustrates the Bayesian reject-option predictor QB = (H∗, CT ), which outputs the prediction H∗(x, D) in regions
+where the total uncertainty T∗(x, D) does not exceed the rejection cost ε = 2, and abstains otherwise. Fig 2b shows the epistemic
+reject-option predictor QE = (H∗, CE), which outputs the prediction H∗(x, D) in regions where the epistemic uncertainty E∗(x, D)
+does not exceed the rejection cost δ = 1, and abstains elsewhere. This example considers the setting of Example 5, with training
+set D consisting of m = 10 examples drawn from p(x, y) specified in Example 2. Under this setup, the predictor is given by
+H∗(x, D) = ϕ(x)T µm, where µm denotes the mean of the predictive distribution, serving as an estimate of the true mean µ(x).
+The total uncertainty is computed as T∗(x, D) = ϕ(x)T Σmϕ(x) + v(x), which decomposes into the sum of aleatoric and epistemic
+uncertainties: T∗(x, D) = A∗(x, D) + E∗(x, D), where A∗(x, D) = v(x) and E∗(x, D) = ϕ(x)T Σmϕ(x).
+set D and a new input x, outputs a prediction H(x, D) ∈Y.
+The performance of such a predictor is evaluated by:
+R(H) = E(θ,D,x,y)∼p(θ,D,x,y)
+
+ℓ(y, H(x, D))
+
+.
+(8)
+The optimal Bayesian predictor which minimizes R(H) is:
+H∗(x, D) = argmin
+ˆy∈Y
+Ey∼p(y|x,D)
+
+ℓ(y, ˆy)
+
+,
+(9)
+where p(y | x, D) is called the predictive distribution.
+Example 4. Assume p(x, y|θ)
+=
+p(x) p(y|x, θ) and
+p(y|x, θ) = N(y|xθ1 + θ0, v(x)), with unknown param-
+eters θ = (θ0, θ1) ∈R2, and known variance v(x) =
+0.1 + 0.04(x + 8)2. Let prior distribution over the param-
+eters be 2D normal distribution p(θ) = N(θ|0, Λ), where
+Λ = diag([λ1, λ2]) is a diagonal covariance matrix. Let the
+training set be D = ((xi, yi) ∈R2)|i = 1, . . . , m), drawn
+i.i.d. Under this setup, the predictive distribution is nor-
+mal p(y|x, D) = N
+y|ϕ(x)T µm, ϕ(x)T Σmϕ(x)+v(x)
+
+,
+where ϕ(x) = [x, 1]T , and the posterior parameters are
+given by
+Σm =
+XT Σ−1X + Λ−1)−1 ,
+µm = ΣmXT Σ−1y .
+Here, X, y and Σ are defined in equations (6) and (7).
+Assuming the squared loss ℓ(y, ˆy) = (y −ˆy)2, the optimal
+Bayesian predictor corresponds to the mean of the predictive
+distribution p(y|x, D):
+H∗(x, D) = Ey∼p(y|x,D)[y] = ϕ(x)T µm .
+(10)
+2.4. Bayesian Reject-Option Prediction
+The predictive distribution inferred by BL can be readily
+used to construct the reject-option predictor. Specifically, let
+us consider reject-option predictor Q: X × (X × Y)m →
+Y ∪{reject}, that we parametrize by a pair of functions
+(H, C), where H : X × (X × Y)m →Y is a predictor and
+C : X × (X × Y)m →{0, 1} a selector defining Q via
+Q(x, D) =
+ H(x, D)
+if
+C(x, D) = 1 ,
+reject
+if
+C(x, D) = 0 .
+(11)
+Let ℓ: Y × Y →R+ be a prediction loss and ε ∈R+ a
+rejection cost. Then, the output of the Bayesian reject-option
+predictor Q = (H, C) on a data sample (x, D) ∼p(x, D)
+is penalized as follows:
+1. If it predicts, C(x, D) = 1, the penalty equals the ex-
+pected loss incurred by predicting H(x, D):
+T(x, D) = Ey∼p(y|x,D)
+
+ℓ(y, H(x, D))
+
+.
+2. If it rejects, C(x, D) = 0, the penalty equals ε.
+The overall performance of the Bayesian reject-option pre-
+dictor Q = (H, B) is then evaluated by:
+Rε(H, C) =
+E(x,D)∼p(x,D)
+h
+C(x, D) T(x, D) + ¬C(x, D) ε
+i
+.
+(12)
+4
+
+=== PAGE 5 ===
+Epistemic Reject Option Prediction
+Theorem 2.1. Let QB = (H∗, CT ) be a reject-option pre-
+dictor represented by the optimal Bayesian predictor H∗, de-
+fined in (9), and the selector CT (x, D) = 1{T∗(x, D) ≤ε}
+where
+T∗(x, D) = Ey∼p(y|x,D)
+
+ℓ(y, H∗(x, D))
+
+.
+(13)
+Then QB is a minimizer of Rε(H, C) defined in (12). We
+refer to QB as the optimal Bayesian reject-option predictor.
+As we discuss below in more details, the value of T∗(x, D)
+accounts for both aleatoric and epistemic uncertainty con-
+nected to the optimal prediction H∗(x, D) and we therefore
+referred to it as the total uncertainty.
+Example 5. Consider the setup from Example 4. The op-
+timal Bayesian reject-option predictor QB = (H∗, CT )
+consists of H∗(x, D) defined in (10), and the total uncer-
+tainty (13), which in this setting takes the form
+T∗(x, D) = Vary∼p(y|x,D)[y] = ϕ(x)T Σm ϕ(x) + v(x) .
+(14)
+Figure 2a illustrates the resulting optimal Bayesian reject-
+option predictor.
+3. Proposed epistemic reject-option predictor
+The goal of our framework is to construct a reject-option
+predictor whose accept–reject decisions are based solely on
+epistemic uncertainty. We formulate this predictor as the
+solution to a well-posed decision-making problem by de-
+parting from standard Bayesian learning, which minimizes
+expected loss (12), and instead minimizing expected regret.
+Regret is defined as the performance gap between the pre-
+dictor inferred from data and the Bayes-optimal predictor
+with full knowledge of the underlying parameters. The re-
+sulting predictor abstains whenever the expected regret for
+a given input exceeds a specified rejection cost, which de-
+termines the maximum performance degradation, relative to
+the optimal predictor, that we are willing to accept.
+Following the BL paradigm, our aim is to construct a reject-
+option predictor Q: X ×(X ×Y)m →Y ∪{reject}, which,
+given training data D ∈D and an input x ∈X, either
+predicts Q(x, D) ∈Y or opts to reject, Q(x, D) = reject.
+Again, we use (11) to represent Q by a pair (H, C), where
+H : X × (X × Y)m →Y is a predictor and C : X × (X ×
+Y)m →{0, 1} is a selector.
+Let ℓ: Y × Y →R+ be a prediction loss and δ ∈R+ a
+rejection cost. Then, the decision of the epistemic reject-
+option predictor Q = (H, C) on a data sample (x, D) ∼
+p(x, D) is penalized as follows:
+1. If it predicts, C(x, D) = 1, the penalty equals to the
+expected conditional regret
+E(x, D) = E(θ,y)∼p(θ,y|x,D)
+
+ℓ(y, H(x, D))−ℓ(y, h(x, θ))
+
+,
+i.e. the expected performance gap between the predictor
+H(x, D) and the Bayes-optimal predictor h(x, θ) knowing
+the true parameter θ.
+2. If it rejects, C(x, D) = 0, the penalty equals δ.
+The overall performance of the epistemic reject-option pre-
+dictor Q = (H, C) is then evaluated by:
+Rδ(H, C) =
+E(x,D)∼p(x,D)
+h
+C(x, D) E(x, D) + ¬C(x, D) δ
+i
+.
+(15)
+The following theorem characterizes the minimizer of
+Rδ(H, C), which we refer to as the optimal epistemic reject-
+option predictor.
+Theorem 3.1. Let QE = (H∗, CE) be a reject-option
+predictor represented by the optimal Bayesian predic-
+tor H∗, defined in (9), and the selector CE(x, D) =
+1{E∗(x, D) ≤δ} where
+E∗(x, D) =
+E(θ,y)∼p(θ,y|x,D)
+
+ℓ(y, H∗(x, D)) −ℓ(y, h(x, θ))
+
+.
+(16)
+Then, QE is a minimizer of Rδ(H, C) defined in (15). We
+refer to QE as the optimal epistemic reject-option predictor.
+We defer the proof to Appendix C.
+The expected conditional regret E∗(x, D) forms a basis of
+the accept–reject decisions of the epistemic reject-option
+predictor QE(x, D). The value of E∗(x, D) admits a clear
+interpretation: for a given input x and training set D, it quan-
+tifies the expected performance gap between the learned
+predictor and the Bayes-optimal predictor with full knowl-
+edge of the data-generating process. This makes E∗(x, D)
+a natural measure of epistemic uncertainty, and we refer
+to it as such in the following. Consequently, the epistemic
+reject-option predictor accepts inputs for which the predic-
+tions of the learned predictor are sufficiently close, where
+closeness is controlled by δ, to those of the theoretically
+optimal Bayes predictor.
+4. Summary
+Bayesian QB(x, D) and the epistemic QE(x, D) reject-
+option predictors are designed for scenarios with finite train-
+ing data D. Both have a similar structure: they use the opti-
+mal Bayesian predictor H∗(x, D) as the base predictor, but
+they differ in the uncertainty measure used to decide whether
+to accept or reject a prediction. The Bayesian reject-option
+predictor relies on the total uncertainty T∗(x, D), while the
+epistemic reject-option predictor uses the epistemic uncer-
+tainty E∗(x, D). Table 1 presents specific instances of the
+Bayesian and epistemic reject-option predictors for three
+5
+
+=== PAGE 6 ===
+Epistemic Reject Option Prediction
+commonly used loss functions: quadratic loss, 0/1 loss, and
+cross-entropy loss.
+To clarify the relationship between the uncertainties used by
+the two approaches, let us introduce a third quantity:
+A∗(x, D) = T∗(x, D) −E∗(x, D)
+= Eθ∼p(θ|D)Ey∼p(y|x,θ) [ℓ(y, h(x, θ))] .
+(17)
+Recall
+that
+the
+conditional
+risk
+a∗(x)
+=
+Ey∼p(y|x)[ℓ(y, h∗(x))],
+used by the aleatoric reject-
+option predictor, represents the true aleatoric uncertainty
+under the true data-generating distribution p(x, y).
+By
+comparison, the expression for A∗(x, D) in (17) gives the
+expected conditional risk under the parameter posterior
+p(θ | D).
+Thus, A∗(x, D) can be interpreted as the
+expected value of the aleatoric uncertainty in x given
+the training set D, instead of the true parameters θ. The
+decomposition (following from (17))
+T∗(x, D) = A∗(x, D) + E∗(x, D)
+highlights a key distinction between the proposed epistemic
+and Bayesian reject-option predictors. The epistemic pre-
+dictor makes its accept-reject decisions based solely on epis-
+temic uncertainty E∗(x, D), whereas the Bayesian predictor
+uses the total uncertainty T∗(x, D), which combines both
+aleatoric A∗(x, D) and epistemic E∗(x, D) components.
+Example 6. Consider the setting of Example 4. The three
+types of the uncertainties decompose as follows:
+Aleatoric
+A∗(x, D)
+=
+v(x) ,
+Epistemic
+E∗(x, D)
+=
+ϕ(x)T Σmϕ(x) ,
+Total
+T∗(x, D)
+=
+ϕ(x)T Σm ϕ(x) + v(x) .
+Note that the aleatoric uncertainty A∗(x, D) coincides with
+the conditional risk (i.e. true aleatoric uncertainty) a∗(x),
+since noise variance v(x) is assumed to be known in our
+example. To compare the accept-reject regions of the three
+reject-option predictors, refer to the following figures:
+• Aleatoric: As shown in Figure 1, this theoretical pre-
+dictor with full knowledge of p(x, y) uses true aleatoric
+uncertainty, a∗(x) = A(x, D), to define its rejection rule.
+Consequently, the rejection area consists of inputs with
+high inherent noise (i.e. high variance v(x)).
+• Bayesian: This predictor, illustrated in Figure 2a, bases
+its rejection on total uncertainty, T∗(x, D). It rejects
+inputs that either have high aleatoric noise or are far from
+the training set or both happens.
+• Epistemic: Shown in Figure 2b, this predictor utilizes
+epistemic uncertainty, E∗(x, D). Its rejection area con-
+tains inputs that are not reliably supported by the training
+data. Notably, this allows the predictor to accept inputs
+with high aleatoric uncertainty, provided its performance
+is comparable to that of the Bayes-optimal predictor.
+5. Experiments
+In this section, we empirically validate our theoretical frame-
+work and illustrate the distinct behaviors of the reject-option
+predictors using a synthetic experiment. A conceptually
+similar experiment in a more realistic setting–age predic-
+tion from facial images–is presented in the Appendix A and
+yields comparable results.
+Data
+We employ a setup similar to the running exam-
+ple, but to increase model complexity, we use a third-
+degree polynomial instead of a linear regression model.
+For each trial, we define a ground-truth data-generating
+function by sampling a parameter vector θ from a zero-
+mean Gaussian prior. This vector, θ, represents the coef-
+ficients of the cubic polynomial. The prior covariance is
+a diagonal matrix with a variance of 1 for the intercept
+term and 0.1 for all other coefficients. We then gener-
+ate a training set D of size m by drawing i.i.d. samples
+x ∼N(0, 1) and generating corresponding labels y from
+the true function with added heteroscedastic noise. Specif-
+ically, the labels are sampled according to the following
+distribution: p(y|x, θ) = N(y | f(x; θ), v(x)), where
+f(x; θ) is the true polynomial function and the variance
+v(x) = 0.1 + 0.04(x + 8)2.
+Important note
+This synthetic generation is strictly for
+validation purposes to verify our theoretical findings. In
+practice, the proposed epistemic reject-option predictor re-
+lies only on the learned posterior and does not require knowl-
+edge of the ground truth for inference. Only the evaluation
+of the regret requires access to the data-generating process.
+Compared predictors
+We compare three reject-option
+strategies: i) the Bayesian reject-option predictor (Thm 2.1),
+ii) the proposed epistemic reject-option predictor (Thm 3.1),
+and iii) a plug-in optimal aleatoric reject-option predictor
+using ˆh(x) = h(x, ˆθ) and ˆr(x) = r(x, ˆθ), where ˆθ is the
+maximum-likelihood estimate (Sec 2.2). As previously
+shown, the inference for all the compared predictors ad-
+mits a closed-form solution.
+Evaluation metrics
+Following standard practice in the
+reject-option literature, we evaluate performance using the
+Regret–Coverage curve, which plots the expected regret (15)
+on non-rejected inputs against the coverage (i.e., the pro-
+portion of accepted inputs) across all possible rejection
+thresholds ϵ or δ.
+In addition, to highlight differences
+with existing reject-option predictors, we also evaluate the
+Risk–Coverage curve, which plots the expected (Bayesian)
+risk (12) on non-rejected inputs as a function of coverage.
+Overall performance is summarized by the Area under the
+Regret–Coverage and Risk–Coverage curves, where lower
+values indicate better performance. Experiments are re-
+peated for various training set sizes m, and results are aver-
+aged over 5000 independent trials.
+6
+
+=== PAGE 7 ===
+Epistemic Reject Option Prediction
+Loss
+Bayesian predictor
+Total uncertainty
+Epistemic uncertainty
+ℓ(y, ˆy)
+H∗(x, D)
+T∗(x, D)
+E∗(x, D)
+Squared
+(y −ˆy)2
+Ey∼p(y|x,D)[y]
+Vary∼p(y|x,D)[y]
+Varθ∼p(θ|D)
+h
+Ey∼p(y|x,θ)[y]
+i
+0/1
+1{y ̸= ˆy}
+argmax
+y∈Y
+p(y|x, D)
+1 −maxy∈Y p(y|x, D)
+Eθ∼p(θ|D)
+h
+max
+y∈Y p(y|x, θ)
+i
+−max
+y∈Y p(y|x, D)
+CE
+−log py
+p(y|x, D)
+H (p(y|x, D))
+Eθ∼p(θ|D)
+h
+DKL (p(y|x, θ) ∥p(y|x, D))
+i
+Table 1. Specific instances of the Bayesian (using H∗(x, D) and T∗(x, D)) and epistemic (using H∗(x, D) and E∗(x, D)) reject-option
+predictors for three commonly used loss functions: squared loss, 0/1 loss, and cross-entropy (CE) loss. The derivation assumes that
+p(x, y|θ) = p(x) p(y|x, θ) so that the predictive distribution takes the form p(y|x, D) = Eθ∼p(θ|D)[p(y|x, θ)]. In case of the cross-
+entropy loss ℓ(y, p) = −log py, the set of target space is finite, Y = {1, 2, . . . , Y }, while the base predictor H : X × (X × Y)m →
+P = {p ∈RY
++ | P
+y∈Y py = 1} outputs a distribution over Y. We use H (p(y)) = −Ey∼p(y)[log2 p(y)] to denote the Shannon entropy
+of p(y), and DKL (p(y) ∥q(y)) = Ey∼p(y)[log p(y)
+q(y)] to denote KL divergence between p(y) and q(y).
+Results
+The performance curves in Figure 3 confirm
+our claims. The proposed epistemic reject-option predic-
+tor consistently achieves the lowest area under the Re-
+gret–Coverage curve across all training set sizes m, indi-
+cating superior performance for regret minimization. In
+contrast, the Bayesian reject-option predictor consistently
+attains the lowest area under the Risk–Coverage curve. The
+results further illustrate how different sources of uncertainty
+affect performance at different data scales. For small train-
+ing sets, epistemic uncertainty is high and dominates the
+total uncertainty, resulting in nearly identical performance
+for the Bayesian and epistemic predictors. As the train-
+ing set size increases, epistemic uncertainty diminishes and
+total uncertainty becomes increasingly dominated by the
+aleatoric component. Consequently, the performance of the
+aleatoric-only predictor obtained via ML learning converges
+to that of the Bayesian reject-option predictor, as expected.
+10−2
+10−1
+100
+Area Under
+Regret-Coverage
+Aleatoric
+Epistemic
+Total
+101
+102
+Number of Training Samples
+3.0
+4.0
+5.0
+6.0
+Area Under
+Risk-Coverage
+Aleatoric
+Epistemic
+Total
+Figure 3. The performance of different reject-option predictors in a
+synthetic polynomial regression task. The plot shows the Area un-
+der the Regret-Coverage curve, and Area under the Risk/Coverage
+curve plotted against the number of training samples; Lower area
+is better. The results demonstrate that the proposed predictor us-
+ing epistemic uncertainty consistently achieves lower regret and
+outperforms predictors that rely on total or aleatoric uncertainty.
+Results are averaged over 5000 independent trials.
+6. Existing works
+Aleatoric reject-option
+The classical cost-based formu-
+lation of reject-option prediction was introduced in (Chow,
+1970), where the optimal predictor is defined with respect
+to the true data distribution p(x, y) and rejects based on
+the conditional risk, which captures aleatoric uncertainty.
+A common approach to learning neural-network-based
+reject-option predictors from data builds on Maximum-
+Likelihood (ML) estimation combined with the plug-in
+rule (cf. Sec. 2.2). Reject-option predictors can also be
+learned within the Empirical Risk Minimization (ERM)
+framework (Yuan & Wegkamp, 2010). Both ML- and ERM-
+based approaches are asymptotically justified: as the train-
+ing set size tends to infinity, epistemic uncertainty vanishes
+and the learned predictor converges to the Bayes-optimal
+one, rendering aleatoric uncertainty the sole driver of rejec-
+tion decisions. Beyond these principled methods, a wide
+range of heuristic approaches has been proposed (for com-
+prehensive overview see (Hendrickx et al., 2024)).
+Bayesian learning
+Bayesian learning (BL) (e.g. (Bishop,
+2006; Gelman et al., 2013)) provides a principled frame-
+work for modeling predictive uncertainty by maintaining a
+posterior distribution over model parameters and an induced
+predictive distribution over the target variable, thereby cap-
+turing both aleatoric and epistemic uncertainty. Bayesian
+neural networks (BNNs) extend this framework to deep
+models by placing priors over network parameters and have
+been successfully applied to improve uncertainty calibra-
+tion, out-of-distribution detection, and reject-option predic-
+tion (Kendall & Gal, 2017; Lakshminarayanan et al., 2017).
+Our work builds on this line of research by establishing a
+decision-theoretic foundation for reject-option prediction
+in which epistemic uncertainty is explicitly isolated and ex-
+ploited. Since exact Bayesian inference in deep networks
+is generally intractable, practical BNNs rely on approxima-
+tions such as Monte Carlo Dropout (Gal & Ghahramani,
+2016) and deep ensembles (Lakshminarayanan et al., 2017).
+Aleatoric and epistemic uncertainty representation
+The BL produces the predictive posterior p(y | x, D) which
+7
+
+=== PAGE 8 ===
+Epistemic Reject Option Prediction
+allows to define the total uncertainty T∗(x, D).
+An in-
+fluential approach to decomposing total uncertainty into
+aleatoric and epistemic components was proposed by (De-
+peweg et al., 2018). Their method first quantifies total
+and aleatoric uncertainty and subsequently defines epis-
+temic uncertainty as their difference. In the classification
+setting, Y = {1, . . . , Y }, total uncertainty is measured
+by the entropy of the predictive distribution T∗(x, D) =
+H (p(y|x, D)). Aleatoric uncertainty is defined as the ex-
+pected entropy of the conditional distribution p(y|x, D),
+averaged over the posterior distribution of the parameters:
+A∗(x, D) = Eθ∼p(θ|D)[H (p(y|x, θ))]. Epistemic uncer-
+tainty is then defined as E∗(x, D) = T∗(x, D) −A∗(x, D),
+corresponding to the mutual information between y and θ:
+E∗(x, D) = Eθ∼p(θ|x,D)
+
+DKL
+p(y|x, θ) ∥p(y|x, D)
+
+,
+(18)
+A similar decomposition has been proposed for regression,
+Y = R, by replacing entropy with variance. In this case,
+total uncertainty is defined as the variance of the predic-
+tive distribution, T∗(x, D) = Vary∼p(y|x,D)[y] while the
+aleatoric uncertainty as the expected conditional variance
+A∗(x, D) = Eθ∼p(θ|x,D)
+
+Vary∼p(y|x,θ)[y]
+
+. The resulting
+epistemic uncertainty, E∗(x, D) = T∗(x, D) −A∗(x, D),
+corresponds to the variance of the conditional mean w.r.t. to
+posterior over model parameters:
+E∗(x, D) = Varθ∼p(θ|D)
+
+Ey∼p(y|x,θ)[y]
+
+.
+(19)
+More recently, (Hofman et al., 2024) proposed a general
+framework for quantifying aleatoric and epistemic uncer-
+tainty based on proper scoring rules, showing that both the
+entropy-based and variance-based decompositions arise as
+special cases of this more general approach.
+The entropy-based (18) and variance-based (19) definitions
+of epistemic uncertainty coincide with our definition of con-
+ditional regret (16) when instantiated with the cross-entropy
+or squared loss, respectively (see Table 1). While this leads
+to identical expressions, the underlying methodology is fun-
+damentally different. Rather than postulating an uncertainty
+decomposition a priori, we derive epistemic uncertainty by
+first defining the optimal epistemic reject-option predictor as
+the minimizer of the expected regret (15), and then showing
+that the resulting optimal accept–reject decision is governed
+by the conditional regret E∗(x, D).
+Our formulation therefore provides a decision-theoretic jus-
+tification for widely used measures of epistemic uncertainty
+that were previously introduced from different principles
+and applied across diverse tasks. Notably, the definitions
+in (18) and (19) have proven effective in applications such
+as active learning, reinforcement learning, and credible in-
+terval estimation (Depeweg et al., 2018; Wang & Ji, 2024).
+However, to the best of our knowledge, these measures have
+not been employed for constructing reject-option predictors.
+We also note that some recent work has questioned the
+validity of the entropy-based uncertainty decomposition pro-
+posed in (Depeweg et al., 2018). For example, (Wimmer
+et al., 2023) introduce an axiomatic framework for epis-
+temic and aleatoric uncertainty and show that entropy-based
+decompositions violate certain axioms. Our contribution
+offers a complementary perspective: we demonstrate that
+the epistemic uncertainty E∗(x, D) defined in (18) is the
+optimal uncertainty measure for epistemic reject-option pre-
+diction under the cross-entropy loss. This suggests that the
+axiomatic notion of uncertainty in (Wimmer et al., 2023)
+may not be fully aligned with the objectives and decision-
+theoretic requirements of the reject-option setting.
+7. Conclusions
+This paper introduces the concept of epistemic reject-option
+predictor, which abstains from making predictions when
+epistemic uncertainty, i.e. uncertainty due to limited data,
+is high. Unlike standard reject-option approach focusing
+solely on aleatoric uncertainty, or Bayesian reject-option
+predictors based on total uncertainty, our framework is, to
+our knowledge, the first to systematically identify inputs for
+which training data is insufficient to support well-informed
+predictions.
+We formalize this approach by minimizing expected regret,
+defined as the performance gap between the learned predic-
+tor and the Bayes-optimal predictor with full knowledge of
+the data-generating process. The resulting optimal epistemic
+reject-option predictor abstains whenever the conditional
+regret for a given input exceeds a user-specified rejection
+cost, which controls the maximum performance degradation
+we are willing to accept.
+Notably, widely used measures of epistemic uncertainty in
+Bayesian neural networks, such as entropy- and variance-
+based scores, correspond to the conditional regret under spe-
+cific loss functions. While epistemic uncertainty has been
+leveraged in various areas, we present, to our knowledge, its
+first principled application to reject-option prediction.
+To provide an empirical validation, we apply our framework
+to regression models for which all relevant quantities can
+be computed analytically, using simulated data that enable
+a direct evaluation of expected regret. In addition, we con-
+sider a more realistic setting—age prediction from facial im-
+ages—and observe consistent behavior (cf. Appendix A). In-
+vestigating scalable implementations of the proposed frame-
+work in complex models, such as deep Bayesian neural
+networks, represents an important direction for future work.
+We emphasize that the primary contribution of this work
+lies in formulating the underlying theoretical framework,
+which constitutes a necessary first step toward developing
+practical prediction models capable of identifying inputs for
+which their predictions are supported by the available data.
+8
+
+=== PAGE 9 ===
+Epistemic Reject Option Prediction
+Impact Statements
+This paper presents work whose goal is to advance the field
+of machine learning. There are many potential societal
+consequences of our work, none of which we feel must be
+specifically highlighted here.
+References
+Bishop, C. M. Pattern Recognition and Machine Learning
+(Information Science and Statistics). Springer-Verlag,
+Berlin, Heidelberg, 2006.
+Chow, C. On optimum recognition error and reject tradeoff.
+IEEE Transactions on Information Theory, 16(1):41–46,
+1970.
+Depeweg, S., Hernandez-Lobato, J.-M., Doshi-Velez, F.,
+and Udluft, S. Decomposition of uncertainty in Bayesian
+deep learning for efficient and risk-sensitive learning. In
+Proceedings of the International Conference on Machine
+Learning, volume 80, pp. 1184–1193, 2018.
+Gal, Y. and Ghahramani, Z. Dropout as a bayesian approxi-
+mation: Representing model uncertainty in deep learning.
+In Proceedings of International Conference on Machine
+Learning, volume 48 of Proceedings of Machine Learn-
+ing Research, pp. 1050–1059, 20–22 Jun 2016.
+Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B.,
+Vehtari, A., and Rubin, D. B. Bayesian Data Analysis.
+Boca Raton, Florida, third edition, 2013.
+Hendrickx, K., Perini, L., der Plas, D. V., Meert, W., and
+Davis, J. Machine learning with reject option: a survey.
+Machine Learning, 113:3073–3110, 2024.
+Hofman, P., Sale, Y., and H¨ullermeier, E.
+Quantifying
+aleatoric and epistemic uncertainty with proper scoring
+rules, 2024.
+Hullermeier, E. and Waegeman, W. Aleatoric and epistemic
+uncertainty in machine learning: An introduction to con-
+cepts and methods. Machine Learning, 3(110):457–506,
+2021.
+Karras, T., Aittala, M., Laine, S., H¨ark¨onen, E., Hellsten, J.,
+Lehtinen, J., and Aila, T. Alias-free generative adversarial
+networks. In Proc. NeurIPS, 2021.
+Kendall, A. and Gal, Y. What uncertainties do we need in
+bayesian deep learning for computer vision? In Advances
+in Neural Information Processing Systems, volume 30,
+2017.
+Lakshminarayanan, B., Pritzel, A., and Blundell, C. Simple
+and scalable predictive uncertainty estimation using deep
+ensembles. In Advances in Neural Information Process-
+ing Systems, volume 30, 2017.
+Wackerly, D. D., Mendenhall, W., and Scheaffer, R. L. Math-
+ematical Statistics with Applications. Duxbury Press,
+Boston, MA, 6th edition, 2002.
+Wang, H. and Ji, Q. Epistemic Uncertainty Quantification
+for Pretrained Neural Networks . In Conference on Com-
+puter Vision and Pattern Recognition, pp. 11052–11061,
+2024.
+Wimmer, L., Sale, Y., Hofman, P., Bischl, B., and
+H¨ullermeier, E. Quantifying aleatoric and epistemic un-
+certainty in machine learning: Are conditional entropy
+and mutual information appropriate measures? In Pro-
+ceedings of the Conference on Uncertainty in Artificial
+Intelligence, volume 216, pp. 2282–2292, 2023.
+Yuan, M. and Wegkamp, M. Classification methods with
+reject option based on convex risk minimization. Journal
+of Machine Learning Research, 11:111–130, 2010.
+Zheng, Y., Yang, H., Zhang, T., Bao, J., Chen, D., Huang,
+Y., Yuan, L., Chen, D., Zeng, M., and Wen, F. General
+facial representation learning in a visual-linguistic man-
+ner. In Proceedings of the IEEE/CVF Conference on
+Computer Vision and Pattern Recognition (CVPR), pp.
+18697–18709, June 2022.
+9
+
+=== PAGE 10 ===
+Epistemic Reject Option Prediction
+A. Experiments
+In this section, we empirically validate our theoretical framework. A key challenge in evaluating reject-option strategies
+based on regret is that the calculation of True Regret requires access to the true data-generating process p(y|x, θ∗), which is
+unknown for real-world datasets.
+To address this, we construct a controlled high-dimensional setup that allows us to generate realistic image data while
+maintaining full access to the ground-truth data-generating process. This enables the exact computation of the Bayes-optimal
+prediction, the true regret and the true aleatoric uncertainty for every sample, allowing us to benchmark the proposed
+epistemic reject-option against standard baselines.
+Important Note:
+This synthetic generation is strictly for validation purposes to verify Theorem 3.1. In practice, the
+proposed Epistemic Reject-Option predictor (QE) relies only on the learned posterior and does not require knowledge of
+the ground truth for inference. Only the evaluation of the regret requires access to the data-generating process p(y|x, θ∗).
+A.1. Experimental Setup
+Data Generation
+We define the input distribution p(x) using StyleGAN3 (Karras et al., 2021) trained on the Flickr-Faces-
+HQ Dataset (FFHQ) dataset, which generates high-quality synthetic face images. To define the conditional distribution
+p(y|x), we create a Ground-Truth Generator as follows:
+1. We train a ViT-B-16 age estimation model on all publicly available age estimation datasets using cross-entropy loss.
+2. We distill the model into a ResNet-50 regression network. This network acts as the oracle: for any input x, it outputs a
+ground-truth mean µ∗(x) and variance σ2
+∗(x).
+3. Our data generation process is thus defined as y | x ∼N(µ∗(x), σ2
+∗(x)).
+For our experiments, we sample a test set of 100, 000 images from p(x). Training sets of varying sizes m are generated by
+sampling x ∼p(x) and labeling them by sampling a single target y from the p(y|x) = N(µ∗(x), σ2
+∗(x)).
+Models and Training
+We employ Bayesian Linear Regression (BLR) as the learning algorithm, implemented as a
+Gaussian Process with a linear kernel. The learner operates on a fixed feature representation ϕ(x) of the input image. We
+compare three reject-option strategies:
+1. Aleatoric: Rejects inputs with high irreducible noise using either the true A∗(x, D) = σ2
+∗(x) or its estimate.
+2. Total: Rejects based on T∗(x, D), the variance of the predictive distribution.
+3. Epistemic: Rejects based on the expected conditional regret E∗(x, D).
+We employ the Area under the Regret-Coverage Curve and the Area under the Risk-Coverage Curve as our metrics. Risk
+and regret are calculated using the squared loss.
+A.2. Validation on Well-Specified Models
+We first investigate the setting where the learner is well-specified, meaning the ground-truth function lies within the
+hypothesis class of the learner. To achieve this, we use the penultimate layer features of the Ground-Truth Generator, the
+ResNet-50 used to define p(y|x), as the input features ϕ(x) ∈Rd, d = 2048, for the Bayesian Linear Regressor.
+Oracle Aleatoric Variance
+Initially, we provide the learner with the true aleatoric variance σ2
+∗(x) to isolate the behavior
+of the uncertainty estimates. Figure 4 displays the performance. The proposed Epistemic strategy (red) consistently achieves
+the lowest Area under Regret Coverage across all sample sizes, empirically confirming that E∗(x, D) is the optimal ranking
+function for minimizing regret. Conversely the Aleatoric strategy (blue) minimizes Risk. This confirms the theoretical
+distinction: the Epistemic predictor accepts noisy samples if the model has learned the mean accurately (low regret, high
+risk), whereas the Aleatoric predictor rejects them.
+10
+
+=== PAGE 11 ===
+Epistemic Reject Option Prediction
+5
+10
+20
+Area Under
+Regret-Coverage
+Total
+Epistemic
+Aleatoric
+100
+1k
+10k
+Number of Training Samples
+20
+30
+40
+Area Under
+Risk-Coverage
+Figure 4. Performance comparison in the well-specified setting
+using oracle aleatoric variance. The top row shows the Area Under
+Regret-Coverage, and the bottom row shows the Area Under Risk-
+Coverage. As predicted by the theory, the Epistemic reject-option
+(red) consistently minimizes regret, while the Aleatoric reject-
+option (blue) minimizes risk. The Total uncertainty (green) acts
+as an interpolation: in the low-data regime, it is dominated by
+epistemic uncertainty and follows the red curve; as sample size
+increases, epistemic uncertainty vanishes, and it converges to the
+aleatoric behavior (blue curve).
+5
+10
+20
+40
+30
+50
+Area Under
+Regret-Coverage
+Total
+Epistemic
+Aleatoric
+100
+1k
+10k
+Number of Training Samples
+20
+30
+40
+50
+60
+70
+Area Under
+Risk-Coverage
+Figure 5. Performance comparison in the well-specified setting
+using learned aleatoric variance. Here, the noise parameter σ2 is
+estimated via MLE. A characteristic peak in error appears around
+the interpolation threshold (|D| ≈d = 2048). In the under-
+determined regime (|D| < 2048), where the noise estimate often
+collapses to zero, the Epistemic reject-option (red) remains robust,
+consistently achieving the lowest regret. This confirms that the
+posterior variance E∗(x, D) can serve as a proxy for model error
+even when noise estimation is unstable.
+Learned Aleatoric Variance
+In a realistic setting, σ2
+∗(x) is unknown. We train separate linear layers to estimate the mean
+ˆµ(x) and noise variance ˆσ2(x) via Maximum Likelihood Estimation and use this variance estimate to calibrate the BLR.
+Figure 5 presents the results. We observe a distinct behavior around |D| ≈2048 samples (|D| ≈d). In the under-determined
+regime (|D| < d), the linear model is capable of perfectly interpolating the training data. Consequently, the MLE estimate
+for the aleatoric variance ˆσ2 collapses toward zero, effectively leading the learner to treat the data as noiseless. As |D|
+approaches d, the model transitions from interpolation to regression, resulting in the characteristic double descent peak
+in risk and regret due to the ill-conditioning of the covariance matrix. Notably, despite the variance estimate collapsing
+in the low-data regime and the spectral instability at the interpolation threshold, the Epistemic reject-option maintains the
+property of minimizing regret. This demonstrates that the posterior variance of the weights E∗(x, D) remains a robust signal
+for model error, even when the aleatoric noise estimate is unreliable.
+A.3. Limitations under Model Misspecification
+We further investigate a misspecified setting where the ground-truth function lies outside the hypothesis class. We replicate
+the experimental setup using FaRL features (Zheng et al., 2022), rendering the true function µ∗(x) non-linear with respect
+to the linear Bayesian predictor. In this regime, as |D| →∞, the parameter posterior concentrates around a single
+linear approximation. Consequently, the epistemic uncertainty vanishes, yet the regret converges to a non-zero constant
+corresponding to the approximation error (bias). This reveals a fundamental property: the proposed epistemic reject-option
+specifically targets estimation error (finite data) rather than approximation error (limited capacity). Notably, preliminary
+investigations suggest this behavior is not unique to the linear setting; we observed similar results with Gaussian Processes
+with RBF kernel and Deep approximations (MC Dropout, Deep Ensembles), highlighting an open challenge for the field.
+11
+
+=== PAGE 12 ===
+Epistemic Reject Option Prediction
+B. Proof of Theorem 2.1
+The proof of Theorem 2.1 is standard; we include it here for completeness and to keep the paper self-contained.
+Proof. The goal is to determine a base predictor H : X × (X × Y)m →Y and a selector C : X × (X × Y)m →{0, 1},
+which together define a reject-option predictor Q = (H, C) (cf. (11)), that minimizes the objective
+Rε(H, C) = E(x,D)∼p(x,D)
+h
+C(x, D) T(x, D) +
+1 −C(x, D)
+
+ε
+i
+,
+where
+T(x, D) = Ey∼p(y|x,D)
+
+ℓ
+y, H(x, D)
+
+.
+Since the expectation decomposes over pairs (x, D), the optimization can be carried out independently for each (x, D). We
+therefore fix an arbitrary (x, D) and proceed in two steps.
+Step 1: Optimization w.r.t. H(x, D). Assume that C(x, D) is fixed. The contribution of (x, D) to Rε(H, C) is then
+C(x, D) Ey∼p(y|x,D)
+
+ℓ(y, H(x, D))
+
++
+1 −C(x, D)
+
+ε.
+Since the second term does not depend on H(x, D), the optimal predictor is given by
+H∗(x, D) = argmin
+ˆy∈Y
+Ey∼p(y|x,D)
+
+ℓ(y, ˆy)
+
+,
+which coincides with the optimal Bayesian predictor defined in (9).
+Step 2: Optimization w.r.t. C(x, D). Now fix H(x, D) = H∗(x, D). The remaining optimization problem reduces to
+argmin
+ˆc∈{0,1}
+h
+ˆc T∗(x, D) + (1 −ˆc) ε
+i
+,
+where T∗(x, D) = Ey∼p(y|x,D)[ℓ(y, H∗(x, D))]. The optimal selector is therefore
+CT (x, D) =
+(
+1,
+if
+T∗(x, D) ≤ε,
+0,
+if
+T∗(x, D) > ε.
+Equivalently, CT (x, D) = 1{T∗(x, D) ≤ε}.
+Combining the two steps yields the claimed form of the optimal Bayesian reject-option predictor, QB = (H∗, CT ).
+C. Proof of Theorem 3.1
+The proof of Theorem 3.1 follows the same structure as the proof of Theorem 2.1 given in Appendix B. The key difference
+lies in the objective, which is based on expected regret rather than expected risk.
+Proof. The goal is to determine a base predictor H : X × (X × Y)m →Y and a selector C : X × (X × Y)m →{0, 1},
+which together define a reject-option predictor Q = (H, C) (cf. (11)), that minimizes the objective
+Rδ(H, C) = E(x,D)∼p(x,D)
+h
+C(x, D) E(x, D) +
+1 −C(x, D)
+
+δ
+i
+,
+where
+E(x, D) = E(θ,y)∼p(θ,y|x,D)
+
+ℓ
+y, H(x, D)
+
+−ℓ
+y, h(x, θ)
+
+.
+Since the expectation decomposes over pairs (x, D), the optimization can be carried out independently for each (x, D). We
+therefore fix an arbitrary (x, D) and proceed in two steps.
+Step 1: Optimization w.r.t. H(x, D). Assume that C(x, D) is fixed. The contribution of (x, D) to Rδ(H, C) is then
+C(x, D) E(θ,y)∼p(θ,y|x,D)
+
+ℓ(y, H(x, D)) −ℓ(y, h(x, θ))
+
++
+1 −C(x, D)
+
+δ.
+12
+
+=== PAGE 13 ===
+Epistemic Reject Option Prediction
+Since the second term and the Eθ,y[ℓ(y, h(x, θ))] do not independent of H(x, D), the optimal predictor is given by
+H∗(x, D) = argmin
+ˆy∈Y
+E(θ,y)∼p(θ,y|x,D)
+
+ℓ(y, ˆy)
+
+= argmin
+ˆy∈Y
+Ey∼p(y|x,D)
+
+ℓ(y, ˆy)
+
+.
+Thus, H∗(x, D) coincides with the optimal Bayesian predictor defined in (9).
+Step 2: Optimization w.r.t. C(x, D). Now fix H(x, D) = H∗(x, D). The remaining optimization problem reduces to
+argmin
+ˆc∈{0,1}
+h
+ˆc E∗(x, D) + (1 −ˆc) δ
+i
+,
+where E∗(x, D) = E(θ,y)∼p(θ,y|x,D)
+
+ℓ(y, H∗(x, D)) −ℓ(y, h(x, θ))
+
+. The optimal selector is therefore
+CE(x, D) =
+(
+1,
+if
+E∗(x, D) ≤δ,
+0,
+if
+E∗(x, D) > δ.
+Equivalently, CE(x, D) = 1{E∗(x, D) ≤δ}.
+Combining the two steps yields the claimed form of the optimal epistemic reject-option predictor.
+D. Derivation of Epistemic Uncertainty for Specific Loss Functions
+Table 1 summarizes special instances of the Bayesian predictor H∗(x, D), the total uncertainty T∗(x, D), and the epistemic
+uncertainty E∗(x, D) for three commonly used loss functions: squared loss, 0/1 loss, and cross-entropy loss. Throughout
+the paper, we assume that the parametric model of the data factorizes as
+p(x, y | θ) = p(x) p(y | x, θ),
+so that the predictive distribution takes the form
+p(y | x, D) = Eθ∼p(θ|D)
+
+p(y | x, θ)
+
+.
+This assumption allows several key quantities to be expressed in a simplified and unified manner.
+The Bayesian predictor is given by
+H∗(x, D) = argmin
+ˆy∈Y
+Eθ∼p(θ|D)
+h
+Ey∼p(y|x,θ)
+
+ℓ(ˆy, y)
+i
+.
+The total uncertainty associated with this predictor is
+T∗(x, D) = Ey∼p(y|x,D)
+
+ℓ
+H∗(x, D), y
+
+= Eθ∼p(θ|D)
+h
+Ey∼p(y|x,θ)
+
+ℓ
+H∗(x, D), y
+i
+.
+The epistemic uncertainty, measured via the conditional regret, is defined as
+E∗(x, D) = Eθ∼p(θ|D)
+h
+Ey∼p(y|x,θ)
+
+ℓ
+H∗(x, D), y
+
+−ℓ
+h(x, θ), y
+i
+.
+Finally, recall that the Bayes-optimal predictor corresponding to a fixed parameter value θ is given by
+h(x, θ) = argmin
+ˆy∈Y
+Ey∼p(y|x,θ)
+
+ℓ(ˆy, y)
+
+.
+13
+
+=== PAGE 14 ===
+Epistemic Reject Option Prediction
+D.1. Squared loss
+Let ℓ(y, ˆy) = (y −ˆy)2 denote the squared loss defined over the target space Y = R.
+The Bayes-optimal predictor given the true parameter θ reads:
+h∗(x, θ) = argmin
+ˆy∈Y
+Ey∼p(y|x,θ)(y −ˆy)2 = Ey∼p(y|x,θ)
+
+y
+
+= µy|x,θ .
+The Bayesian predictor:
+H∗(x, D)
+=
+argmin
+ˆy∈Y
+Eθ∼p(θ|D)
+h
+Ey∼p(y|x,θ)
+
+(ˆy −y)2i
+=
+argmin
+ˆy∈Y
+Eθ∼p(θ|D)
+h
+ˆy2 −2 ˆy Ey∼p(y|x,θ)[y] + Ey∼p(y|x,θ)[y2]
+i
+=
+Eθ∼p(θ|D)
+h
+Ey∼p(y|x,θ)[y]
+i
+= µy|x,D .
+The total uncertainty:
+T∗(x, D)
+=
+Eθ∼p(θ|D)
+h
+Ey∼p(y|x,θ)
+
+(µy|x,D −y)2i
+= Vary∼p(y|x,D)
+
+y
+
+,
+The epistemic uncertainty:
+E∗(x, D)
+=
+Eθ∼p(θ|D)
+
+Ey∼p(y|x,θ)
+h
+(H∗(x, D) −y)2 −(h(x, θ) −y)2i
+=
+Eθ∼p(θ|D)
+
+Ey∼p(y|x,θ)
+h
+y2 −2 y µy|x,D + µ2
+y|x,D −y2 + 2 y µy|x,θ + µ2
+y|x,θ
+i
+=
+Eθ∼p(θ|D)
+
+Ey∼p(y|x,θ)
+h
+2 y (µy|x,θ −µy|x,D) + µ2
+y|x,D −µ2
+y|x,θ
+i
+=
+Eθ∼p(θ|D)
+
+−2 µy|x,θ µy|x,D + µ2
+y|x,D + µ2
+y|x,θ
+
+=
+Eθ∼p(θ|D)
+
+µy|x,D −µy|x,θ
+2
+=
+Varθ∼p(θ|D)
+h
+Ey∼p(y|x,θ)[y]
+i
+.
+D.2. 0/1-loss
+Let Y = {1, 2, . . . , Y } be a finite set of labels. Let ℓ(y, ˆy) = 1{y ̸= ˆy} be the 0/1-loss equal to 1 if y ̸= ˆy and 0 otherwise.
+The Bayes-optimal predictor given the true parameter θ outputs:
+h∗(x, θ) = argmin
+ˆy∈Y
+Ey∼p(y|x,θ)
+
+1{y ̸= ˆy}
+
+= argmax
+y∈Y
+p(y|x, θ) .
+The Bayesian predictor:
+H∗(x, D) = argmin
+ˆy∈Y
+Ey∼p(y|x,D)
+
+1{y ̸= ˆy}
+
+= argmax
+y∈Y
+p(y|x, D) = argmax
+y∈Y
+Eθ∼p(θ|D)
+
+p(y|x, θ)
+
+.
+The total uncertainty:
+T∗(x, D) = Ey∼p(y|x,D)
+h
+1{H∗(x, D) ̸= y}
+i
+= 1 −max
+ˆy∈Y p(y|x, D) = 1 −max
+ˆy∈Y Eθ∼p(θ|D)
+
+p(y|x, θ)
+
+.
+14
+
+=== PAGE 15 ===
+Epistemic Reject Option Prediction
+The epistemic uncertainty:
+E∗(x, D)
+=
+Eθ∼p(θ|D)
+
+Ey∼p(y|x,θ)
+h
+1{y ̸= H∗(x, D)} −1{y ̸= h∗(x, θ)}
+i
+=
+Ey∼p(y|x,D)
+h
+1{y ̸= H∗(x, D)}
+i
+−Eθ∼p(θ|D)
+
+Ey∼p(y|x,θ)
+h
+1{y ̸= h∗(x, θ)}
+i
+=
+
+1 −p
+
+y = H∗(x, D) | x, D
+
+−Eθ∼p(θ|D)
+
+1 −p
+
+y = h∗(x, θ) | x, θ
+
+=
+p
+
+y = h∗(x, θ) | x, θ
+
+−p
+
+y = H∗(x, D) | x, D
+
+=
+Eθ∼p(θ|D)
+
+max
+y∈Y p(y | x, θ)
+
+−max
+y∈Y p(y|x, D) .
+D.3. Cross-entropy loss
+Let Y = {1, 2, . . . , Y } be a finite set of labels. Let the predictors h: X →P and H : X × (X × Y)m →P output a
+distribution over labels Y, where P = {p ∈RY
++ | P
+y∈Y py = 1} denotes the probability simplex. Let ℓ(y, p) = −log py
+denote the cross-entropy loss.
+The Bayes-optimal predictor given the true parameter θ reads:
+h∗(x, θ) = argmin
+p∈P
+Ey∼p(y|x,θ)
+
+−log py
+
+= p(y|x, θ) .
+The Bayesian predictor:
+H∗(x, D) = argmin
+p∈P
+Ey∼p(y|x,D)
+
+−log py
+
+= p(y|x, D) .
+The total uncertainty:
+T∗(x, D) = Ey∼p(y|x,D)
+h
+−log
+p(y | x, D)
+i
+= H (p(y | x, D)) .
+The epistemic uncertainty:
+E∗(x, D)
+=
+Eθ∼p(θ|D)
+
+Ey∼p(y|x,θ)
+h
+−log p(y | x, D) + log p(y | x, θ)
+i
+=
+Eθ∼p(θ|D)
+
+Ey∼p(y|x,θ)
+h
+log
+ p(y | x, θ)
+p(y | x, D)
+i
+=
+Eθ∼p(θ|D)
+
+DKL
+
+p(y | x, θ) ∥p(y | x, D)
+
+.
+15

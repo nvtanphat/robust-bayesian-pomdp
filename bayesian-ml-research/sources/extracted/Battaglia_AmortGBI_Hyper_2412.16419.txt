@@ -1,0 +1,2728 @@
+=== PAGE 1 ===
+Amortising over hyperparameters in Generalised
+Bayesian Inference
+Laura Battaglia∗, Chris U. Carmona‡, Ross A. Haines§, Max Anderson Loake∗,
+Michael Benskin¶ and Geoff K. Nicholls∗
+Abstract.
+In Bayesian inference prior hyperparameters are chosen subjectively or
+estimated using empirical Bayes methods. Generalised Bayesian Inference (GBI)
+also has a learning rate hyperparameter. This is compounded in Semi-Modular In-
+ference (SMI), a GBI framework for multiple datasets (multi-modular problems).
+As part of any GBI workflow it is necessary to check sensitivity to the choice
+of hyperparameters, but running MCMC or fitting a variational approximation
+at each of the hyperparameter values of interest is impractical. Simulation-based
+Inference has been used by previous authors to amortise over data and hyperpa-
+rameters, fitting a posterior approximation targeting the forward-KL divergence.
+However, for GBI and SMI posteriors, it is not possible to amortise over data,
+as there is no generative model. Working with a variational family parameterised
+by a conditional normalising flow, we give a direct variational approximation for
+GBI and SMI posteriors, targeting the reverse-KL divergence, and amortised over
+prior and loss hyperparameters at fixed data. This can be sampled efficiently at
+different hyperparameter values without refitting, and supports efficient robust-
+ness checks and hyperparameter selection. We show that there exist amortised
+conditional normalising-flow architectures which are universal approximators. We
+illustrate our methods with an epidemiological example well known in SMI work
+and then give the motivating application, a spatial location-prediction task for
+linguistic-profile data. SMI gives improved prediction with hyperparameters cho-
+sen using our amortised framework. The code is available online.
+Keywords: Generalised Bayes, Semi-Modular Inference, Variational Inference,
+Normalising Flow, Hyperparameters, Linguistic Profiles.
+1
+Introduction
+Generalised Bayesian Inference (GBI, Bissiri et al. (2016); Grünwald and Ommen (2017))
+has recently emerged as a flexible framework for updating belief in settings where
+model misspecification is an issue. Semi-Modular Inference (SMI, Carmona and Nicholls
+(2020); Frazier and Nott (2023)) extends this to handle models that combine multiple
+modules, some of which may be misspecified. This is achieved by introducing a learning-
+rate parameter η which balances the contribution of individual data modules to shared
+∗Department of Statistics, University of Oxford, laura.battaglia@stats.ox.ac.uk; max.andersonloake@keble.ox.ac.uk
+∗nicholls@stats.ox.ac.uk
+‡Amazon, Berlin, ccarmona@berkeley.edu
+§Palantir Technologies, ross.a.haines@gmail.com
+¶Department
+of
+Literature,
+Area
+Studies
+and
+European
+Languages,
+University
+of
+Oslo,
+michael.benskin@ilos.uio.no
+arXiv:2412.16419v2  [stat.CO]  30 Oct 2025
+
+=== PAGE 2 ===
+2
+Amortising over hyperparameters in GBI
+latent variables. Alongside these learning-rate parameters, SMI retains prior hyperpa-
+rameters that control belief about latent structure before observing data.
+Both types of hyperparameters, model hyperparameters and learning rates, can sig-
+nificantly shape the resulting posterior and downstream inferential conclusions in GBI
+and SMI. It is therefore important to assess the sensitivity of inference to their values,
+yet this process can be computationally expensive. Evaluating posterior expectations or
+predictive quantities across a grid of hyperparameter settings typically involves repeat-
+ing full inference procedures, whether based on MCMC or variational methods, for each
+value. In practice, this makes principled loss-based hyperparameter tuning prohibitive.
+To address this challenge, we propose an amortised variational framework that en-
+ables fast exploration of hyperparameter effects. We use variational inference with a
+normalising flow family, following Carmona and Nicholls (2022), who condition a varia-
+tional approximation on the learning rate (so their approximation is amortised over η).
+We build on this idea and propose a more expressive and general amortised variational
+architecture that conditions on the full set of hyperparameters, including both prior
+parameters and learning rates. Once trained, this model defines a single variational ap-
+proximation to the entire family of SMI posteriors, enabling fast exploration of how the
+posterior varies across the hyperparameter space.
+Once such a model is available, it becomes straightforward to define and compare
+different notions of hyperparameter optimality. The marginal likelihood, for instance, is
+a classical choice for hyperparameter selection, and can be approximated directly from
+the trained variational model. However, this criterion is known to perform poorly in
+the presence of model misspecification (Grünwald and Ommen, 2017; Gelman and Yao,
+2020; Fortuin, 2022). Motivated by this, we also consider different loss-aware objec-
+tives, such as the Expected Log Pointwise Predictive Density (ELPD), which prioritises
+predictive accuracy, and the Posterior Mean Squared Error (PMSE), which targets pa-
+rameter estimation. This loss is available in settings like supervised classification, where
+the parameters we wish to estimate, the class labels, are available for some observations
+and can be held out.
+Although our focus is on SMI, the proposed framework applies more broadly to set-
+tings in which variational inference is preferred over other sampling-based approaches.
+This includes situations where MCMC is computationally prohibitive due to the high
+dimensionality or complexity of the model, and where a reverse-KL objective maximis-
+ing the evidence lower bound (ELBO) is convenient. Forward-KL approaches such as
+Simulation-based Inference (SBI) have proven effective for Bayesian inference, with the
+useful property of not requiring a tractable likelihood (Radev et al., 2020; Sharrock et al.,
+2022; Siahkoohi et al., 2023; Radev et al., 2023; Wildberger et al., 2023; Schmitt et al.,
+2024; Elsemüller et al., 2024). However, they generally rely on sampling parameter-data
+pairs by simulating the observation model. In GBI and SMI the normalised likelihood is
+replaced by an unnormalised exponential loss, and the generative model at the heart of
+SBI is not available. There is a growing line of work on SBI for GBI (Pacchiardi et al.,
+2024; Gao et al., 2023). However, these typically rely on using MCMC to target an ap-
+proximate posterior. In our setting, the ELBO objective is tractable, and we amortise
+over hyperameters, not data, so the absence of a generative model is not an obstacle.
+
+=== PAGE 3 ===
+Battaglia et al.
+3
+2
+Background and motivation
+2.1
+Semi-modular inference
+“Since all models are wrong the scientist cannot obtain a ‘correct’ one by excessive elab-
+oration” (Box, 1976). GBI offers a way to update beliefs when the model is misspecified.
+The likelihood is replaced by a “generalised likelihood function”, exp(−η ℓ(θ; Y )) which
+need not be normalised over the data Y . Here ℓ(θ; Y ) is a loss function expressing the
+utility of parameters θ ∈Rp given data Y , and η ∈R+ is an inverse temperature
+or “learning rate” hyperparameter. If the prior for θ is p(θ|φ) with hyperparameters
+φ ∈Rdφ and ψ = {η, φ}, ψ ∈Ψ = Rdφ ×R+ then the belief update is given by the GBI
+posterior
+p(θ | Y, ψ) ∝exp(−η ℓ(θ; Y )) p(θ|φ).
+(1)
+Practitioners can choose loss functions that are robust to particular forms of model
+misspecification (Jewson and Rossell, 2022; Kelly et al., 2025). In this paper our loss is
+the negative log-likelihood loss. Because η is not fixed to one as it would be in Bayesian
+inference, this makes (1) a power posterior (Grünwald and Ommen, 2017).
+SMI is a variant of GBI designed for combining multiple datasets using modular
+generative models that share parameters, and accounting for the fact that some mod-
+ules might be misspecified. Consider a model with two modules {Z, δ} and {Y, θ, δ},
+including data Y = (Y1, . . . , Yn) and Z = (Z1, . . . , Zm), a shared parameter δ and prior
+hyperparameters φ. The generative model is
+δ ∼p(δ; φ),
+(2)
+Z ∼p(Z | δ),
+(3)
+θ ∼p(θ | δ; φ),
+(4)
+Y ∼p(Y | θ, δ).
+(5)
+The full Bayesian posterior can be written as
+p(δ, θ | Z, Y ; φ) = p(δ | Z, Y ; φ) p(θ | δ, Y ; φ).
+(6)
+This decomposition resembles Bayesian Multiple Imputation (BMI, Meng (1994)): the
+posterior distribution of δ is imputed using its marginal posterior given both datasets,
+and this random variable is passed to the conditional for θ for analysis.
+SMI as originally formulated by Carmona and Nicholls (2020) supposes that the Z-
+module is well-specified but the Y -module has potential misspecification. The influence
+of Y on δ is tempered using an auxiliary variable ˜θ and a learning rate η ∈[0, 1]. The
+resulting SMI posterior modifies the imputation stage in Equation 6 to be
+psmi(δ, θ, ˜θ | Y, Z; ψ) := ppow(δ, ˜θ | Y, Z; ψ) p(θ | δ, Y ; φ),
+(7)
+and the power posterior is
+ppow(δ, ˜θ | Y, Z; ψ) := p(Z | δ) p(Y | δ, ˜θ)η p(δ, ˜θ; φ)
+p(Z, Y ; η)
+.
+(8)
+
+=== PAGE 4 ===
+4
+Amortising over hyperparameters in GBI
+Here, ˜θ acts as an auxiliary copy of θ that connects Y to δ during imputation. The
+learning rate η controls how much information flows from the Y -likelihood to δ. Figure
+1 illustrates the process. SMI interpolates between the Bayes posterior (6) (at η =
+1) and the Cut posterior, (Lunn et al. (2009); Plummer (2015); Jacob et al. (2017);
+Pompe and Jacob (2021); Yu et al. (2023), at η = 0) where information from Y is
+cut and δ is informed by Z alone. The power posterior in (8) is a variant of GBI in
+(1) in which η ℓ(θ; Y ) is replaced by log(p(Z|δ)) −η log(p(Y |˜θ, δ)), reflecting our belief
+that the observation model for Z is accurate but the likelihood for Y may need to be
+downweighted. This setup already has useful generality. For example, it arises naturally
+(a) Imputation stage of δ
+(b) Analysis stage of θ
+Z
+Y
+δ
+˜θ
+ψ
+η
+Y
+δ
+θ
+ψ
+Figure 1: Semi-modular Inference: in (a) the posterior for δ is imputed making use of
+auxiliary ˜θ, where the influence of the Y -module is controlled by η and then in (b)
+the posterior for θ is computed conditional on the distribution of δ. Circles denote
+parameters that are being inferred; squares denote quantities treated as fixed during
+inference; the pentagon indicates that the distribution of δ is fixed in (b), inherited from
+(a) and not further updated.
+when “experimental” data Z informing δ are paired with “observational” data Y which
+also depend on δ (as in Section 6.1 below and in the Covid-prevalence model in Nicholson
+et al. (2022)) and it has the right structure for the more complex analysis in Section 6.2.
+Other ways of interpolating between the Cut posterior and Bayes give variants of SMI
+(Nicholls et al., 2022). Chakraborty et al. (2022); Frazier and Nott (2023) develop on
+an approach based on linear opinion pooling, for which Frazier and Nott (2023) provide
+formal guarantees of more accurate inferences than either the cut or exact posterior,
+particularly under local model misspecification. Further developments and applications
+can be found in Liu and Goudie (2022); Frazier and Nott (2024); Carmona and Nicholls
+(2022), with the latter providing the foundation for the approach taken in this paper.
+In SMI, the choice of learning rate η and the hyperparameters of the prior heavily
+impact inference. Work on learning rate estimation for GBI has been conducted sep-
+arately from work on model hyperparameter selection (see Section 3 for discussion).
+However, there are advantages to doing this jointly: as Frazier and Nott (2023) high-
+light in the context of SMI, it is important to use a high-level loss L : Ψ →R expressing
+
+=== PAGE 5 ===
+Battaglia et al.
+5
+inferential goals (such as prediction of new data, or parameter estimation) to guide the
+choice of learning rate; in this paper we select all the hyperparameters ψ = (η, φ) jointly
+to minimise L(ψ), so we optimise over a larger space.
+2.2
+Variational inference amortising hyperparameters
+Investigating hyperparameter influence and performing sensitivity analysis often re-
+quires model refits at a grid of hyperparameter values. We reduce this computational
+burden by training a single model for the SMI posterior that can be evaluated at any
+hyperparameter value ˜ψ, so we amortise over the hyperparameters. For ease of exposi-
+tion, in this Section we present our method as targeting this single posterior p(θ|Y ; ψ)
+(which could be Bayes or GBI) rather than SMI as presentation is simpler and the same
+issues arise. See Section A for details for SMI.
+Throughout this paper we use variational inference (VI; Jordan et al. (1999), Wain-
+wright et al. (2008), Blei et al. (2017)) with a normalising flow parameterisation (Dinh
+et al., 2016; Rezende and Mohamed, 2015) for the variational family, as set out in Sec-
+tion 4. Classical VI minimises the reverse-KL divergence DKL(q||p; ψ) over a family of
+densities q(θ; λ), λ ∈Λ at fixed hyperparameters ψ. This is equivalent to finding the λ∗
+ψ
+that maximises the Evidence Lower Bound (ELBO),
+ELBO(λ; ψ) =
+E
+θ∼q(θ;λ)
+
+logp(θ, Y |ψ)
+q(θ; λ)
+
+.
+(9)
+We call the fitted q(θ; λ∗
+ψ) approximating p(θ|Y ; ψ) the Variational Posterior (VP).
+If we change ψ in the posterior in (9), we have to re-fit the VP, making exploration
+over ψ cumbersome. This is not necessary. We can instead estimate a single set of
+parameters λ∗for a conditional variational family q(θ; λ, ψ), trained to approximate
+p(θ | Y, ψ) across ψ by maximising the expected conditional (or amortised) ELBO
+A-ELBO(λ) =
+E
+ψ∼ρ(ψ)
+
+E
+θ∼q(θ;λ,ψ)
+
+logp(θ, Y |ψ)
+q(θ; λ, ψ)
+
+.
+(10)
+The outer expectation is taken with respect to an exogenous training distribution ρ(ψ).
+Following Carmona and Nicholls (2022), we call q(θ; λ, ψ), ψ ∈Ψ the Variational Meta
+Posterior (VMP).
+This A-ELBO framework can be understood as targeting a joint distribution p(θ, ψ |
+Y ) = p(θ | Y ; ψ)ρ(ψ) using a joint variational family restricted to the form q(θ, ψ; λ) =
+q(θ; λ, ψ)ρ(ψ). Factors of ρ(ψ) cancel and we are left with (10). This is not the same
+as fitting a general joint variational density q(θ, ψ; λh) approximating p(θ, ψ | Y ) and
+then conditioning on ψ in q, as that approach has no constraint on the functional form
+of q(θ, ψ; λ). The ELBO for fitting the hierarchical model would be
+H-ELBO(λh) =
+E
+ψ∼q(ψ;λh)
+
+E
+θ∼q(θ|ψ;λh)
+
+logp(θ, Y |ψ)ρ(ψ)
+q(θ, ψ; λh)
+
+.
+(11)
+
+=== PAGE 6 ===
+6
+Amortising over hyperparameters in GBI
+One disadvantage of using the H-ELBO in (11) is that it unnecessarily approximates
+both the marginal, q(ψ; λh) ≃ρ(ψ), which we already know, and the conditional
+q(θ; λ, ψ); in (10) we instead focus computational effort on accurately fitting the target
+conditional and use the exogenous ρ(ψ) solely to weight the training of the amortised
+map. The choice of ρ is discussed in Section 2.3.
+However, an advantage of learning the joint via the H-ELBO and then conditioning
+is that some variational families are known to be universal approximators (Huang et al.,
+2018; Draxler et al., 2022; Ishikawa et al., 2023; Draxler et al., 2024b). These results
+don’t apply directly when q(θ, ψ; λ) is constrained to the form q(θ; λ, ψ)ρ(ψ) as in (10).
+In Section 4.2 we show that at least some variational families remain universal approx-
+imators within the constrained parameterisation used for the A-ELBO, and relate this
+to the flow parameterisation we use in our software.
+We considered using a forward-KL objective or equivalently minimising the log-
+likelihood loss −Ep(θ,Y |ψ)ρ(ψ)[log q(θ; λf, Y, ψ)] as this loss has desirable mass-covering
+properties. This loss can be evaluated using samples from the joint for θ, Y and ψ.
+In SBI with a standard Bayesian posterior these samples are obtained by simulating
+the generative model for the data. The conditional q(θ | Y, ψ; λ) is trained once but
+can be evaluated at any unseen Y , so it is said to amortise over the data. Elsemüller
+et al. (2024) do this for Bayesian inference in a very general way, amortising over data,
+hyperparameters and other model settings. However, in GBI and in SMI there is no
+straightforward generative model for the data so no convenient way to get samples
+(θ, Y, ψ) with the property that θ|Y, ψ ∼p(θ|Y, ψ).
+In order to make this concrete, consider the joint for the GBI posterior in (1), p(θ, Y |
+ψ) ∝exp(−η ℓ(θ; Y )) p(θ|φ) and treat the exponential loss as if it were a generative
+model for Y . The marginal for θ we get by integrating Y is p(θ|ψ) ∝p(θ|φ) cη(θ),
+with cη(θ) =
+R
+exp(−η ℓ(θ; y)) dy an intractable function of θ. The conditional for Y is
+p(Y |θ, ψ) = exp(−η ℓ(θ; Y ))/cη(θ). These are the (intractable) sampling distributions
+that we would need to use if we wanted to do SBI for GBI. Even if the loss is a negative
+log-likelihood, there is no straightforward way to sample p(Y |θ)η. For this reason, no
+direct variational approximation to the posterior in GBI is currently available. Existing
+methods giving SBI for GBI learn an approximation to exp(−ηℓ(θ; Y )) amortised over
+Y (or a related score function) and follow this with a non-amortised sampling step (e.g.,
+MCMC) to obtain the final posterior (Chérief-Abdellatif and Alquier, 2020; Gao et al.,
+2023; Dellaporta et al., 2022; Pacchiardi et al., 2024; Matsubara et al., 2022). By using
+the A-ELBO, and amortising over ψ, we avoid repeated MCMC runs, and get a direct
+variational approximation to the posterior in GBI. Moreover, the mode-seeking behavior
+of reverse KL may actually be helpful, especially in high dimensional problems of the
+kind we consider in Section 6.2.3 (Mittal et al., 2025).
+2.3
+Choice of amortising density for hyperparameters
+The amortising density ρ(ψ) does not function as a regular prior for ψ in the A-ELBO
+(10). First of all, our variational approximation q(θ, ψ; λ) = q(θ; λ, ψ)ρ(ψ) targets
+p(θ, ψ|Y ) = p(θ|Y, ψ)ρ(ψ). The first factor is normalised, so the marginal posterior
+
+=== PAGE 7 ===
+Battaglia et al.
+7
+distribution for ψ is still just ρ(ψ). If we used ρ as a prior then the posterior distri-
+bution of ψ would depend on Y . Secondly, suppose the variational family q, λ ∈Λ
+actually included p(θ|Y, ψ). The A-ELBO is maximised when q is equal to p(θ|Y, ψ),
+irrespective of the choice of ρ (subject only to a condition on its support), so in the
+limit of an expressive variational family, we expect results to be insensitive to ρ. It is
+more common to amortise over data. In that setting the outer expectation in (10) is
+over the prior predictive y ∼p(·) and the user seeks a variational approximation at each
+Y ∈Y. Working with the reverse KL (ie, maximising the A-ELBO) allows the same
+freedom in choosing the outer expectation over Y (Golinski et al., 2019).
+In practice we use of a small number of stacked coupling-layer conditioners (see
+Section 4.1) so the variational family we implement doesn’t prefectly express p(θ|Y, ψ).
+As a consequence the fitted q(θ; λ∗, ψ) tends to be more accurate at values of ψ where
+ρ(ψ) is larger, as the penalty for error imposed by the A-ELBO is larger for errors at
+such ψ. However, precisely because ρ is not a prior, it can be informed by the data, so
+in practice we can make a first fit, use it to estimate the high-level loss L(ψ) for the
+inference and revise ρ to focus on regions of ψ ∈Ψ that seem important (where L is
+small).
+It is computationally efficient to amortise, but there is a price. The difference in accu-
+racy between approximating p(θ|Y, ψ) at all ψ ∈Ψ with a single shared parameterisation
+for qθ|ψ (via the A-ELBO) compared to fitting a separate and independently param-
+eterised approximation at each ψ (via the ELBO in (9)) leads to what is often called
+the amortisation gap (Wu et al., 2020; Margossian and Blei, 2023). In our experiments,
+we evaluate this gap and find that the amortised model retains good approximation
+accuracy across Ψ. See for example Figure 20 of the Supplementary Material (Battaglia
+et al., 2025). There is some evidence (in Table 3) that the VMP agrees slightly less well
+with the MCMC benchmark than does a VP fitted at each hyperparameter.
+3
+Related work
+Learning hyperparameters.
+SMI, like many other GBI approaches, requires tuning
+both prior hyperparameters and loss-specific parameters, such as learning rates. For
+prior hyperparameters, a common strategy is to evaluate a chosen loss (e.g., predictive
+or decision-based) over a grid of values, though this typically requires costly model refits.
+In contrast, in the variational inference literature, it is common to optimise the marginal
+likelihood (or its ELBO approximation) jointly with the variational parameters during
+training, yielding point estimates of the hyperparameters. This kind of Empirical Bayes
+approach (Robbins, 1956) may be found in the original papers on Variational Auto-
+Encoders (Kingma and Welling, 2014) and normalising flows (Rezende and Mohamed,
+2015). However, the marginal likelihood is known to be inappropriate when the model
+is misspecified (Grünwald and Ommen, 2017; Gelman and Yao, 2020; Fortuin, 2022),
+and this usually applies in GBI and SMI. Tuning methods for GBI focus on estimating
+the learning rate parameter (see Wu and Martin (2023) for a review). Methods differ
+according to the loss they use to express inference goals. SafeBayes (Grünwald and Om-
+men, 2017) achieves convergence over data to the pseudo-true at optimal rate. However,
+
+=== PAGE 8 ===
+8
+Amortising over hyperparameters in GBI
+it uses a sequential-predictive loss which is very computationally demanding. Holmes
+and Walker (2017) and Lyddon et al. (2019) adjust the learning rate to match the
+expected information gain between Bayes and generalised Bayes updates. Syring and
+Martin (2019) and Winter et al. (2023) tune the learning rate so that posterior credible
+sets approximately achieve nominal frequentist coverage. Carmona and Nicholls (2020)
+and Lee et al. (2025) target predictive criteria, the Watanabe-Akaike information crite-
+rion (WAIC) (Watanabe, 2010; Vehtari et al., 2017) and the posterior predictive density
+for held out data. We are guided by inference-goals in our choice of loss. However, it is
+certainly convenient to have a loss we can evaluate rapidly and optimise using Stochastic
+Gradient Descent (SGD). See Section 5 for futher discussion of these points.
+Reverse and forward KL.
+We approximate posterior distributions p(θ | Y, ψ) by
+optimising the reverse-KL objective of variational inference: DKL(q || p). Posteriors
+can also be approximated by minimising the SBI forward-KL objective DKL(p || q) or
+equivalently minimising the log-likelihood loss −Ep(θ)p(Y |θ)[log q(θ | Y )].
+Notable examples of SBI with amortised neural architectures include Ambrogioni
+et al. (2019), and with normalising flows specifically Ardizzone et al. (2019a); Radev
+et al. (2020, 2023). Ardizzone et al. (2019b); Kruse et al. (2021) and Siahkoohi et al.
+(2023) fit this description and use the same conditional normalising-flow setup as our
+own. More recent Neural Conditional Density Estimator (NCDE) approaches such as
+flow matching (Lipman et al., 2023; Wildberger et al., 2023), diffusion models (Ho et al.,
+2020; Song et al., 2021) and free flow models (Draxler et al., 2024a) also rely on mass-
+covering forward-KL type objectives and can be used to amortise over data. Frazier et al.
+(2024) provides a recent review on NCDE methods for SBI and studies their statistical
+accuracy.
+As discussed in Section 2.2, the forward KL is not a practical training objective for
+GBI and SMI and the reverse KL is to some extent imposed by the setting. Never-
+theless, the problem of dealing with misspecified simulators in SBI is an active field of
+research (see Kelly et al. (2025) for a comprehensive review), and a number of studies
+employ generalised Bayes-type losses to achieve robust SBI. However, these approaches
+do not directly target the posterior distribution itself, but focus instead on approxi-
+mating a robust loss function. Examples include Maximum Mean Discrepancy (MMD)
+(Chérief-Abdellatif and Alquier, 2020; Dellaporta et al., 2022) and more general en-
+ergy and kernel scores (Gao et al., 2023; Pacchiardi et al., 2024). With the exception of
+Chakraborty et al. (2023), which relies on a global Gaussian mixture approximation that
+does not scale well to high dimensions, none of these treat multi-modular losses. More
+importantly for our purpose, they rely on non-amortised variational (Matsubara et al.,
+2022), MCMC (Gao et al., 2023; Pacchiardi et al., 2024) or Bayesian non-parametric
+learning (Dellaporta et al., 2022) schemes to sample from a posterior based on the esti-
+mated loss. Of these Gao et al. (2023) is particularly interesting to us as they mention
+amortising over the learning rate, as in Carmona and Nicholls (2022). However, they
+ultimately run MCMC to gather final samples.
+Sensitivity analysis.
+Sensitivity to likelihood and prior is well studied in Bayesian
+inference (see Depaoli et al. (2020); Ruggeri et al. (2005) for an overview). In non-
+
+=== PAGE 9 ===
+Battaglia et al.
+9
+amortised Bayesian inference, Giordano et al. (2018) use linear approximation tech-
+niques for local sensitivity analysis in variational inference. Similar ideas are applied
+by Giordano et al. (2019) to study sensitivity to data reweighting, and extended by
+Giordano et al. (2022) to assess the impact of prior perturbations in specific Bayesian
+nonparametric models with stick-breaking constructions. Mikkola et al. (2024) uses
+normalising flows to parameterise prior elicitation from expert preferences expressed
+as noisy comparisons. The learning objective for the flow is in effect a tilted marginal
+likelihood. Broader in scope, amortised and more similar to our work is Elsemüller et al.
+(2024). They consider sensitivity to data, model and hyperparameters (the context) in
+an SBI setting where the likelihood is not available, minimising a forward-KL objective
+targeting the posterior as previously discussed. As noted above, this framework doesn’t
+handle GBI or SMI contexts. Specifically on likelihood and prior choices, they quantita-
+tively explore robustness in terms of difference in KL divergence between distributions
+under different context choices. We instead explore sensitivity to hyperparameter in the
+sense of performance of the posterior approximation against specific losses of choice,
+e.g. MSE or ELPD. Finally, we provide amortised universal approximator results for
+our conditional-flow framework.
+Amortised Variational Inference.
+The idea of amortising is also well known in the
+context of variational inference minimising a reverse-KL objective, and again, typically
+amortising over the data; see, e.g., Zammit-Mangion et al. (2024); Ganguly et al. (2023)
+for a recent review. Amortised VI (A-VI, Gershman and Goodman (2014); Margossian
+and Blei (2023) ) traditionally considers factorised variational families that estimate
+a different latent factor per data point (commonly used in Variational Autoencoders,
+VAE, Kingma and Welling (2014)), and learns instead a single conditional distribution
+that can be evaluated at any data point. This amounts to minimising a reverse-KL
+objective in expectation over the data: EY [DKL(q(θ | Y ) | p(θ | Y ))], where q(θ | Y )
+is parameterised with a function f(y) that returns the variational parameters for every
+y. The concept of learning an inverse map f(y) from observations to parameters of
+the variational posterior dates back to Dayan (2000) where it was called an inference
+network or recognition model. Rezende and Mohamed (2015) showcase its use in the
+context of variational inference with normalising flows and Kingma et al. (2016); Durkan
+et al. (2019) use more flexible inverse autoregressive flows. In this case, the inference
+network outputs the base distribution and a shared context vector f(y) that conditions
+each flow transformation. We are interested in minimising a reverse-KL objective in ex-
+pectation over hyperparameters, to learn a variational approximation that is amortised
+over hyperparameters, and use a different architecture for amortisation.
+Amortising and hyperparameters
+Some recent works have explored amortisation be-
+yond data inputs. Notably, the Amortised Conditioning Engine (ACE) (Chang et al.,
+2024) learns a single transformer-based model to perform both inference and prediction
+across tasks such as SBI, image completion, and Bayesian optimisation. Given a con-
+text set of observed inputs, such as simulated data in SBI, partially observed images,
+or function evaluations, it predicts distributions over target quantities, which may be
+unobserved data points or latent parameters. In the SBI setting, ACE is trained on
+
+=== PAGE 10 ===
+10
+Amortising over hyperparameters in GBI
+simulated (θ, Y ) pairs from a known generative model using a forward-KL objective,
+learning a conditional density estimator q(θ | Y ), as in the standard amortised SBI
+framework under a well-specified simulator. Prior information can optionally be passed
+at test time as histograms over latent variables, rather than being encoded paramet-
+rically and tuned during inference. This differs from our setting, where inference is
+governed by (generalised) Bayes rule and priors are specified through hyperparameters
+that can be varied or optimised explicitly. Unlike our method, ACE is not designed
+to study posterior sensitivity or robustness, but instead serves as a general-purpose
+amortised inference and prediction engine.
+In the context of Gaussian Processes, where hyperparameters are typically selected
+by maximising the log marginal likelihood—a closed-form but costly and dataset-specific
+objective—there is also work that amortises hyperparameter inference over datasets. Liu
+et al. (2020) learn a deterministic mapping from data to kernel hyperparameters, trained
+to maximise the marginal likelihood on synthetic tasks. Bitzer et al. (2023) extend this
+by additionally conditioning on symbolic representations of structured kernels, enabling
+inference amortised over both datasets and kernel compositions.
+However, approaches that amortise variational inference over hyperparameters using
+a reverse-KL objective, closer to our own approach, are less common. Wu et al. (2020)
+propose to learn a variational approximation doubly amortised over data and data-
+generating distributions, using synthetic datasets drawn from known generative models
+to simulate variation across tasks. Their approach targets task variation rather than
+explicit hyperparameter inputs and does not focus on sensitivity analysis. Carmona
+and Nicholls (2022) gave an amortised variational scheme with normalising flows to
+optimise for the learning rate in SMI. We build on their work and develop a more
+general architecture that amortises over all hyperparameters at once. We use the learnt
+conditional flow for sensitivity analysis and explore a different range of losses that
+practitioners might consider for tuning purposes.
+4
+The Variational Meta-Posterior for approximate
+Bayesian inference
+4.1
+Conditional autoregressive flow
+We define an amortised variational distribution q(θ; λ, ψ), optimised via the A-ELBO
+(Equation 10), adapting a neural autoregressive normalising flow built from user-supplied
+transformer and conditioner functions (Huang et al., 2018; Jaini et al., 2019). Normal-
+ising flows (Tabak and Vanden-Eijnden, 2010; Tabak and Turner, 2013; Rezende and
+Mohamed, 2015; Papamakarios et al., 2021) have become a standard tool for construct-
+ing flexible densities, with autoregressive variants (Papamakarios et al., 2017; Kingma
+et al., 2016; Huang et al., 2018; Dinh et al., 2016) being amongst the most widely used
+flow architectures. We begin by defining a conditional flow suitable for approximating
+the GBI posterior in (1) and then give the extension to a flow approximating the SMI
+posterior in (7). Our flow parameterisation conditions on hyperparameters but has a
+similar high level structure as Kruse et al. (2021) where the authors condition on data.
+
+=== PAGE 11 ===
+Battaglia et al.
+11
+A conditional autoregressive flow defines, for each ψ ∈Ψ, an invertible, continuously
+differentiable map T(·; λ, ψ) : Rp →Rp. We take a simple base distribution q(ϵ) (e.g.,
+uniform or standard normal), set θ = T(ϵ; λ, ψ) and define q(θ; λ, ψ) via change of
+variables. Each component is autoregressively transformed as:
+θ1 = τ(ϵ1, h1),
+h1 = c1(ψ; λ1),
+θi = τ(ϵi, hi),
+hi = ci(ϵ<i, ψ; λi), i = 2, . . . , p.
+(12)
+where τ is a strictly monotone transformer (e.g., spline as in Durkan et al. (2019)) and ci
+is a conditioner (e.g., MLP) outputting parameters for τ, with inputs ϵ<i = (ϵ1, . . . , ϵi−1)
+and ψ. The inclusion of ψ in the conditioner is the only change from the standard setup
+(Papamakarios et al., 2021). The resulting density is
+q(θ; λ, ψ) = q(ϵ) |det JT (ϵ; λ, ψ)|−1 ,
+where ϵ = T −1(θ; λ, ψ).
+(13)
+Here, λ and ψ are treated as fixed parameters of the flow T and its induced density.
+In practice in our software we parameterise T using coupling layers (Dinh et al.,
+2016; Durkan et al., 2019). These provide an efficient balance between expressiveness
+and tractable Jacobian determinants. A coupling layer permutes the components of
+ϵ(k−1), partitions them into two subvectors (ϵa, ϵb), and defines the transformation
+θa = ϵa,
+θb = τ(ϵb; c(ϵa, ψ; λ)) ,
+(14)
+where c is a conditioner network producing the parameters of the monotone trans-
+former τ. Conditional coupling layers (CCLs), when stacked, have theoretical guaran-
+tees (Draxler et al., 2022, 2024b) and have proven to be empirically effective on both
+high-dimensional data (Kingma and Dhariwal, 2018) and in a range of complex Bayesian
+applications (Bellagente et al., 2022; Radev et al., 2021; von Krause et al., 2022).
+In the context of SMI we target (7). We consider a variational approximation pa-
+rameterised by flows of the form
+q(θ, ˜θ, δ; λ, ψ) = q1(δ; λ1, ψ)q2(θ; δ; λ2, ψ)q3(˜θ; δ, λ3, ψ)
+= p(ϵ1) | JT1 |−1 p(ϵ2 | ϵ1) | JT2 |−1 p(ϵ3 | ϵ1) | JT2 |−1
+(15)
+where T1, T2 and T3 are normalising flows with flow parameters λ = {λ1, λ2, λ3} and
+ϵ1 = T −1
+1
+(δ; λ1, ψ), ϵ2 = T −1
+2
+(θ; λ2, δ, ψ) and ϵ3 = T −1
+3
+(˜θ; λ3, δ, ψ). This allows us to
+enforce the conditional independence structure in (7). As explained in Carmona and
+Nicholls (2022) and Yu et al. (2023), flow-fitting for SMI and Cut models must be
+done in two stages in order to stop the variational approximation from introducing
+uncontrolled information flow between modules. See Section A for the main idea and
+the cited papers for detail.
+Our set-up generalises Carmona and Nicholls (2022), who sought a practical way to
+explore SMI-posterior approximations at different η values. They used coupling layers
+with an additive conditioner of the form c(1)(ϵa; λ(1)) + c(2)(ψ; λ(2)) in place of the joint
+conditioner in (14). This additive conditioner has many more variational parameters
+
+=== PAGE 12 ===
+12
+Amortising over hyperparameters in GBI
+(due to the different structure of the MLP layers in the flow conditioner) and drops
+co-dependence between ψ and ϵa. As we discuss in Section 4.2, the conditional autore-
+gressive flow in (13) is a universal approximator, while the counterpart with an additive
+conditioner is not. In the examples we looked at, the two architectures gave similar
+results.
+4.2
+Amortised universal approximator for conditional distributions
+We now give an example of a class of normalising flows which universally approximate
+conditional densities. Our outline proof omits some regularity conditions which may be
+found in the cited literature.
+A Universal Approximator (UA) for a class of densities D is a class Q of q param-
+eterisations with the property that, for any p ∈D, there exists a sequence of densities
+q(k) ∈Q, k ≥1 of increasing complexity converging weakly to p. We need D to be some
+useful class of densities including the joint GBI-posteriors p(θ, ψ|Y ) = p(θ|Y, ψ)ρ(ψ) of
+interest to us. Existing theory for autogressive normalising flows (Huang et al., 2018)
+and CCLs (Papamakarios et al., 2021; Draxler et al., 2022, 2024b; Ishikawa et al., 2023)
+would meet this requirement. Since weak convergence of the joint implies weak conver-
+gence of conditionals, these families are UAs for the conditionals p(θ|Y, ψ) of ultimate
+interest. However, we do not parameterise a joint q(θ, ψ; λ) to target a joint distribu-
+tion, as in (11), and then condition to get q(θ; ψ, λ). Instead, we directly parameterise
+a conditional variational family Qθ|ψ targeting a class of conditional distributions Dθ|ψ,
+as in (10).
+We now give sufficient conditions for Qθ|ψ to be a UA for Dθ|ψ. Suppose it holds that
+(A) Q is a UA for D,
+(B) for any f ∈Dθ|ψ there is p ∈D such that f = p/
+R
+p dθ and
+(C) for q ∈Q and ψ ∈Ψ the conditional qθ|ψ = q/
+R
+qdθ satisfies qθ|ψ ∈Qθ|ψ.
+In this case the simple argument works.
+Lemma 4.1. If conditions (A-C) hold then Qθ|ψ is a UA for distributions in Dθ|ψ.
+Proof. For any f ∈Dθ|ψ there is pθ,ψ ∈D with conditional pθ|ψ = f by (B) and by (A)
+there is q(k)
+θ,ψ converging weakly to pθ,ψ, so the conditionals of q(k)
+θ,ψ converge to pθ|ψ = f;
+since by (C) the conditionals q(k)
+θ|ψ are in Qθ|ψ it follows that for any f ∈Dθ|ψ there is
+a sequence q(k)
+θ|ψ ∈Qθ|ψ, k ≥1 converging weakly to f, so Qθ|ψ is a UA for Dθ|ψ.
+It follows that the conditional autoregressive normalising flow in Section 4.1 is a UA
+for a useful class of densities.
+Corollary 4.2. Let D be a class of densities which are continuous and strictly positive
+on some bounded rectangular region of Rp × Ψ and let Dθ|ψ be the class of densities on
+θ we can get by conditioning a density in D on any value of ψ in its domain. Subject to
+regularity conditions (Huang et al., 2018) on the conditioner and transformer functions
+and the base density q(ϵ), the class Qθ|ψ of autoregressive normalising flow defined in
+(12) and (13) is a UA for Dθ|ψ.
+
+=== PAGE 13 ===
+Battaglia et al.
+13
+Proof. The flows in Q realising (ψ, θ) are given by (12), extended from Qθ|ψ to realise
+both ψ and θ: the variables input to the flow are ψ1, . . . , ψdψ, ϵ1, . . . , ϵp in that order.
+Huang et al. (2018) shows that, subject to regularity conditions on the conditioner and
+transformer functions and the extended base density q(ψ, ϵ), this class of extended flows
+is a UA for D so condition (A) holds and (B) holds by the definition of Dθ|ψ. Now q ∈Q
+parameterised in this way factorises into a density qψ realised in the first dψ steps and
+a density qθ|ψ realised in the next p steps. However, the class of maps defining Qθ|ψ in
+(12) is just the mapping in the last p steps so (C) is satisfied and so the corollary holds
+by Lemma 4.1.
+It would be good to apply this to other classes of conditioned flows and base Corol-
+lary 4.2 on UA results with stronger mode of convergence (Draxler et al., 2022). How-
+ever, Condition (C) can be an obstacle. For example, Draxler et al. (2024b) has shown
+that CCLs (see Section 4.1) are UAs, and this gives us (A) and (B). However, CCLs
+get expressive power by permuting outputs across inputs between layers, so when we
+extend a class of conditional CCLs Qθ|ψ to a joint class Q we have to allow general
+permutations across layers to get a UA. Now (C) doesn’t hold, as the conditionals of Q
+are no longer in Qθ|ψ. The conditions in Lemma 4.1 are only sufficient, not necessary.
+However, Papamakarios et al. (2021) points out that CCLs can be stacked to reproduce
+a general autoregressive flow, and so the conditional variational family we implement in
+our software is an approximation to a family we have proven to be a UA for conditional
+densities. Although the approximation we actually implement won’t perfectly approxi-
+mate the target, it is at least reassuring to know that we have a variational family which
+can be expanded to make the approximation error as small as we wish.
+5
+Hyperparameter selection
+The VMP q(θ; λ∗, ψ) allows us to produce posterior samples for any given set of hyper-
+parameters ψ in an efficient manner, taking ϵ ∼q(·) and setting θ = T(ϵ; λ∗, ψ). We
+leverage this to select ψ∗optimising a loss to inference L(ψ). The choice of loss depends
+on the aims of the inference. Here we give two loss functions relevant in misspecified set-
+tings and SMI. In the example in Section B.1 of the Supplementary Material (Battaglia
+et al., 2025) we have standard Bayesian inference with a well-specified model so the
+marginal likelihood is a valid utility and so we can follow Rezende and Mohamed (2015)
+and choose ψ∗to maximise the ELBO in (9).
+When the model is not well-specified and the goal of the inference is prediction we
+follow Carmona and Nicholls (2020) and use the Expected Log Pointwise Predictive
+Density (ELPD) for new data (Vehtari et al., 2017). The loss for ψ is
+L(ψ) = −
+Z
+p∗(y′) log(p(y′ | y; ψ))dy′
+where p∗is the true generative model for the data and p(y′ | y; ψ) is the posterior
+predictive distribution for one component of new data (hence “pointwise”). McLatchie
+et al. (2024) observe that, when η is not close to zero and the data size is moderately
+large, the ELPD is insensitive to η. In contrast, here and in Carmona and Nicholls (2020)
+
+=== PAGE 14 ===
+14
+Amortising over hyperparameters in GBI
+and Carmona and Nicholls (2022) we see significant dependence and a clear maximum
+for some hyperparameters. This may be due to the data-to-parameter dimension scaling.
+In our examples, the dimension of the parameter space increases as the number of
+observations increases: this is outside the setting considered in McLatchie et al. (2024).
+Cooper et al. (2024) show that the ELPD can perform poorly when there is serial
+dependence across components of the data. They suggest a modification which would
+be straightforward to implement here if needed.
+When we have two datasets, as in Figure 1, we must select one or both as the target
+for prediction. If the target is Y then the LOOCV estimator is
+ˆLY (ψ) = −
+n
+X
+i=1
+log(p(Yi|Y−i, Z; ψ)
+b)
+(16)
+where Y−i is the data with the i’th sample removed and
+p(Yi|Y−i, Z; ψ)
+b = Eδ∼q1(·;c
+λ∗
+1,ψ), θ∼q2(·;δ,c
+λ∗
+2,ψ)
+p(Yi|θ, δ)
+
+.
+We optimise over parameters of the model and inference taking (c
+φ∗, c
+η∗) = c
+ψ∗with
+c
+ψ∗= argmin
+ψ
+ˆLY (ψ).
+The approximating VMP from (15) is q1(δ; c
+λ∗
+1, c
+ψ∗) q2(θ; δ, c
+λ∗
+1, c
+ψ∗) ≃p(δ, θ|Y, Z; ψ∗).
+The loss ˆLZ(ψ) when the target is Z is defined in a similar way. We used LOOCV,
+rather than following Carmona and Nicholls (2020) and using the WAIC (Watanabe,
+2010), as we expect LOOCV to be more reliable than WAIC on the small dataset we
+analyse in Section 6.1, and VMP simulation is fast.
+If the goal of the inference is parameter estimation then we can target the square-loss
+to the true parameter value. One generic setting where we can access this loss arises
+when the parameters we wish to estimate are physical quantities Xi, i ∈P (notation
+anticipating the application in Section 6.2) which are well-defined whether or not the
+model is misspecified. Consider a model of the form
+α ∼p(·; ψ),
+Xi ∼p(·; ψ),
+(17)
+Yi ∼p(· | Xi, α; ψ),
+jointly independent for i ∈P. A subset A ⊂P of the X’s are perfectly observed (the
+“anchors”) so that Xa = xa is given for a ∈A and the values of Xm, m ∈M, M = P\A
+are missing. The (regular Bayesian) posterior is
+p(α, XM |yP, xA; ψ) ∝p(α; ψ) p(XM; ψ)
+Y
+m∈M
+p(ym |α, Xm; ψ)
+Y
+a∈A
+p(ya |α, xa; ψ).
+(18)
+Denote by xm the unknown true value of Xm, m ∈M. We would like to target the
+Posterior Mean Squared Error
+PMSE(ψ) =
+1
+| M |
+X
+m∈M
+Eα,Xm(|| xm −Xm ||2| yP, xA; ψ)
+
+=== PAGE 15 ===
+Battaglia et al.
+15
+and set ψ∗= argminψ PMSE(ψ) but xM is unknown. However, if the pairs (Xi, Yi)i∈P
+are exchangeable, we can target a cross-validated objective, holding out a subset B ⊂A
+of anchors and computing
+\
+PMSELMO(ψ) =
+1
+| B |
+X
+a∈B
+Eα,Xa(|| xa −Xa ||2| yP, xA\B; ψ),
+(19)
+and setting bψ∗= argminψ \
+PMSELMO(ψ). In (19) we treat the labels with indices in B
+just as if they were more missing labels alongside M, so the VMP we use to estimate
+the expectation in (19) is q(α, XB, XM; bλ∗, ψ).
+In order to apply this to SMI, we treat the module for labeled data as well-specified
+and identify it with the Z-module in Figure 1. We treat the model for unlabeled data
+as misspecified and identify it with the Y -module, so YA is Z in Section 2.1 and YM is
+Y there. The posterior in (18) factorises as
+p(α, XM|yP, xA; φ) = p(XM|α, yM; φ) p(α|yA, yM, xA; φ)
+This matches the factorised Bayes posterior in (6) with the identification α →δ and
+XM →θ giving the same setup as in (5), so the VMP setup for SMI carries over. The
+duplicated auxiliary variable ˜θ is a second copy of XM needed to define the likelihood
+for YM in the power posterior. The power posterior version of (18) is
+ppow(α, ˜XM|yP, xA; ψ) ∝p(α; φ) p( ˜XM; φ)
+Y
+m∈M
+p(ym|α, ˜Xm; φ)η Y
+a∈A
+p(ya|α, xa; φ)
+and the analysis-posterior is p(XM|α, yM; φ). The variational approximation to the
+marginal SMI posterior for α, XM (integrating ˜XM) is q1(α; λ1, ψ)q2(XM; α, λ2, ψ). For
+the loss estimated using a held out sample B ⊂A of the labeled data, the held out
+samples are added to the unlabeled data. The SMI posterior is
+psmi(α, ˜XM, ˜XB, XM, XB|YA, YM, xA\B; ψ) = ppow(α, ˜XM, ˜XB|YA, YM, xA\B; ψ)
+×
+p(XM, XB|YM, YB; ψ).
+In this held-out setting we recover the SMI notation with XA\B →Z, (YM, YB) →
+Y , α →δ and (XM, XB) →θ. The SMI posterior is approximated with a VMP
+q1(α; λ1, ψ)q2(XM, XB; α, λ2, ψ) for α, XM and XB and we estimate the PMSE with
+\
+PMSELMO(ψ) =
+1
+|B|
+X
+a∈B
+Eα∼q1,Xa∼q2(||xa −Xa||2|yP, xA\B; ψ).
+(20)
+Finally ψ∗= argminψ \
+PMSELMO(ψ). Optimisation is carried out using automatic dif-
+ferentiation with respect to the conditioner inputs to the flow.
+6
+Experiments
+We illustrate amortised hyperparameter analysis using two datasets, one for each of the
+selection criteria (16) and (20) given in Section 5: in Section 6.1 we analyse epidemio-
+logical data in an SMI setting and target the ELPD; in Section 6.2 we analyse a dataset
+
+=== PAGE 16 ===
+16
+Amortising over hyperparameters in GBI
+of Linguistic Profiles (LP) using SMI and targeting the PMSE. This last example was
+the motivating problem for the work presented in this paper. In addition, Section B.1 of
+the Supplementary Material (Battaglia et al., 2025) presents a synthetic example of a
+well-specified Bayesian setting, where we nonetheless use the VMP in order to illustrate
+the ELBO as a third criterion.
+6.1
+Epidemiological data
+6.1.1 Model and data
+In this section we give an example targeting the LOOCV estimator for the ELPD to
+estimate ψ∗for an epidemiological model. This model is analysed in Plummer (2015)
+and is based on data from human papillomavirus (HPV) prevalence surveys and cancer
+registries for age group cohorts (55-64 years) over n = 13 countries (Maucort-Boulch
+et al., 2008). Outcome Yi denotes the count of cancer instances observed over Ti woman-
+years of monitoring in the i-th country, while Zi indicates the number of high-risk HPV
+instances identified in a sample comprising Ni women from the same population. The
+model has a Poisson module for cancer incidence and a Binomial module for HPV
+prevalence,
+Zi ∼Binomial(Ni, δi),
+Yi ∼Poisson(µi),
+(21)
+µi = Ti exp(θ1 + θ2δi),
+for i = 1, . . . , n with priors
+δi ∼Beta(c1, c2)
+θ1 ∼N(m, s2)
+θ2 ∼Gamma(g1, g2).
+The model for the survey data Z is well specified but cancer incidence Y is misspecified.
+6.1.2 SMI with the VMP and amortised prior hyperparameters
+In this section we fit the VMP of Section 2.2 to the SMI-posterior in (7) for the generative
+model in (21). The VMP q(θ, δ; ψ) approximates the posterior for θ = (θ1, θ2) and δ =
+(δ1, . . . , δn). It is amortised over ψ = (η, c1, c2). Further hyperparameters m, s, g1 and g2
+are fixed to 0, 100, 1, 0.1 respectively. We could learn a VMP for all the hyperparameters
+and carry out a sensitivity analysis. However, the data informs them weakly, as they
+control a single parameter. Working with fixed c1, c2, Carmona and Nicholls (2020)
+found that the WAIC selects η = 1 (Bayes) when targeting prediction of Y , while η = 0
+(Cut-posterior) was preferred for Z. We get similar results for η in joint estimation with
+c1 and c2.
+We fit the VMP by estimating λ∗using the A-ELBO measures determined by the
+divergences in (26) and (27). We amortise over η, c1 and c2 using ρ-distributions c1, c2 ∼
+
+=== PAGE 17 ===
+Battaglia et al.
+17
+Figure 2: SMI analysis of HPV data. VMP samples for θ1 and θ2 at η = 0.87 (blue)
+and η = 0.02 (orange) at optimal (full opacity) and alternative (reduced opacity) prior
+hyperparameters; overlayed with KDE contours for corresponding MCMC distributions.
+Uniform(0, 15) η ∼Uniform(0, 1). We arrived at this after some experiments which
+we omit, aiming for support on all a priori plausible hyperparameter values. We then
+estimate ψ∗by minimising ˆL(ψ) in (16), using the Y or Z data depending on which
+ELPD we target. The optimisation traces are shown in Figure 12 in Section B.2 of
+the Supplementary Material (Battaglia et al., 2025). The SGD can get stuck at sub-
+optimal values so we take the hyperparameters achieving the least loss over multiple
+SGD initialisations. This gives ψ∗
+Y = {0.87, 13.04, 15} when targeting Y , and ψ∗
+Z =
+{0.02, 0.97, 14} when targeting Z, in line with earlier work (Cut for Z and Bayes for
+Y ). Hyperparameters η and c1 are well-informed by the data. For c2 we simply learn
+that large values are favoured.
+The posterior is sensitive to the choice of hyperparameters. This is illustrated in
+Figure 2, which shows samples for θ at η = 0.87 (blue) and η = 0.02 (orange) at the
+optimal c1 and c2 values. The univariate densities along the two axes show variation
+in the posterior for θ if we vary c1 and c2 keeping η fixed. The overlaid KDE contours
+for MCMC samples targeting the SMI posterior at ψ∗
+Y and ψ∗
+Z agree with the VMP
+samples. On the Y −module, the optimal ψ∗
+Y values lie at the boundary of the support
+of the ρ−distribution where the VMP has few training samples. This can be resolved by
+adjusting the ρ−distribution. In a real VMP application we wouldn’t have the MCMC
+benchmark so we have left this unadjusted.
+Figures 13a and 13b in Section B.2 show distributions for selected δi’s at η = 0.87
+and η = 0.02 respectively. Although these posterior distributions are sensitive to c1 and
+c2, the VMP is able to follow the dependence and VMP approximations match MCMC
+distributions very well.
+
+=== PAGE 18 ===
+18
+Amortising over hyperparameters in GBI
+6.2
+Linguistic Profiles data
+We now illustrate our approach on a spatial model with almost 10,000 parameters (see
+Table 2). The model is fairly complex, and the inferential task is novel, but the idea is
+simple. In spatial statistics the classical setup Diggle and Ribeiro (2007); Diggle et al.
+(2013) has observations of spatial fields at known locations and the task is to fit a model
+for the fields and estimate field values at new selected locations. In contrast we have
+noisy observations of field values but only one third of the measurement locations are
+known. We fit a model for the fields and simultaneously estimate the missing location
+values as in (Giorgi and Diggle, 2015).
+6.2.1 Background to the data
+In this section we illustrate hyperparameter estimation using the VMP to target the
+PMSEs. Our data are 367 “Linguistic Profiles” (LPs) recording the presence and absence
+of 741 late-medieval dialect spellings and grammatical word forms across 367 documents
+from a 200km x 180km region in central Great Britain (rescaled to X = [0, 1] × [0, 0.9]).
+A map of the locations of the LPs can be found in Section C.3 of the Supplementary
+Material (Battaglia et al., 2025). These data are a subset of the Linguistic Atlas of Late
+Medieval English (LALME) (McIntosh et al., 1986), originally including 1044 LPs from
+text samples written 1350CE-1450CE in England, part of Wales and southern Scotland.
+Each LP records the presence (yp,i,f = 1) or absence (yp,i,f = 0) of a form f ∈Fi for
+an item i ∈I in document p ∈P, across all 367 LPs. For example, the singular
+noun “brother” is an item, with distinct forms including “BROTHER”, “BROTHer”,
+“BROyer”, “BROyEr”, “BROTHYR” and “BRUTHIR” (Haines (2016) and note “E”
+and “e” etc represent different letters in the manuscripts, not a change of case) and any
+given document will only contain one or two of these forms (if the item is used at all).
+Among the 367 LPs, 120 have precise location data (xp ∈X, p ∈A). The remaining
+247 LPs have missing locations xp ∈X, p ∈M (with P = A∪M). The Atlas authors call
+profiles in A and M the anchor and floating profiles respectively. They provide estimates
+for the locations of the floating profiles using a non-statistical method described in the
+Section C of the Supplementary Material (Battaglia et al., 2025). In our subset of the
+Atlas data we have 71 items so I = {1, 2, . . . , 71}. If F = ∪i∈IFi is the set of all
+forms appearing then we see in all |F| = 741 forms. The present analysis re-estimates
+the locations of the floating LPs and compares them to the values given by the Atlas
+authors. When we estimate a location for a floating profile we expect it to be placed in
+a region where the dialect forms it contains appear frequently.
+6.2.2 Observation model
+We work in the GP-GLM modelling framework of Diggle et al. (1998); Savitsky et al.
+(2011). Details of the model are set out in Section C.3.1 of the Supplementary Material
+(Battaglia et al., 2025). In document p ∈P, item i ∈I is used a Poisson number of
+times with item-dependent mean µi. Given item i is used it takes form f ∈Fi with
+a location-dependent form-usage probability ϕi,f(xp) satisfying P
+f∈Fi ϕi,f(xp) = 1.
+
+=== PAGE 19 ===
+Battaglia et al.
+19
+The binary data yp = (yp,i,f)i∈I
+f∈Fi for profile p at location xp are generated by taking
+independent Poisson random variables zp,i,f with means µiϕi,f(xp), zero-inflating them
+with independent Bernoulli variables z′
+p,i,f ∼Bernoulli(1 −ζi) and thresholding them,
+so that yp,i,f = Iz′
+p,i,f zp,i,f >0. Here ζi is the item-dependent zero-inflation probability.
+Denote by Φ(x) = (ϕi,f(x))i∈I
+f∈Fi the dϕ-dimensional latent spatial form-frequency
+field Φ : X →[0, 1]dϕ, with dϕ = 741 component fields, one for each form. Haines (2016)
+gives a prior for Φ which proved to be misspecified. We give the following improved
+model for Φ. In order to reduce the dimensionality of the problem and induce correlation
+across items and forms at a given location, we parameterise the fields as a (soft-maxed)
+linear combination of a small number of shared basis fields γb : X →R, b = 1, . . . , B,
+taking B equal to 10. To induce correlation across locations, the basis fields are modeled
+as Gaussian Processes (GPs) with a common kernel k(·, ·) modeling spatial decay of
+correlation.
+γb(xp) ∼GP(0, k(·, ·))
+b ∈B = {1, . . . , B}
+γi,f(xp) = ai,f +
+B
+X
+b=1
+γb(xp)wi,f,b
+ϕi,f(xp) =
+exp(γi,f(xp))
+P
+f ′∈Fi exp(γi,f ′(xp))
+The kernel k(·, ·) is an exponential kernel with amplitude σk and length-scale ℓk. Denote
+by α = (µ, ζ, a, W) the parameters µ, ζ for the zero-inflated Poisson observation model,
+the weights W = {wi,f,b} and their offsets a = {ai,f}. Let Γ(XP) = (γb(xp))p∈P
+b∈B
+denote the set of GP basis-field values at profile locations (including anchor locations
+XA = (xp)p∈A and the locations XM = (xp)p∈M of floating profiles). The prior for XM
+is uniform in X |M|. The weights W and offsets a are given zero-centred Laplace and
+zero-centred Gaussian independent priors with scales σw and σa respectively. The priors
+for µi, ζi i ∈I given in (33) and (34) in Section C.3.1 of the Supplementary Material
+(Battaglia et al., 2025) have no unknown hyperparameters. The prior hyperparameters
+are φ = (σa, σw, σk, ℓk).
+The exact joint distribution of the data and parameters, given hyperparameters, is
+p(YP, α, Γ(XP), XM) | φ) =p(α | σa, σw) p(YA | α, Γ(XA)) p(YM | α, Γ(XM))
+× p(XM) p(Γ(XA), Γ(XM) | XM, σk, ℓk)
+(22)
+We go on to make a widely-used approximation, parameterising the GPs at a fixed
+lattice of 121 inducing points U ⊂X rather than at the profile locations and approx-
+imating the joint distribution of the GPs at profile locations given the DP values at
+inducing points. This is convenient for variational work and further reduces the param-
+eter dimension. The final approximate posterior p(α, Γ(XU), XM | YP, φ) is given in
+Equation (45) in Section C.3.1 of the Supplementary Material (Battaglia et al., 2025).
+The aim of the analysis is to estimate the locations, XM, for the floating profiles.
+In this analysis all other parameters including the form-frequency fields Φ are latent
+
+=== PAGE 20 ===
+20
+Amortising over hyperparameters in GBI
+nuisance parameters estimated jointly with XM. We use the VMP to adjust hyperpa-
+rameters to give the posterior which most accurately locates a small set of held-out
+anchor profiles, so we target the PMSE loss in (19).
+Bayesian inference for missing locations is explored in Giorgi and Diggle (2015). They
+develop an MCMC procedure to target missing locations in a rectangular region in R2,
+assuming normally distributed observations with a single spatial field parameterising
+the mean. They focus on cases where the number of floating observations is at most
+two. The sparsity of our LP data-vectors yp and the high dimension of Φ make inference
+sensitive to misspecification (more model than data) so SMI is needed.
+6.2.3 Tuning hyperparameters for the LALME data
+In Section C.3.2 of the Supplementary Material (Battaglia et al., 2025) we compare the
+VMP q(·; λ, ψ) (amortised over ψ, with λ maximising the A-ELBO in (10)) with the VP
+q(·; λψ) (fit separately at each ψ, with λψ maximising the ELBO in (9)) and MCMC
+targeting the posterior p(α, Γ(XU), XM|YP, φ).
+We benchmark on a subset of the full LALME data set so that MCMC is feasible.
+As in our earlier example in Section 6.1 (and also in the additional example in Sec-
+tion B.1) of the Supplementary Material (Battaglia et al., 2025), we find that the VMP
+is able to learn a posterior approximation to the MCMC baseline of similar quality to
+that provided by the VP. The target distribution is far more complex than the earlier
+examples but the amortised flow is sufficiently general to express the target.
+In this section we use the VMP to estimate hyperparameters for all the LALME
+data in the study region X. The posterior in (45) is a density over 9997 dimensions, and
+MCMC is infeasible. See Table 2 in Section C.3 of the Supplementary Material (Battaglia
+et al., 2025) for a complete breakdown of parameter dimensions. Furthermore, as Haines
+(2016) shows, the model in Section 6.2.2 is misspecified. These issues motivated us to
+apply SMI, using the VMP to estimate η and the locations XM of floating profiles. Here
+we show that prior hyperparameters can be treated in the same framework.
+Denote by ψ = {φ, η} the set of all hyperparameters. The SMI set-up has the same
+modular structure as (5), indentifying
+Z ≡YA,
+Y ≡YM
+θ ≡XM
+δ ≡α, Γ(XU).
+These choices identify the anchor-module {YA, α, Γ(XU)} as well specified and the float-
+module {YM, XM, α, Γ(XU)} as misspecified, reflecting the fact that anchor-texts and
+non-anchor texts (i.e. floating profiles) are somewhat different types of texts. The SMI-
+posterior replacing the Bayes posterior p(α, Γ(XU), XM | YP, ψ) is
+psmi(α, Γ(XU), XM, ˜XM | YP; ψ) ≡p(XM | α, Γ(XU), YM; ψ)
+(23)
+×
+ppow(α, Γ(XU), ˜XM | YP; ψ),
+
+=== PAGE 21 ===
+Battaglia et al.
+21
+where ˜XM are the auxiliary parameters introduced in SMI to access information from
+the observation model for Y in the “imputation” stage. The variational posterior is
+q(XM, ˜XM, α, Γ(XU); λ, ψ) = q1(XM | α, Γ(XU); λ1, ψ)q2( ˜XM | α, Γ(XU); λ2, ψ)
+×
+q3(α, Γ(XU); λ3, ψ)
+(24)
+and we use the VMP as per Section 4 as variational family.
+For ρ distributions for ψ, we take Gamma(10, 1), Gamma(5, 1), Uniform(0.1, 0.4),
+Uniform(0.2, 0.5) and Beta(0.5, 0.5) for σa, σw, σk, ℓk and η respectively. These choices
+are guided by the same physical considerations we would use to do prior elicitation.
+For example, we are unlikely to see significant dialect changes in less than 20km but
+100km should be enough, translating to a range [0.1, 0.5] for ℓk after scaling. Some
+experiments showed that focusing on [0.2, 0.5] concentrated training on the range of ℓk
+values actually favoured by the data. We choose a ρ for η that concentrates on values of
+η close to 0 and 1, corresponding to strongly or negligibly misspecified. In fact we will
+see that a moderate η is favoured. The VMP performed well despite using a search focus
+covering but directed away from the optimal value. We estimate λ∗minimising the SMI
+objectives given in (26) and (27). This gives the fitted VMP q(XM, ˜XM, α, Γ(XU); λ∗, ψ).
+The goal of the whole analysis is to estimate the float-locations XM, so we use
+the PMSE outlined in Section 5 to select ψ. The observed anchor locations XA are an
+obvious proxy for the XM: if we are good at predicting the locations of held-out anchors
+then we will be good at predicting the locations of floating profiles. We take a subset
+K ⊂A of K = 40 randomly chosen anchor profiles and make a single train-test split,
+leaving | A | −K = 80 in the training set. The optimal hyperparameters are given by
+ˆψ∗= argmin
+ψ
+E
+Xp∼ˆqtrain
+ψ
+
+X
+p∈K
+|| xp −Xp ||2
+
+
+(25)
+where xp, p ∈K are the true locations of the held out anchors, Xp are posterior locations
+for the same quantities, and ˆqtrain
+ψ
+= q(XM∪K, ˜XM∪K, α, Γ(XU); λ∗, ψ) is a VMP trained
+with held-out anchors in K treated as missing (so XA becomes XA\K). This is evaluated
+at ψ and approximates psmi(α, Γ(XU), XM∪K, ˜XM∪K | YP; ψ) in (23). We minimise the
+PMSE in Equation (25) using Stochastic Gradient Descent, taking derivatives over ψ
+via automatic differentiation.
+Optimisation traces for four initialisations are shown in Figure 3. The rapidly con-
+verging learning rate η drives the decrease in PMSE with ψ∗; we estimate ˆη = 0.42.
+The drop in PMSE after fixing the misspecification corresponds to a root-PMSE gain
+of 7km in prediction accuracy. The large optimal σk and small ℓk values in Figure 3 favor
+GP fields that vary by relatively large amounts over short spatial scales. The PMSE is
+not sensitive to σw and σa (different values give the same loss), as long as they are large
+enough to admit the weights w and biases a for the mixture of Gaussian processes that
+the data support. Based on this sensitivity analysis, we identify the hyperparameter
+vector ψ∗= {σa = 10, σw = 5, σk = 0.4, ℓk = 0.2, η = 0.42} as suitable.
+
+=== PAGE 22 ===
+22
+Amortising over hyperparameters in GBI
+Figure 3: LALME data. Training loss and trace plots for hyperparameter optimisation
+of each component of ψ at different initialisations. The run achieving the lowest average
+loss over the last 20 iterations is highlighted in black. Hyperparameters were selected
+as the average values over the 20 last iterations of this run.
+Figure 4 shows posterior distributions for 21 of the 40 held-out anchor profiles at
+η = 0, 0.42, 1, keeping the other hyperparameters ψ fixed at ψ∗. Modulating the infor-
+mation flow from the misspecified YM-module via SMI helps for many profiles (distri-
+butions shift closer to true values). However, cutting all that information (η = 0) gives
+overdispersed results (e.g. profiles 138, 1205); this bias-variance trade-off is behind the
+gain in PMSE at η somewhere between cut and Bayes. In Figure 19 of Section C.3.4 of
+the Supplementary Material (Battaglia et al., 2025) we use the trained VMP at ψ∗to
+estimate the locations XM of floating profiles. This was the main goal of the analysis.
+We show VMP-posterior distributions for 10 randomly selected floating profiles and
+compare them with the Atlas locations (which are themselves estimates), making use
+of the trained VMP evaluated at ψ∗. These are simply our original fit with held out
+anchors; it would be natural to refit a VP at the estimated optimal ψ∗using all the
+anchors though the gains are small.
+Figure 20 shows how the VP training losses (negative SMI-ELBO) of the fitted VP
+and VMP vary with η; let LV P (η, ψ) and LV MP (η, ψ) denote these losses; we might
+expect LV P (η; ψ) < LV MP (η; ψ) (an amortisation gap) as the “local” VP fits at fixed
+η, ψ while the VMP is one fit at all η, ψ. We find the gap is too small to measure. See
+Section C.3.4 of the Supplementary Material (Battaglia et al., 2025) for further detail.
+
+=== PAGE 23 ===
+Battaglia et al.
+23
+(a) η = 1
+(b) η = 0.42
+(c) η = 0
+Figure 4: LALME data. Posterior distributions of locations for 21 held-out anchor pro-
+files using the VMP at optimal prior hyperparameters σa = 5, σw = 10, σk = 0.4,
+ℓk = 0.2.
+
+=== PAGE 24 ===
+24
+Amortising over hyperparameters in GBI
+7
+Conclusions
+We have set out a variational framework for exploring posterior hyperparameter de-
+pendence in GBI and SMI by fitting a normalising flow amortised over hyperparameter
+values. The fitted VMP can be used to check for sensitivity to the choice of hyperparam-
+eters or to estimate hyperparameters by minimising a suitable loss. In our examples the
+learning rate and some hyperparameters controlling many parameters are well informed
+by the selection criteria we used and can be estimated; for other hyperparameters, we
+learn that posterior distributions are robust to any reasonable value assignment. The
+posterior mean square error for parameter estimates is particularly well suited when it
+is available (as it was in the example in Section 6.2).
+When exploring sensitivity over ψ, the VMP can be used whenever a standard VP
+is appropriate. Suppose we want to check the posterior at S ψ-values. The wall-clock
+time c for fitting a VMP is essentially the same as fitting a VP at a single ψ, since the
+additional cost d ≪c of sampling ψ and computing the empirical estimate of A-ELBO
+in (10) is slight. MCMC must also be rerun for each ψ at a cost g say. It follows that
+the total cost for VMP analysis is c + dS, for VP it is (c + d)S and for MCMC it is
+gS. VMP dominates efficiency comparisons at large S. In Section 6.2 we consider a
+substantial real problem where a full-data MCMC run was not feasible even once, let
+alone across many ψ. Implementation details and runtime summaries are provided in
+the Supplementary Material (Section D; Battaglia et al. (2025)).
+In terms of architecture, even simple normalising flows are relatively expressive,
+and this reduces problems with under-dispersed variational approximation based on
+the reverse KL (a point made in Rezende and Mohamed (2015)). We compare VMP
+against MCMC baselines in Figure 2, in the synthetic study in Section B.1 of the
+Supplementary Material Battaglia et al. (2025), and in the more challenging Linguistic
+Profile setting on a reduced example where MCMC is feasible (Section C.3.2). Coverage
+is good across these comparisons; the main exception is that the variational posteriors
+for µ in Figure 17b are under-dispersed. If these were important for the inference then
+further experimentation with flow architecture would be necessary.
+Recent work by Lipman et al. (2023) on flow matching methods for fitting continuous
+normalising flows show very good expressive power with numerically stable fitting pro-
+cedures. The corresponding flow matching methods for posterior approximation given in
+Wildberger et al. (2023) inherit these properties. It is at least conceptually straightfor-
+ward to extend the amortisation to cover prior hyperparameters and this should deliver
+greater approximation accuracy. However, the approach is necessarily amortised over
+data as the flow training needs target samples. It is unclear how these methods might
+be used to approximate posteriors in GBI and SMI, as there is no generative model for
+the data in that case, and a solution to this problem would be very useful. It is possible
+to target the forward KL without simulating the joint distribution: Jerfel et al. (2021)
+and Glöckler et al. (2022) estimate the forward KL using importance sampling and it
+may be possible to adapt this method to our setting.
+The code to reproduce all the experiments and figures of this paper can be found
+online at https://github.com/llaurabatt/amortised-variational-flows.git.
+
+=== PAGE 25 ===
+Battaglia et al.
+25
+Acknowledgments
+The authors thank Shahine Bouabid for valuable insight and advice. We also thank the Google
+TPU Research Cloud (TRC) program for supporting the project.
+Funding
+LB was supported by a Clarendon Scholarship from the University of Oxford. The compute
+was provided by Google through the TPU Research Cloud (TRC) program.
+Supplementary Material
+Estimation of the SMI posterior. Additional background on the estimation of SMI
+posteriors. It includes a description of the nested MCMC scheme used for comparison
+and details on the two-stage variational optimisation procedure ensuring modularity.
+Additional experimental results on synthetic data and epidemiological data.
+Experimental details for synthetic data and further experimental details for epidemio-
+logical data. Presents full training traces, hyperparameter optimisation plots, and pos-
+terior comparisons between MCMC, the Variational Posterior (VP), and the Variational
+Meta-Posterior (VMP) across different dataset sizes and inference settings.
+The Linguistic Atlas of Late Mediaeval English (LALME) Data. Detailed spec-
+ification of the linguistic profiles model, including generative assumptions, Gaussian-
+process spatial priors, sparse inducing-point approximation, and additional posterior
+diagnostics. Provides quantitative and visual comparisons between MCMC, VP, and
+VMP for both small and full datasets.
+Architecture, hyperparameters, and runtime. Description of the neural-flow ar-
+chitecture and training setup for the VMP and VP models. Includes network and op-
+timiser settings, training hyperparameters, and runtime comparisons across all experi-
+ments.
+.
+References
+Ambrogioni, L., Güçlü, U., Berezutskaya, J., van den Borne, E., Güçlütürk, Y., Hinne,
+M., Maris, E., and van Gerven, M. (2019).
+“Forward Amortized Inference for
+Likelihood-Free Variational Marginalization.” In Chaudhuri, K. and Sugiyama, M.
+(eds.), Proceedings of the Twenty-Second International Conference on Artificial In-
+telligence and Statistics, volume 89 of Proceedings of Machine Learning Research,
+777–786. PMLR.
+URL https://proceedings.mlr.press/v89/ambrogioni19a.html
+
+=== PAGE 26 ===
+26
+Amortising over hyperparameters in GBI
+Ardizzone, L., Kruse, J., Rother, C., and Köthe, U. (2019a). “Analyzing Inverse Prob-
+lems with Invertible Neural Networks.”
+In International Conference on Learning
+Representations.
+URL https://openreview.net/forum?id=rJed6j0cKX
+Ardizzone, L., Lüth, C., Kruse, J., Rother, C., and Köthe, U. (2019b).
+“Guided
+image generation with conditional invertible neural networks.”
+arXiv preprint
+arXiv:1907.02392.
+Battaglia, L., Carmona, C. U., Haines, R. A., Andersen Loake, M., Benskin, M., and
+Nicholls, G. K. (2025). “Supplement of Amortising Variational Bayesian Inference
+over prior hyperparameters with a Normalising Flow.” DOI: 10.1214/[provided by
+typesetter].
+Bellagente, M., Haußmann, M., Luchmann, M., and Plehn, T. (2022). “Understanding
+event-generation networks via uncertainties.” SciPost Physics, 13(1): 003.
+Bissiri, P. G., Holmes, C. C., and Walker, S. G. (2016). “A general framework for updat-
+ing belief distributions.” Journal of the Royal Statistical Society: Series B (Statistical
+Methodology), 78(5): 1103–1130.
+URL http://doi.wiley.com/10.1111/rssb.12158
+Bitzer, M., Meister, M., and Zimmer, C. (2023). “Amortized Inference for Gaussian
+Process Hyperparameters of Structured Kernels.”
+URL https://arxiv.org/abs/2306.09819
+Blei, D. M., Kucukelbir, A., and McAuliffe, J. D. (2017).
+“Variational inference: A
+review for statisticians.” Journal of the American statistical Association, 112(518):
+859–877.
+Box, G. E. P. (1976).
+“Science and Statistics.”
+Journal of the American Statistical
+Association, 71(356): 791–799.
+URL http://www.jstor.org/stable/2286841
+Carmona, C. U. and Nicholls, G. K. (2020). “Semi-Modular Inference: enhanced learning
+in multi-modular models by tempering the influence of components.” In Silvia, C.
+and Calandra, R. (eds.), Proceedings of the 23rd International Conference on Artificial
+Intelligence and Statistics, AISTATS 2020, 4226–4235. PMLR. ArXiv: 2003.06804.
+URL http://arxiv.org/abs/2003.06804
+— (2022). “Scalable Semi-Modular Inference with Variational Meta-Posteriors.” ArXiv:
+2204.00296.
+URL https://github.com/chriscarmona/modularbayes
+Chakraborty, A., Nott, D. J., Drovandi, C., Frazier, D. T., and Sisson, S. A. (2022).
+“Modularized Bayesian analyses and cutting feedback in likelihood-free inference.”
+ArXiv: 2203.09782.
+URL http://arxiv.org/abs/2203.09782
+Chakraborty, A., Nott, D. J., Drovandi, C. C., Frazier, D. T., and Sisson, S. A. (2023).
+“Modularized Bayesian analyses and cutting feedback in likelihood-free inference.”
+Statistics and Computing, 33(1): 33.
+
+=== PAGE 27 ===
+Battaglia et al.
+27
+Chang, P. E., Loka, N., Huang, D., Remes, U., Kaski, S., and Acerbi, L. (2024). “Amor-
+tized probabilistic conditioning for optimization, simulation and inference.” arXiv
+preprint arXiv:2410.15320.
+Chérief-Abdellatif, B.-E. and Alquier, P. (2020). “MMD-Bayes: Robust Bayesian esti-
+mation via maximum mean discrepancy.” In Symposium on Advances in Approximate
+Bayesian Inference, 1–21. PMLR.
+Cooper, A., Simpson, D., Kennedy, L., Forbes, C., and Vehtari, A. (2024).
+“Cross-
+Validatory Model Selection for Bayesian Autoregressions with Exogenous Regressors.”
+Bayesian Analysis, 1 – 25.
+URL https://doi.org/10.1214/23-BA1409
+Dayan, P. (2000). “Helmholtz machines and wake-sleep learning.” Handbook of Brain
+Theory and Neural Network. MIT Press, Cambridge, MA, 44(0): 1–12.
+Dellaporta, C., Knoblauch, J., Damoulas, T., and Briol, F.-X. (2022). “Robust Bayesian
+inference for simulator-based models via the MMD posterior bootstrap.” In Interna-
+tional Conference on Artificial Intelligence and Statistics, 943–970. PMLR.
+Depaoli, S., Winter, S. D., and Visser, M. (2020). “The importance of prior sensitiv-
+ity analysis in Bayesian statistics: demonstrations using an interactive Shiny App.”
+Frontiers in psychology, 11: 608045.
+Diggle, P. J., Moraga, P., Rowlingson, B., and Taylor, B. M. (2013). “Spatial and Spatio-
+Temporal Log-Gaussian Cox Processes: Extending the Geostatistical Paradigm.” Sta-
+tistical Science, 28(4). ArXiv:1312.6536 [stat].
+URL http://arxiv.org/abs/1312.6536
+Diggle, P. J. and Ribeiro, P. J. (2007). Model-based Geostatistics. Springer Series in
+Statistics. New York, NY: Springer.
+URL http://link.springer.com/10.1007/978-0-387-48536-2
+Diggle, P. J., Tawn, J. A., and Moyeed, R. A. (1998).
+“Model-based geostatistics.”
+Journal of the Royal Statistical Society: Series C (Applied Statistics), 47(3): 299–350.
+URL https://onlinelibrary.wiley.com/doi/abs/10.1111/1467-9876.00113
+Dinh, L., Sohl-Dickstein, J., and Bengio, S. (2016). “Density estimation using Real
+NVP.” In Proceedings of the 5th International Conference on Learning Representa-
+tions, ICLR 2017. ArXiv: 1605.08803.
+URL http://arxiv.org/abs/1605.08803
+Draxler, F., Schnörr, C., and Köthe, U. (2022). “Whitening convergence rate of coupling-
+based normalizing flows.” Advances in Neural Information Processing Systems, 35:
+37241–37253.
+Draxler, F., Sorrenson, P., Zimmermann, L., Rousselot, A., and Köthe, U. (2024a).
+“Free-form flows: Make any architecture a normalizing flow.” In International Con-
+ference on Artificial Intelligence and Statistics, 2197–2205. PMLR.
+Draxler, F., Wahl, S., Schnörr, C., and Köthe, U. (2024b).
+“On the universality of
+coupling-based normalizing flows.” arXiv preprint arXiv:2402.06578.
+
+=== PAGE 28 ===
+28
+Amortising over hyperparameters in GBI
+Durkan, C., Bekasov, A., Murray, I., and Papamakarios, G. (2019). “Neural Spline
+Flows.”
+In Proceedings of the 33rd Conference on Neural Information Processing
+Systems, NeurIPS 2019. ArXiv: 1906.04032.
+URL http://arxiv.org/abs/1906.04032
+Elsemüller, L., Olischläger, H., Schmitt, M., Bürkner, P.-C., Koethe, U., and Radev,
+S. T. (2024). “Sensitivity-Aware Amortized Bayesian Inference.” Transactions on
+Machine Learning Research.
+URL https://openreview.net/forum?id=Kxtpa9rvM0
+Fortuin, V. (2022). “Priors in bayesian deep learning: A review.” International Statistical
+Review, 90(3): 563–591.
+Frazier, D. T., Kelly, R., Drovandi, C., and Warne, D. J. (2024).
+“The Statis-
+tical Accuracy of Neural Posterior and Likelihood Estimation.”
+arXiv preprint
+arXiv:2411.12068.
+Frazier, D. T. and Nott, D. J. (2023). “Posterior risk of modular and semi-modular
+Bayesian inference.”
+URL https://arxiv.org/abs/2301.10911
+— (2024). “Cutting feedback and modularized analyses in generalized Bayesian infer-
+ence.” Bayesian Analysis, 1(1): 1–29.
+Ganguly, A., Jain, S., and Watchareeruetai, U. (2023). “Amortized variational inference:
+A systematic review.” Journal of Artificial Intelligence Research, 78: 167–215.
+Gao, R., Deistler, M., and Macke, J. H. (2023). “Generalized Bayesian Inference for
+Scientific Simulators via Amortized Cost Estimation.” In Thirty-seventh Conference
+on Neural Information Processing Systems.
+URL https://openreview.net/forum?id=ZARAiV25CW
+Gelman, A. and Yao, Y. (2020). “Holes in Bayesian statistics.” Journal of Physics G:
+Nuclear and Particle Physics, 48(1): 014002.
+Gershman, S. and Goodman, N. (2014). “Amortized inference in probabilistic reason-
+ing.”
+In Proceedings of the Annual Meeting of the Cognitive Science Society, vol-
+ume 36.
+URL https://escholarship.org/uc/item/34j1h7k5
+Giordano, R., Broderick, T., and Jordan, M. I. (2018).
+“Covariances, robustness,
+and variational Bayes.” Journal of Machine Learning Research, 19: 1–49. ArXiv:
+1709.02536.
+URL http://jmlr.org/papers/v19/17-670.html.
+Giordano, R., Liu, R., Jordan, M. I., and Broderick, T. (2022). “Evaluating Sensitivity
+to the Stick-Breaking Prior in Bayesian Nonparametrics.” Bayesian Analysis, -1(-1):
+1–67. Publisher: International Society for Bayesian Analysis.
+URL
+https://projecteuclid.org/journals/bayesian-analysis/
+advance-publication/Evaluating-Sensitivity-to-the-Stick-Breaking-Prior-in-Bayesian-Nonparame
+10.1214/22-BA1309.full
+
+=== PAGE 29 ===
+Battaglia et al.
+29
+Giordano, R., Stephenson, W., Liu, R., Jordan, M., and Broderick, T. (2019). “A swiss
+army infinitesimal jackknife.”
+In The 22nd International Conference on Artificial
+Intelligence and Statistics, 1139–1147. PMLR.
+Giorgi, E. and Diggle, P. J. (2015). “On the inverse geostatistical problem of inference
+on missing locations.” Spatial Statistics, 11: 35–44.
+URL
+https://www.sciencedirect.com/science/article/pii/
+S2211675314000608
+Glöckler, M., Deistler, M., and Macke, J. H. (2022). “Variational methods for simulation-
+based inference.” arXiv preprint arXiv:2203.04176.
+Golinski, A., Wood, F., and Rainforth, T. (2019). “Amortized Monte Carlo Integration.”
+In Chaudhuri, K. and Salakhutdinov, R. (eds.), Proceedings of the 36th International
+Conference on Machine Learning, volume 97 of Proceedings of Machine Learning
+Research, 2309–2318. PMLR.
+URL https://proceedings.mlr.press/v97/golinski19a.html
+Grünwald, P. and Ommen, T. v. (2017).
+“Inconsistency of Bayesian Inference for
+Misspecified Linear Models, and a Proposal for Repairing It.” Bayesian Analysis,
+12(4): 1069–1103. Publisher: International Society for Bayesian Analysis.
+URL
+https://projecteuclid.org/journals/bayesian-analysis/volume-12/
+issue-4/Inconsistency-of-Bayesian-Inference-for-Misspecified-Linear-Models-and-a/
+10.1214/17-BA1085.full
+Haines, R. A. (2016). “Simultaneous Reconstruction of Spatial Frequency Fields and
+Field Sample Locations.” PhD thesis, University of Oxford.
+URL http://arxiv.org/abs/1708.08719
+Ho, J., Jain, A., and Abbeel, P. (2020).
+“Denoising diffusion probabilistic models.”
+Advances in neural information processing systems, 33: 6840–6851.
+Holmes, C. C. and Walker, S. G. (2017). “Assigning a value to a power likelihood in a
+general Bayesian model.” Biometrika, 104(2): 497–503.
+Huang, C.-W., Krueger, D., Lacoste, A., and Courville, A. (2018). “Neural Autoregres-
+sive Flows.” In Dy, J. and Krause, A. (eds.), Proceedings of the 35th International
+Conference on Machine Learning, volume 80 of Proceedings of Machine Learning Re-
+search, 2078–2087. PMLR.
+URL https://proceedings.mlr.press/v80/huang18d.html
+Ishikawa, I., Teshima, T., Tojo, K., Oono, K., Ikeda, M., and Sugiyama, M. (2023).
+“Universal Approximation Property of Invertible Neural Networks.” Journal of Ma-
+chine Learning Research, 24(287): 1–68.
+URL http://jmlr.org/papers/v24/22-0384.html
+Jacob, P. E., Murray, L. M., Holmes, C. C., and Robert, C. P. (2017). “Better together?
+Statistical learning in models made of modules.” ArXiv: 1708.08719 Pages: 1-31.
+URL http://arxiv.org/abs/1708.08719
+Jaini, P., Selby, K. A., and Yu, Y. (2019). “Sum-of-squares polynomial flow.” In Inter-
+national Conference on Machine Learning, 3009–3018. PMLR.
+
+=== PAGE 30 ===
+30
+Amortising over hyperparameters in GBI
+Jerfel, G., Wang, S., Wong-Fannjiang, C., Heller, K. A., Ma, Y., and Jordan, M. I.
+(2021). “Variational refinement for importance sampling using the forward Kullback-
+Leibler divergence.” In de Campos, C. and Maathuis, M. H. (eds.), Proceedings of
+the Thirty-Seventh Conference on Uncertainty in Artificial Intelligence, volume 161
+of Proceedings of Machine Learning Research, 1819–1829. PMLR.
+URL https://proceedings.mlr.press/v161/jerfel21a.html
+Jewson, J. and Rossell, D. (2022). “General Bayesian loss function selection and the
+use of improper models.” Journal of the Royal Statistical Society Series B: Statistical
+Methodology, 84(5): 1640–1665.
+Jordan, M. I., Ghahramani, Z., Jaakkola, T. S., and Saul, L. K. (1999). “An introduction
+to variational methods for graphical models.” Machine learning, 37: 183–233.
+Kelly, R. P., Warne, D. J., Frazier, D. T., Nott, D. J., Gutmann, M. U., and Drovandi,
+C. (2025). “Simulation-based Bayesian inference under model misspecification.” arXiv
+preprint arXiv:2503.12315.
+Kingma, D. P. and Dhariwal, P. (2018). “Glow: Generative flow with invertible 1x1
+convolutions.” Advances in neural information processing systems, 31.
+Kingma, D. P., Salimans, T., Jozefowicz, R., Chen, X., Sutskever, I., and Welling, M.
+(2016). “Improved variational inference with inverse autoregressive flow.” Advances
+in neural information processing systems, 29.
+Kingma, D. P. and Welling, M. (2014). “Auto-encoding variational Bayes.” Internation
+Conference on Learning Representations.
+Kruse, J., Detommaso, G., Scheichl, R., and Köthe, U. (2021). “HINT: Hierarchical
+Invertible Neural Transport for Density Estimation and Bayesian Inference.” In Pro-
+ceedings of the 35th AAAI Conference on Artificial Intelligence (AAAI-21), volume 35
+of Proceedings of the 35th AAAI Conference on Artificial Intelligence (AAAI-21),
+8191–8199. Association for the Advancement of Artificial Intelligence (AAAI).
+Lee, J. E., Liu, S., and Nicholls, G. K. (2025). “Bayesian inference for the learning rate
+in Generalised Bayesian inference.”
+URL https://arxiv.org/abs/2506.12532
+Lipman, Y., Chen, R. T. Q., Ben-Hamu, H., Nickel, M., and Le, M. (2023). “Flow
+Matching for Generative Modeling.” In The Eleventh International Conference on
+Learning Representations.
+URL https://openreview.net/forum?id=PqvMRDCJT9t
+Liu, S., Sun, X., Ramadge, P. J., and Adams, R. P. (2020). “Task-agnostic amortized
+inference of gaussian process hyperparameters.” Advances in Neural Information Pro-
+cessing Systems, 33: 21440–21452.
+Liu, Y. and Goudie, R. J. B. (2022). “A General Framework for Cutting Feedback
+within Modularized Bayesian Inference.” ArXiv:2211.03274 [math, stat].
+URL http://arxiv.org/abs/2211.03274
+Lunn, D., Best, N., Spiegelhalter, D., Graham, G., and Neuenschwander, B. (2009).
+
+=== PAGE 31 ===
+Battaglia et al.
+31
+“Combining MCMC with ‘sequential’PKPD modelling.” Journal of Pharmacokinetics
+and Pharmacodynamics, 36: 19–38.
+Lyddon, S. P., Holmes, C., and Walker, S. (2019). “General Bayesian updating and the
+loss-likelihood bootstrap.” Biometrika, 106(2): 465–478.
+Margossian, C. C. and Blei, D. M. (2023). “Amortized Variational Inference: When and
+Why?”
+Matsubara, T., Knoblauch, J., Briol, F.-X., and Oates, C. J. (2022). “Robust generalised
+Bayesian inference for intractable likelihoods.” Journal of the Royal Statistical Society
+Series B: Statistical Methodology, 84(3): 997–1022.
+Maucort-Boulch, D., Franceschi, S., Plummer, M., and Group, I. H. P. S. S. (2008). “In-
+ternational correlation between human papillomavirus prevalence and cervical cancer
+incidence.” Cancer Epidemiology Biomarkers & Prevention, 17(3): 717–720.
+McIntosh, A., Samuels, M. L., Benskin, M., Laing, M., and Williamson, K. (1986). A
+linguistic atlas of late mediaeval English. Aberdeen University Press.
+McLatchie, Y., Fong, E., Frazier, D. T., and Knoblauch, J. (2024). “Predictive perfor-
+mance of power posteriors.” arXiv preprint arXiv:2408.08806.
+Meng, X.-L. (1994). “Multiple-Imputation Inferences with Uncongenial Sources of In-
+put.” Statistical Science, 9(4): 538 – 558.
+URL https://doi.org/10.1214/ss/1177010269
+Mikkola, P., Acerbi, L., and Klami, A. (2024). “Preferential Normalizing Flows.” arXiv
+preprint arXiv:2410.08710.
+Mittal, S., Bracher, N. L., Lajoie, G., Jaini, P., and Brubaker, M. (2025). “Amortized
+In-Context Bayesian Posterior Estimation.”
+URL https://arxiv.org/abs/2502.06601
+Nicholls, G. K., Lee, J. E., Wu, C.-H., and Carmona, C. U. (2022). “Valid belief up-
+dates for prequentially additive loss functions arising in Semi-Modular Inference.”
+ArXiv:2201.09706 [stat].
+URL http://arxiv.org/abs/2201.09706
+Nicholson, G., Blangiardo, M., Briers, M., Diggle, P. J., Fjelde, T. E., Ge, H., Goudie,
+R. J. B., Jersakova, R., King, R. E., Lehmann, B. C. L., Mallon, A.-M., Padellini, T.,
+Teh, Y. W., Holmes, C., and Richardson, S. (2022). “Interoperability of Statistical
+Models in Pandemic Preparedness: Principles and Reality.” Statistical Science, 37(2):
+183 – 206.
+URL https://doi.org/10.1214/22-STS854
+Pacchiardi, L., Khoo, S., and Dutta, R. (2024). “Generalized Bayesian likelihood-free
+inference.” Electronic Journal of Statistics, 18(2): 3628–3686.
+Papamakarios, G., Nalisnick, E., Rezende, D. J., Mohamed, S., and Lakshminarayanan,
+B. (2021). “Normalizing Flows for Probabilistic Modeling and Inference.” J. Mach.
+Learn. Res., 22(1).
+
+=== PAGE 32 ===
+32
+Amortising over hyperparameters in GBI
+Papamakarios, G., Pavlakou, T., and Murray, I. (2017). “Masked autoregressive flow
+for density estimation.” Advances in neural information processing systems, 30.
+Plummer, M. (2015). “Cuts in Bayesian graphical models.” Statistics and Computing,
+25(1): 37–43.
+URL http://link.springer.com/10.1007/s11222-014-9503-z
+Pompe, E. and Jacob, P. E. (2021).
+“Asymptotics of cut distributions and robust
+modular inference using Posterior Bootstrap.” arXiv preprint arXiv:2110.11149.
+Radev, S. T., Graw, F., Chen, S., Mutters, N. T., Eichel, V. M., Bärnighausen, T.,
+and Köthe, U. (2021). “OutbreakFlow: Model-based Bayesian inference of disease
+outbreak dynamics with invertible neural networks and its application to the COVID-
+19 pandemics in Germany.” PLoS computational biology, 17(10): e1009472.
+Radev, S. T., Mertens, U. K., Voss, A., Ardizzone, L., and Köthe, U. (2020). “BayesFlow:
+Learning complex stochastic models with invertible neural networks.” IEEE transac-
+tions on neural networks and learning systems, 33(4): 1452–1466.
+Radev, S. T., Schmitt, M., Pratz, V., Picchini, U., Köthe, U., and Bürkner, P.-C. (2023).
+“JANA: Jointly amortized neural approximation of complex Bayesian models.” In
+Uncertainty in Artificial Intelligence, 1695–1706. PMLR.
+Rezende, D. and Mohamed, S. (2015). “Variational inference with normalizing flows.”
+In International conference on machine learning, 1530–1538. PMLR.
+Robbins, H. (1956). “An Empirical Bayes Approach to Statistics.” In Proceedings of the
+Third Berkeley Symposium on Mathematical Statistics and Probability, 1954–1955,
+Vol. I, 157–163. Berkeley/Los Angeles: Univ. of California Press.
+Ruggeri, F., Insua, D. R., and Martín, J. (2005). “Robust bayesian analysis.” Handbook
+of statistics, 25: 623–667.
+Savitsky, T., Vannucci, M., and Sha, N. (2011). “Variable Selection for Nonparametric
+Gaussian Process Priors: Models and Computational Strategies.” Statistical Science,
+26(1).
+URL https://projecteuclid.org/journals/statistical-science/volume-26/
+issue-1/Variable-Selection-for-Nonparametric-Gaussian-Process-Priors--Models-and/
+10.1214/11-STS354.full
+Schmitt, M., Pratz, V., Köthe, U., Bürkner, P.-C., and Radev, S. (2024).
+“Consis-
+tency models for scalable and fast simulation-based inference.” Advances in Neural
+Information Processing Systems, 37: 126908–126945.
+Sharrock, L., Simons, J., Liu, S., and Beaumont, M. (2022). “Sequential neural score
+estimation: Likelihood-free inference with conditional score based diffusion models.”
+arXiv preprint arXiv:2210.04872.
+Siahkoohi, A., Rizzuti, G., Orozco, R., and Herrmann, F. J. (2023). “Reliable amortized
+variational inference with physics-based latent distribution correction.” Geophysics,
+88(3): R297–R322.
+
+=== PAGE 33 ===
+Battaglia et al.
+33
+Song, Y., Sohl-Dickstein, J., Kingma, D. P., Kumar, A., Ermon, S., and Poole, B. (2021).
+“Score-Based Generative Modeling through Stochastic Differential Equations.”
+In
+International Conference on Learning Representations.
+URL https://openreview.net/forum?id=PxTIG12RRHS
+Syring, N. and Martin, R. (2019).
+“Calibrating general posterior credible regions.”
+Biometrika, 106(2): 479–486.
+Tabak, E. G. and Turner, C. V. (2013). “A family of nonparametric density estimation
+algorithms.” Communications on Pure and Applied Mathematics, 66(2): 145–164.
+Tabak, E. G. and Vanden-Eijnden, E. (2010). “Density estimation by dual ascent of the
+log-likelihood.” Communications in Mathematical Sciences, 8(1): 217–233.
+Vehtari, A., Gelman, A., and Gabry, J. (2017). “Practical Bayesian model evaluation
+using leave-one-out cross-validation and WAIC.” Statistics and Computing, 27(5):
+1413–1432. ArXiv: 1507.04544 Publisher: Springer US ISBN: 1507.04544.
+URL http://link.springer.com/10.1007/s11222-016-9696-4
+von Krause, M., Radev, S. T., and Voss, A. (2022). “Mental speed is high until age 60
+as revealed by analysis of over a million participants.” Nature human behaviour, 6(5):
+700–708.
+Wainwright, M. J., Jordan, M. I., et al. (2008). “Graphical models, exponential families,
+and variational inference.” Foundations and Trends® in Machine Learning, 1(1–2):
+1–305.
+Watanabe, S. (2010). “Asymptotic equivalence of Bayes cross validation and widely
+applicable information criterion in singular learning theory.”
+Journal of machine
+learning research, 11(12).
+Wildberger, J., Dax, M., Buchholz, S., Green, S., Macke, J. H., and Schölkopf, B. (2023).
+“Flow matching for scalable simulation-based inference.” Advances in Neural Infor-
+mation Processing Systems, 36: 16837–16864.
+URL https://openreview.net/forum?id=D2cS6SoYlP
+Winter, S., Melikechi, O., and Dunson, D. B. (2023). “Sequential Gibbs Posteriors with
+Applications to Principal Component Analysis.” arXiv preprint arXiv:2310.12882.
+Wu, M., Choi, K., Goodman, N., and Ermon, S. (2020). “Meta-Amortized Variational
+Inference and Learning.” Proceedings of the AAAI Conference on Artificial Intelli-
+gence, 34(04): 6404–6412.
+URL https://ojs.aaai.org/index.php/AAAI/article/view/6111
+Wu, P.-S. and Martin, R. (2023). “A Comparison of Learning Rate Selection Methods
+in Generalized Bayesian Inference.” Bayesian Analysis, 18(1): 105 – 132.
+URL https://doi.org/10.1214/21-BA1302
+Yu, X., Nott, D. J., and Smith, M. S. (2023). “Variational Inference for Cutting Feedback
+in Misspecified Models.” Statistical Science, 38(3): 490 – 509.
+URL https://doi.org/10.1214/23-STS886
+
+=== PAGE 34 ===
+34
+Amortising over hyperparameters in GBI
+Zammit-Mangion, A., Sainsbury-Dale, M., and Huser, R. (2024). “Neural methods for
+amortized inference.” Annual Review of Statistics and Its Application, 12.
+
+=== PAGE 35 ===
+Battaglia et al.
+1
+Appendix A: Estimation of the SMI posterior
+In this section we add some further background on the estimation of SMI posteriors.
+MCMC targeting the SMI posterior in (7) is not straightforward as p(θ|δ, Y ; φ) has
+a marginal factor p(Y |δ; φ) in the denominator (which doesn’t cancels out as it does in
+the Bayes posterior in (6)). However, a form of nested MCMC can be used, targeting
+ppow(δ, ˜θ|Y, Z; ψ) and sampling p(θ|δ, Y ; φ) for each sampled δ. Carmona and Nicholls
+(2020) explain why this seemingly inefficient scheme is often quite practical, though
+it does suffer from “double asymptotics” and has the usual strengths and weaknesses
+of MCMC. While variants of MCMC have been proposed to address these issues for
+SMI-posteriors and cut-posteriors (Plummer, 2015; Jacob et al., 2020; Liu and Goudie,
+2022), better guarantees in terms of sample quality have often come at the expense of
+speed and scalability. We use a form of nested MCMC (Plummer, 2015) as ground truth
+in small problems, for comparison purposes.
+When we come to fit the variational approximation in (15) we seek a set of variational
+parameters λ∗maximising a utility that rewards for the variational approximation being
+close to the SMI-posterior at any value of the hyperparameters ψ. Following Carmona
+and Nicholls (2022), this must be done in two stages in order to stop the variational
+approximation from introducing uncontrolled information flow between modules. We
+first set λ∗
+1, λ∗
+3 to minimise the expectation over the KL divergence to the power-posterior
+λ∗
+1, λ∗
+3 = argmin
+(λ1,λ3)
+E
+ψ∼ρ
+
+DKL(q1(δ; λ1, ψ)q3(˜θ|δ; λ3, ψ)||ppow(δ, ˜θ|Y, Z; ψ)))
+
+(26)
+and then choose λ∗
+2 to minimise the KL divergence to the part of the posterior consti-
+tuting the analysis stage
+λ∗
+2 = argmin
+λ2
+E
+ψ∼ρ [DKL(q1(δ; λ∗
+1, ψ)q2(θ|δ; λ2, ψ)||p(θ|Y, δ; φ))]
+(27)
+These can be expanded to give the usual ELBO format maximisation target, using the
+reparameterisation trick and automatic differentiation.
+As Carmona and Nicholls (2022) show, this setup gives a variational approximation
+in which information from Y into δ is completely removed at η = 0, which exactly
+matches standard variational Bayes using q1(δ; λ1, φ)q2(θ; δ; λ2, φ) to target p(δ, θ|Y ; φ)
+at η = 1 and which approximates SMI at all η in the sense that q(θ, ˜θ, δ; λ, ψ) →
+psmi(ϕ, θ, ˜θ|Y, Z; ψ) in the limit that the variational family encompasses psmi. Each
+of the two optimisation stages fits a VMP by selecting λ1, λ2 and λ3 to maximise
+the A-ELBO in (10) and the discussion of its properties as a universal approximator
+in Section 4.2 carries over. The two-stage optimisation process set out above can be
+implemented in a single step by making use of the stop-gradient operator. We refer the
+reader to Carmona and Nicholls (2022) for further detail.
+
+=== PAGE 36 ===
+2
+Amortising over hyperparameters in GBI
+Appendix B: Additional experimental results on synthetic
+data and epidemiological data
+B.1
+Synthetic data
+In this Section we consider synthetic data and standard Bayesian inference with no
+model misspecification so the marginal likelihood p(Y |ψ) is a valid target for hyperpa-
+rameter selection. We fit the VMP q(θ; λ∗, ψ), estimating λ∗by taking bλ∗to maximise a
+sample based estimate of the A-ELBO in (10) and then estimate hyperparameters by
+choosing them to maximise the ELBO (a proxy for the marginal likelihood). We check
+estimated hyperparameters match true values. This is sanity check on a simple example
+but some of the things we learn carry over into the misspecified settings of interest to
+us in this paper.
+The data generating process for the random effects model is
+µj ∼N(m, s2)
+σj ∼IG(g1, g2), j = 1, . . . , J
+(28)
+Yij ∼N(µj, σj), i = 1, . . . , I.
+with hyperparameters ψ = (m, s2, g1, g2), true values ψT rue = (0, 1, 1.5, 0.5) and IG
+the Inverse Gamma distribution with shape g1 and scale g2. The posterior we target
+is p(θ|Y, ψ) with parameters µ = (µj)J
+j=1, σ = (σj)J
+j=1 and θ = (µ, σ). When I and
+J are large, hyperparameter estimation is “easy”: the hyperameters each control the
+distribution of J exchangeable parameters which are informed directly from the data.
+The VMP is trained by maximising the A-ELBO in (10) under the true generative
+model in (28). The hyperparameter distribution ρ used for amortisation were Normal(0,
+3) (for µ), Gamma(shape=2, scale=1) (for σ) and Gamma(0.5, 2) (for both g1 and
+g2). Once we have estimated λ∗we select hyperparameters by maximising the ELBO-
+estimator as a proxy for maximising the marginal likelihood p(Y | ψ). The ELBO is a
+good approximation to the marginal likelihood p(y | ψ) when the fitted VMP q(θ; bλ∗, ψ)
+is close to the target p(θ | Y, ψ). Rezende and Mohamed (2015) and later authors make
+a joint maximisation of the ELBO over ψ and λ to estimate λ∗and ψ∗. By contrast we
+amortise over ψ when we fit the VMP, we don’t immediately maximise.
+If we want a point estimate for ψ we use the fitted VMP to estimate the ELBO at
+any ψ-value,
+\
+ELBO( bλ∗, ψ) = 1
+N
+N
+X
+i=1
+log
+
+
+
+p(T(ϵ(i); bλ∗, ψ), Y | ψ)
+q(ϵ(i))
+det(JT (ϵ(i); bλ∗, ψ))
+
+−1
+
+
+
+(29)
+where ϵ(i) ∼q(·), i = 1, . . . , N are independent samples from the base distribution of
+the amortised flow. If the ELBO is our utility, then we set
+bψ∗= argmax
+ψ
+\
+ELBO( bλ∗, ψ).
+
+=== PAGE 37 ===
+Battaglia et al.
+3
+We consider a small dataset where I = 8 and J = 10 and a larger dataset where
+I = 50 and J = 50. Training loss and hyperparameter trace plots from the second-
+stage ψ-optimisation are shown in Figure 7 (small data set) and Figure 9 (large data
+set) of Section B.1.1. In Table 1 we give the hyperparameter values which maximise
+\
+ELBO(λ∗, ψ). For the large dataset these are very close to the true values. In Figures
+10 and 11 of Section B.1.1 we plot the posteriors we estimate for µ and σ on the large
+data set using three different methods: MCMC at the true values ψT rue (the oracle);
+the VP fitted at ψT rue; the VMP posterior at hyperparameters ψ∗estimated using
+the VMP. These are all essentially indistinguishable. On the small dataset, estimated
+hyperparameter values in Table 1 differ a bit more from true values and the difference
+in the reconstructed posteriors is visible in Figures 5, though slight. There is little
+under-dispersion (despite the reverse-KL) due to the relatively simple target and the
+expressive power of a normalising flow.
+True
+Estimated Optimum
+Value
+Small
+Large
+m
+0.0
+0.4
+0.01
+s
+1.0
+0.85
+0.98
+g1
+1.5
+1.05
+1.42
+g2
+0.5
+0.43
+0.5
+Table 1: True vs VMP-estimated optimal values for the synthetic dataset where I = 8
+and J = 10 (small dataset) and that where I = 50 and J = 50 (large dataset).
+(a) Posteriors for µi
+(b) Posteriors for σj
+Figure 5: Synthetic small dataset. Ground truth posteriors compared to VMP posteriors
+at selected hyperparameters. See Figures 10 and 11 for the large data set.
+
+=== PAGE 38 ===
+4
+Amortising over hyperparameters in GBI
+B.1.1 Additional information
+Figure 6 gives a graphical illustration for the data and data generating process of the
+small synthetic dataset. Figure 7 shows the ELBO and the traces for the four hyperpa-
+rameters. We can see that they converge to reasonable values, which we have seen to
+induce sensible posterior approximations in Figure 5.
+Figure 6: Synthetic data. Data generating process for dataset with I = 8 and J = 10.
+Figure 8 gives a graphical illustration for the data and data generating process of
+the large synthetic dataset. Figure 9 shows the ELBO and the traces for the four hyper-
+parameters. It is evident that they converge closely to the true values. The estimated
+posterior approximations are nearly indistinguishable from MCMC-derived posteriors
+(see Figures 10 and 11).
+B.2
+Epidemiological data
+B.2.1 Supplementary figure for Section 6.1.2: SMI with the VMP and amortised
+prior hyperparameters
+In this Section we give Figure 12 illustrating convergence of the optimisation of the
+ELPD over ψ described in Section 6.1.2. We also give a comparison against MCMC of
+the fitted VMP targeting the SMI-posterior in (7) for the case of the generative model
+in (21). We show the marginal posteriors for selected δ-parameters in Figure 13.
+
+=== PAGE 39 ===
+Battaglia et al.
+5
+Figure 7: Synthetic data. Training loss and trace plots for hyperparameter optimisation
+on smaller dataset at different inital values. The run achieving the lowest average loss
+over the last 20 iterations is highlighted in black. Hyperparameters were selected as the
+average values over the 20 last iterations corresponding to the highlighted loss.
+
+=== PAGE 40 ===
+6
+Amortising over hyperparameters in GBI
+Figure 8: Synthetic data. Data generating process for larger dataset with I = 50 and
+J = 50.
+Figure 9: Synthetic data. Training loss and trace plots for hyperparameter optimisation
+on larger dataset at different inital values. The run achieving the lowest average loss
+over the last 20 iterations is highlighted in black. Hyperparameters were selected as the
+average values over the 20 last iterations corresponding to the highlighted loss.
+
+=== PAGE 41 ===
+Battaglia et al.
+7
+Figure 10: Synthetic larger dataset. Ground truth µj posteriors compared to estimated
+µj posteriors at selected hyperparameters.
+
+=== PAGE 42 ===
+8
+Amortising over hyperparameters in GBI
+Figure 11: Synthetic larger dataset. Ground truth σj posteriors compared to estimated
+σj posteriors at selected hyperparameters.
+
+=== PAGE 43 ===
+Battaglia et al.
+9
+(a) Z module
+(b) Y module
+Figure 12: Epidemiological data in SMI setting of Section 6.1.2 in the main paper.
+LOOCV loss and trace plots for hyperparameter optimisation at different inital values.
+The run achieving the lowest average loss over the last 20 iterations is the highlighted
+dashed line in black. Hyperparameters were selected as the average values over the 20
+last iterations corresponding to the highlighted loss.
+(a) η = 0.87
+(b) η = 0.02
+Figure 13: Epidemiological data in SMI setting. Solid lines: densities for VMP samples
+for δ8 and δ10 at different prior hyperparameters; optimal prior hyperparameters in
+black. Blue dashed lines: MCMC samples at optimal prior hyperparameters.
+
+=== PAGE 44 ===
+10
+Amortising over hyperparameters in GBI
+Appendix C: The Linguistic Atlas of Late Mediaeval
+English (LALME) data
+We now describe the data in detail. See Section C.1 in the Supplementary Material for
+further background from the perspective of historical linguistics and Haines (2016) for
+exploration of these data from a statistical perspective.
+The Linguistic Atlas of Late Mediaeval English (LALME), originally published by
+McIntosh et al. (1986) and later revised and supplemented (Benskin et al., 2013),
+presents a corpus of lexico-grammatical data, consisting of 1044 completed lexico-
+grammatical survey questionnaires. Each such inventory represents the internally con-
+sistent usage of a text which, whether original or a copy, is on the evidence of its
+handwriting the work of a single scribe; each such inventory constitutes a linguistic
+profile (LP), and typically it identifies one and only one scribe (McIntosh, 1974, 1975;
+Benskin and Laing, 1981a). It should be emphasised that a dialect whether written
+or spoken may be identified as much by its combination of features shared with other
+dialects as by features that are found in that dialect alone, and a fortiori this is true
+of an idiolect, the usage of an individual. The LALME corpus is in the first instance a
+record of idiolects, probably no one of which is identical with any other, and is hence
+the basis of an “identikit” not only for local dialects, but for individual scribes.
+The Leeds Survey of Modern English Dialects (Orton and Dieth, 1962) could choose
+its three hundred survey points as more or less evenly spaced across the land, but a
+survey of the mediaeval language has to make the best of what it can find. The Atlas’s
+‘informants’ were its sample manuscripts, represented by 1044 linguistic profiles. Ideally
+the source material for a linguistic atlas would all be of the same date, so that its
+maps would be free of any chronological disruption. In practice, however, the language
+historian must use what material has survived, and for LALME to attain anything like
+the desired density and evenness of coverage, sources from within a date range of ca.
+1350 to ca. 1450 had to be accepted (McIntosh, 1963). Only towards the end of this
+period was a national written standard coming into being: LALME records the non-
+standard usage of individual scribes during the last hundred or so years when, in the
+main, written English was local or regional dialect as a matter of course. Largely the
+written language reflects variation in spoken language (scribes spelled as they spoke) but
+conventions of writing that are independent of speech may prove no less to be markers
+of local origin (Benskin, 1982). The fixed-format survey questionnaire underlying the
+LPs is designed to elicit data of both kinds.
+Large though it is, LALME’s corpus represents less than a fifth of the potential
+sources investigated; prominent among the disqualifications is mixed usage, whether a
+copyist’s rendering of an alien dialect, or an accommodation to regional or incipient
+national standard (Benskin and Laing, 1981a; Samuels, 1963, 1981; Benskin and Laing,
+1981a; Benskin, 2004a). Nearly all of LALME’s 1044 LPs belong within England, though
+its coverage by county is perforce still uneven; six are from within Wales, and eighteen
+from within Lowland Scotland (for which a separate and comprehensive atlas was later
+published, as Williamson (2008).
+Each category in the survey questionnaire is an item (loosely, a separate word
+
+=== PAGE 45 ===
+Battaglia et al.
+11
+or grammatical element, indicated by {}), which elicits the forms (loosely, different
+spellings, indicated below by ⟨⟩) functionally equivalent to that item. We elaborate these
+definitions in Section C.1. For example, the item {AGAINST} has 165 variant forms,
+including ⟨AGEINST⟩, ⟨AYEINST⟩, ⟨AGAINz⟩and ⟨TOYENST⟩(lower case letters are
+used for manuscript symbols, abbreviations and mediaeval letters now obsolete). A sin-
+gle item can have many forms, some as many as several hundred. The Atlas authors
+start with a list of items. They have P sample texts and take each text and go through
+each item in the list recording the forms of the item which appear in the text. Each text
+is then summarised by a record called a Linguistic Profile (LP) recording for each item
+the forms it contains.
+Denote by I = {1, 2, ..., I} the set of all item labels (distinct words and grammatical
+concepts) and for each item i ∈I let Fi = {1, 2, ..., Fi} give the set of forms it takes. For
+example if i ∈I is the item label for {AGAINST} then each of the forms listed above
+will have a corresponding label f ∈Fi. As explained below, we focus on I = 71 selected
+forms which we subject to re-registration in a linguistically informed coarsening process
+detailed below and in Section C.2. There are in all dϕ = PI
+i=1 Fi forms in these data. Let
+P = {1, 2, ..., P} give the set of profile labels. An observation yp,i,f = 1 indicates that
+form f of item i is present in the sample text summarised by profile p, and yp,i,f = 0 is
+observed otherwise. Let yp,i = (yp,i,f)f∈Fi and yp = (yp,i)i∈I, so that data yp ∈{0, 1}dϕ
+records the presence and absence of forms for the LP for the text with label p ∈P.
+The 1044 LPs are divided into two categories: anchor profiles and floating profiles.
+Anchor profiles are localised on the basis of non-linguistic evidence. In rare cases, a
+scribe can be identified and his biography is known, but most anchors are legal or
+administrative documents whose place of origin is explicitly stated, and which (though
+it is not a foregone conclusion) can be trusted at least provisionally to represent the
+local forms of language (Benskin, 2004b). McIntosh et al. (1986) deduce the location of
+floating profiles using a sequential method they call the fit-technique. For each form that
+appears in a floating profile, anchor profiles and previously located floating profiles are
+used to delimit the region in which this form was used. The unknown profile location
+should lie in the intersection of all such regions across all the forms that the floating
+profile displays. A profile that cannot be localised in this way is likely to represent
+a dialect mixture; in many cases such mixtures result from uneven copying from a
+text written in a dialect that is not the scribe’s own. (Benskin and Laing, 1981b) The
+localised float is then treated as an anchor and the process continued until all the floats
+are positioned. If someone wishes to locate a new text they treat it as the M + 1’st
+float and apply the same method. In one or two cases, anchors found after the Atlas
+was published have confirmed placings previously determined by ‘fit’.
+Statistical modelling of these data is challenging, as a given item can have hundreds
+of forms, and many of these may be rare. In order to treat this a coarsened version of
+the data was made. This coarsening is described in Section C.2. Forms with very similar
+spellings were merged according to linguistic criteria developed by the authors of the
+Atlas. The coarsened data contains, for the purpose of location estimation, most of the
+information in the original data, but is significantly less sparse. In this paper we analyse
+the coarsened data.
+
+=== PAGE 46 ===
+12
+Amortising over hyperparameters in GBI
+We focus on the rectangular area displayed in Figure 14, spanning 200 km east-
+west and 180 km north-south. The region contains N = 120 anchor profiles with labels
+A = {1, ..., N}. A further M = 247 floating profiles with labels ¯A = {N + 1, ..., NM}
+were assigned to this region using the fit-technique (so that P = 367 above). We are
+assuming the Atlas float-locations are sufficiently accurate for this purpose. Our analysis
+below supports this, so the selection rule and analysis results are at least consistent. The
+data XA, YA, Y ¯
+A and missing data X ¯
+A are now as defined in the introduction. There
+are in all dϕ = 741 forms in the coarsened data displayed in the region of interest. As
+an example of dialectal variation, in Section 15 we display the locations corresponding
+to usage of coarsened forms of the item {SUCH}.
+Our analysis of the Atlas data itself is a proof-of concept. It is clearly at least possible
+to give a statistical analysis automating the placement of new profiles and potentially
+replacing the fit-technique. We estimate and quantify uncertainty in the location of
+floating profiles given the anchor profiles. This is the same problem the Atlas authors
+faced. We get good agreement between the credible regions we estimate for floating
+profiles and the Atlas locations estimated using the fit-technique. Our approach is au-
+tomated, and provides well-calibrated uncertainty measures for location. The level of
+location precision achievable with these data has been in question and this is not easily
+quantified using the non-statistical fit-technique. Our analysis shows that location accu-
+racy of order twenty to forty kilometres is possible, underpinning the value of the Atlas.
+One application of the Atlas is to locate new floating profiles. We validate our method
+by treating anchors as if they were floating profiles and predicting their locations. This
+demonstrates the feasibility of locating new texts.
+C.1
+Further background on linguistic profiles
+The core of the Atlas comprises some 1044 taxonomic inventories, whose contents are
+the spellings elicited by a fixed-format survey questionnaire; a completed survey ques-
+tionnaire is a linguistic profile (‘LP’) for an individual scribe. In all, the forms of 623
+distinct items were recorded. The items were unevenly surveyed over space. Details of
+how the list of recorded items developed are recorded in the Atlas. It should perhaps be
+emphasised that the survey is not concerned with peculiar local vocabulary. The choice
+of an item was governed by two considerations: (a) it must be represented by at least
+two co-variant forms of philological interest, and (b) it must be in common use, with
+a good chance of appearing in whatever text might be available. Most items are hence
+commonplace vocabulary, like {THESE}, {SHE}, {WHICH}, {SHALL}, {IF}, {TO-
+GETHER}, and {TWO}. Grammatical inflexions are almost by definition of common
+occurrence; among those used in Atlas are the suffixes of the {present participle} (so
+⟨∼ING⟩, ⟨∼YnG⟩, ⟨∼AND⟩, ⟨∼END⟩, etc.) and the {noun plural} (so ⟨∼ES⟩, ⟨∼IS⟩,
+⟨∼US⟩, etc.). The Atlas is in the first instance a survey of written language: much of
+the variation it records corresponds to variation in the spoken language, but some of
+it, like that between ⟨∼YnG⟩and ⟨∼ING⟩, demonstrably does not. The idea that any
+given word in English should have one and only one spelling, even if its pronuncia-
+tion was a constant, was alien to perhaps the majority of scribes; spelling systems had
+their own generative logic, which could be developed in different ways. Although some
+
+=== PAGE 47 ===
+Battaglia et al.
+13
+scribes were very consistent, it is not unusual to find in the course of a long text that
+many words, perhaps even a majority, have several forms in either free or conditioned
+variation. Since the Atlas was intended as a research tool, all variants elicited by the
+questionnaire, regardless of their presumed significance for the spoken language, are
+separately recorded; transcribed from manuscript, they are represented in raw state so
+far as conversion into ASCII characters allows. The contents of the completed survey
+questionnaires are correspondingly prolific and diverse.
+C.2
+Data registration and coarsening
+The number of forms corresponding to a single item can be very large, commonly in
+the range of 100–200; notorious is {THROUGH}, for which the Atlas records over four
+hundred variants. After analysing this primary data, Haines (2016) adopted a coarsened
+version, in which the forms of an item under consideration were classified and treated
+as subsets. For experiments with multi-dimensional scaling as an alternative to the ‘fit’-
+technique (Benskin, 1988), a segmentation dictionary had been developed in course of
+making the Atlas. For each item, a template consisting of vowel and consonant segments
+was devised from which all of its variants could be generated. For example, the template
+for {THEM} is C1+V1+C2+V2+C3. These can be seen as slots into which particles
+can be dropped. In {THEM}, C1 can be null (in the forms ⟨AM⟩and ⟨EM⟩) or H (so
+⟨HAM⟩, ⟨HEM⟩, etc.) or TH (so ⟨THEM⟩, ⟨THAIM⟩, etc.) or the mediaeval ‘thorn’ (so
+⟨yEM⟩, ⟨yEIM⟩, etc.) or mediaeval ‘yogh’ (for which ⟨zAM⟩, ⟨zEOM⟩, etc.); V1 can be
+A, E, EE, EO, I, Y, O, OE, U, UE, EI, EY, AI, AIE, AY; C2 is usually M, but often
+abbreviated (so ⟨HEm⟩, ⟨THAm⟩, etc.), rarely MM (for example ⟨HEMM⟩) or mM (for
+example ⟨yAmME⟩), but can be S (seen in ⟨AS⟩, ⟨ES⟩, ⟨HIS⟩, etc.) or N (as ⟨HAN⟩);
+V2 is usually null, but may be E (as in ⟨THAIME⟩); C3 is usually null, but may beN (in
+⟨HEMEN⟩) or HYMEN⟩). These do not exhaust the possibilities for the 116 different
+forms (letters may be written superscript, as for example in ⟨HAAM⟩and ⟨YEM⟩), but
+are enough to demonstrate the principle. Via such a template, comparison of LPs in
+respect of them can be confined to a single segment, and the number of variants reduced
+to easily managed proportions by identifying different particles within a slot. Thus for
+C1, a binary contrast of H versus TH and its mediaeval equivalent ‘thorn’ includes most
+by far of the 116 variants and so removing the distinction between H and TH in C1 of
+{THEM} is a coarsening; the contrast is implicitly phonological, as is that between M
+(including abbreviated m) and S for C2. Philological judgement, by no means infallible,
+is called for at every stage, but such restrictions relieve the input data of what is likely
+to be a great deal of noise.
+Coarsening data is time consuming - so far 71 items have been coarsened. For present
+purposes, the area investigated was also confined.
+
+=== PAGE 48 ===
+14
+Amortising over hyperparameters in GBI
+C.3
+LALME model and further figures
+C.3.1 Additional background to the data and model
+Data yp at location xp is assumed to be generated conditional on the local value Φ(x)
+of a multi-dimensional latent spatial field Φ : X →[0, 1]dϕ, dϕ = PI
+i=1 Fi, and a set
+of other global parameters α. Each field component ϕi,f(xp) represents the probability
+of an item i to take a particular form f, under the constraint that PFi
+f=1 ϕi,f(xp) = 1
+∀i ∈I and ∀p ∈P.
+The proposed observational model for the binary yp,i,f’s takes yp,i,f = I(zp,i,f > 0),
+where zp,i,f is the Poisson number of times word/item i in spelling/form f is used in
+LP p, with zp,i,f ∼Poisson(µiϕi,f(xp)) assumed. Here µi represents the mean number
+of times item i is used across the corpus, while ϕi,f(xp) is the probability that LP p
+uses item i in form f, under the constraint PFi
+f=1 ϕi,f(xp) = 1. Selection of form f is
+just a multinomial thinning of an overall Poisson count. Noting that
+p(zp,i,f = 0|µi, ϕi,f(xp)) = e−µiϕi,f (xp)
+(30)
+and adding a parameter ζi ∈[0, 1] to allow for an observed zero inflation, we obtain
+p(YP|ζ, µ, Φ(XP)) =
+Y
+p∈P
+Y
+i∈I
+Fi
+Y
+f=1
+p(yp,i,f|ζi, µi, ϕi,f(xp))
+(31)
+=
+Y
+p∈P
+Y
+i∈I
+Fi
+Y
+f=1
+
+ζi(1 −yp,i,f)
+(32)
++ (1 −ζi)(1 −e−µiϕi,f (xp))yp,i,f (e−µiϕi,f (xp))1−yp,i,f
+
+The priors for item useage rates µi and zero inflation probability ζi are modelled as
+follows
+p(µ) =
+IY
+i=1
+p(µi) =
+IY
+i=1
+Gamma(a, b)
+(33)
+p(ζ) =
+IY
+i=1
+p(ζi) =
+IY
+i=1
+Uni(0, 1)
+(34)
+The number of spatial fields ϕi,f(xp) is large (741), and there is also anti-correlation
+across field values for item forms in each location (indicating a specific dialect preva-
+lence), and positive correlation among item forms across locations (induced by a shared
+dialect). To reduce the dimensionality of the problem and induce correlation across
+items and forms at a given location, we parametrise the fields as a (soft-maxed) linear
+combination of a small number of shared basis fields γb : X →R, b ∈B, B = {1, . . . , B},
+with B equal to 10, that only depend on location. To induce correlation across locations,
+
+=== PAGE 49 ===
+Battaglia et al.
+15
+the basis fields are modeled as Gaussian Processes (GPs) with a common exponential
+quadratic kernel k(·, ·) modeling spatial decay of correlation,
+ϕi,f(xp) =
+exp(γi,f(xp))
+P
+f ′∈Fi exp(γi,f ′(xp))
+γi,f(xp) = ai,f +
+B
+X
+b=1
+γb(xp)wi,f,b
+γb(xp) ∼GP(0, k(·, ·))
+b ∈B = {1, . . . , B}
+Finally, the priors for the weights, off-sets and floating locations themselves are repre-
+sented as
+p(XM) =
+Y
+p∈M
+Uni(xp ∈X)
+p(a) =
+IY
+i=1
+Fi
+Y
+f=2
+p(ai,f) =
+IY
+i=1
+Fi
+Y
+f=2
+Normal(0, σa)
+p(W) =
+B
+Y
+b=1
+IY
+i=1
+Fi
+Y
+f=1
+p(wi,f,b) =
+B
+Y
+b=1
+IY
+i=1
+Fi
+Y
+f=1
+Laplace(0, σw)
+Indicating all the global parameters with α = (µ, ζ, a, W), the joint distribution is
+p(YP, α, Γ(XP), XM)) ≡p(YP, α, Γ(XP), XM)
+(35)
+=p(YA|α, Γ(XA))
+(36)
+× p(YM|α, Γ(XM)))
+(37)
+× p(Γ(XA), Γ(XM)|XM)
+(38)
+× p(XM)p(α)
+(39)
+where for any set of profile labels C ⊆P, Γ(XC) = (Γb(XC)b∈B = (γb(xp))p∈C
+b∈B.
+For performing inference, we make use of some common approximations used in
+the GP-literature to circumvent the significant computational burdens coming with
+computing the joint distribution in Equation (39) exactly. This is because for each basis
+field b the joint distribution of Γb(XP) is a multivariate Gaussian with covariance matrix
+of dimension P × P, that will need to be inverted multiple times when targeting the
+posterior. We therefore target a sparse approximation of Equation (39) obtained via
+augmenting the prior with a set of U = 121 inducing points XU, obtained by taking the
+vertices of a 10 × 10 homogeneous grid of the region of interest (Titsias, 2009; Bonilla
+et al., 2019; Quiñonero-Candela and Rasmussen, 2005). Inducing values augment the
+prior specification and serve as global parameters that are particularly convenient for
+variational approximation (Hensman et al., 2013, 2015a).
+Given the basis fields at the inducing points, Γ(XU), Γ(XA) are treated as indepen-
+dent of Γ(XM) (clearly an approximation), and thus the prior on basis fields becomes
+p(Γ(XA), Γ(XM), Γ(XU)|XM) ≈p(Γ(XA)|Γ(XU))p(Γ(XM)|Γ(XU), XM)p(Γ(XU)),
+(40)
+
+=== PAGE 50 ===
+16
+Amortising over hyperparameters in GBI
+a product of multivariate Gaussians of lower dimension than P. Finally, we target a
+joint distribution integrated over Γ(XP) given Γ(XU) and XM, namely
+p(YP, α, Γ(XU), XM)) ≃
+Ep(Γ(XP|Γ(XU),XM)p(YP, α, Γ(XP), Γ(XU), XM)
+=
+Ep(Γ(XA|Γ(XU))p(YA|α, Γ(XA), Γ(XU))
+(41)
+×
+Ep(Γ(XM|Γ(XU),XM)p(YM|α, Γ(XM), Γ(XU), XM)
+×
+p(Γ(XU), XM, α)
+=
+p(YA|Γ(XU), α)p(YM|Γ(XU), α, XM)p(Γ(XU), XM, α) (42)
+The integration over Γ(XP) is common practice in variational work with Gaussian
+processes and is done to avoid fitting a joint distribution over field values Γ(XM) at
+random locations XM.
+In practice, we only ever need to evaluate the log-joint rather than the joint distri-
+bution and the expectations in (41) can be numerically unstable. We therefore make an
+additional approximation to compute the likelihoods for YA and YM, following Hensman
+et al. (2015b), replacing them with the following lower bounds,
+log p(YA|Γ(XU), α) ≥Ep(Γ(XA)|Γ(XU))[log p(YA|α, Γ(XA))]
+(43)
+log p(YM|Γ(XU), α, XM) ≥Ep(Γ(XM)|Γ(XU),XM)[log p(YM|α, Γ(XM))],
+(44)
+and these are estimated by averaging over joint samples Γ(XA) ∼p(·|Γ(XU)) and
+Γ(XM) ∼p(·|Γ(XU), XM). It follows that the joint distribution we target is
+log p(YP, α, Γ(XU), XM) ≃Ep(Γ(XM)|Γ(XU),XM)[log p(YM|α, Γ(XM))]
++ Ep(Γ(XA)|Γ(XU))[log p(YA|α, Γ(XA))]
++ log(p(Γ(XU), XM, α))
+(45)
+Anticipating the results, the model is misspecified. This manifests itself as a “conden-
+sation” behavior: when the number of items |I| and floating profiles |M| grows we cross
+a threshold where the posterior for the floating profiles concentrates onto the corners
+and boundaries of the region and the reconstructed float-locations XM contradict the
+Atlas values. If |I| and |M| are small, the posterior is well-behaved and the estimated
+float locations match Atlas values well. Model elaboration would be possible and may
+answer this issue. However, we can alternatively modify the inference and use SMI to
+carry out the analysis with all items and all floating profiles.
+C.3.2 Comparing the VMP to MCMC on a small dataset
+In this section we show that the VMP gives good quality posterior approximation in
+this setting. MCMC on the (Bayes/η = 1) posterior in (45) in Section C.3.1 of the
+Supplementary Material Battaglia et al. (2025) is manageable for small data sets only,
+so although we retain all |A| = 120 anchor profiles we keep just |M| = 10 floating profiles
+and 5 randomly chosen items (”vpp”, “vps13”, “against”, “then”, “which”) coming in
+dϕ = 89 forms. Retained profiles in M are selected so that their estimated locations
+cover X evenly.
+
+=== PAGE 51 ===
+Battaglia et al.
+17
+Parameter
+Dimension
+Full dataset
+Small dataset
+µ
+I
+71
+5
+ζ
+I
+71
+5
+a
+P fi
+741
+51
+W
+B P fi
+7,410
+510
+Γ(XU)
+BU
+1,210
+1,210
+Subtotal (global params)
+9,503
+1,781
+X ¯
+A
+2M
+494
+20
+Subtotal (with floating locations)
+9,997
+1,801
+Γ(XA)
+BN
+1,200
+1,200
+Γ(X ¯
+A)
+BM
+2,470
+100
+Total
+13,667
+3,101
+Table 2: LALME data: A summary of parameters and their dimensions.
+In this section we are demonstrating that the VMP accurately approximates Bayesian
+inference so we fix prior hyperparameters ψ in all analyses (see Section C.3.3 for detail),
+use MCMC to target (45) in Section C.3.1 and fit a VP to (45). We fit the VMP at all
+η-values (so ψ = {η}) and then evaluate the VMP at η = 1. We assign both VMP and
+VP the same hyperparameter tuning budget for the optimiser. The VMP should not be
+as accurate as the VP (the amortisation gap) so we wish to see how much we pay for
+amortising.
+We consider the joint and marginal posterior distributions of the 10 floating profiles.
+Table 3 gives Wasserstein Distances between the MCMC baseline the variational ap-
+proximations for these distributions. Both variational approximations show reasonable
+agreement to the MCMC output. The VP (fit at a single η) is more accurate than the
+VMP (a single approximaiton across all η). The amortisation gap is usually defined in
+terms of smaller ELBO values for amortised over non-amortised variational posteriors.
+However, this is the same phenomenon. It is the price we pay for amortising η. Figure
+16 gives a scatter-plot of MCMC samples, overlaid with the contours of the approxi-
+mating VMP-posterior (top row) and those of the VP (bottom row). We initially set
+up a VMP with the additive conditioner in mentioned at the end of Section 4.1. Per-
+formance is similar to our joint conditioner in (12) despite our joint conditioner having
+22500 less variational parameters. The VMP in (a) has comparable performance to a
+VP trained at η = 1 (b). For this small subset of the data, our estimated XM are in
+fair agreement with Atlas-estimated locations (red crosses are within contours, except
+profile 699, where the VMP is at least accurately fitting the true posterior).
+
+=== PAGE 52 ===
+18
+Amortising over hyperparameters in GBI
+VMP
+VP
+Joint WD
+0.45
+0.30
+WD
+0.09(.02)
+0.07(.01)
+Table 3: Distance between MCMC distribution and VI approximation for the 10 floating
+profiles. First row: Wasserstein Distance between joint distributions of locations. Second
+row: mean of Wasserstein Distances (WD) between marginals for individual profile
+loctions; parentheses give standard deviation across profiles.
+(a) VMP at η = 1
+(b) VP for η = 1
+Figure 16: LALME data in the Bayes setting, small data set of Section C.3.2. Scatter
+of MCMC samples for posterior locations of the 10 floating profiles, overlaid with the
+level sets of approximation with VMP (top row) and VP (bottom row). The red crosses
+give the Atlas estimates for the locations of these floating profiles.
+
+=== PAGE 53 ===
+Battaglia et al.
+19
+C.3.3 Additional information on comparison to MCMC on the small dataset
+The MCMC targets the standard Bayesian posterior as in Equation 43 after conditioning
+on YP. For training, we use a standard No U-Turn Sampler (NUTS) (Hoffman et al.,
+2014) implemented in BlackJAX (Cabezas et al., 2024). Convergence was checked by
+visual inspection of MCMC traces for a large number of parameters.
+For the variational models, we fix the prior hyperparameters to σw = 5, σa = 10, a =
+1, b = 0.5, σk = 0.2, ℓk = 0.3. When we fit the VMP to the full data, these values
+are in the region of hyperparameter values which give the best location prediction in
+terms of estimated PMSE on held out data (see Figure 3). We use Hyper-Parameter
+Optimisation to select the decay factor and peak value for the AdaBelief learning rate
+schedule (Zhuang et al., 2020). The target metric to minimise was the minimum achieved
+joint Wasserstein Distance to the MCMC distribution over the 10 floating profiles.
+Search was performed via 40 Bayesian Optimisation (BP) jobs (Snoek et al., 2012)
+implemented with the Weights and Biases software (Biewald, 2020).
+Figures 17 and 18 present additional plots on the performance of the the variational
+models with respect to MCMC on posterior inference for the ζi and µi parameters.
+(a) VP
+(b) VMP
+Figure 18: LALME small dataset. Comparison of MCMC to VI samples for ζ on the
+small dataset across VI models.
+
+=== PAGE 54 ===
+20
+Amortising over hyperparameters in GBI
+C.3.4 Additional information on inference on the full dataset
+Figure 19 shows the VMP posterior approximations for ten randomly chosen floating
+LPs at optimal prior hyperparameters and varying η. Once again, we observe that a
+moderately sized η value improves inference by concentrating the distribution around the
+region approximately assigned by the fitting technique, without introducing excessive
+dispersion.
+Figure 20 shows how the VP training loss (negative SMI-ELBO) of the fitted VP and
+VMP vary with η; let LV P (η, ψ) and LV MP (η, ψ) denote these losses; we might expect
+LV P (η; ψ) < LV MP (η; ψ) (an amortisation gap) as the “local” VP fits at fixed η, ψ while
+the VMP is one fit at all η, ψ. In this study prior hyperparameters σa = 5 and σw = 10
+were kept fixed and we amortise the VMP over ψ = (σk, ℓk) and η. Once the VMP is
+trained, we fix an η-value and minimise the PMSE over ψ at that η to get ψ∗
+η. This
+gives a point at (η, LV MP (η, ψ∗
+η)) on the VMP graph in Figure 20. The corresponding
+point (η, LV P (η, ψ∗
+η)) for the VP is obtained by fitting a VP at η, ψ∗
+η so the VP is fitted
+six times and the VMP once. We see that the amortisation gap is negligible. In fact,
+the VMP achieves a slightly smaller loss than the VP for some η values, likely given a
+training advantage due to hyperparameter smoothing in the optimisation routine that
+compensates for the theoretical gap between the two models.
+
+=== PAGE 55 ===
+Battaglia et al.
+21
+Figure 14: The locations of the anchor profiles (red) and the locations of the floating
+profiles estimated using the fit-technique (blue). LALME data: a map outlining the exact
+location of the 120 anchor linguistic profiles and the Atlas estimates for the location of
+the 247 floating linguistic profiles. The focus is on a a 200km × 180km region in central
+Great Britain. The Atlas contains many profiles located outside the highlighted region.
+
+=== PAGE 56 ===
+22
+Amortising over hyperparameters in GBI
+Figure 15: Linguistic Profile locations for four coarsened forms ⟨SWC⟩, ⟨SIC⟩,
+⟨SWILC⟩and ⟨SLIK⟩of the item {SUCH}. These coarsened forms correspond to groups
+of forms in the uncoarsened data, so for example the form ⟨SUCH⟩itself is coarsened to
+the group of ⟨SWC⟩. Anchor profiles are marked with blue circles, while floating profiles
+locations produced by the fit-technique are shown in orange.
+(a) VP
+(b) VMP
+Figure 17: LALME small dataset. Comparison of MCMC to VI samples for µ on the
+small dataset across models.
+
+=== PAGE 57 ===
+Battaglia et al.
+23
+(a) η = 0.0
+(b) η = 0.42
+(c) η = 1.0
+Figure 19: LALME data. VMP posterior approximations 10 floating LPs at optimal
+σa = 5, σw = 10, σk = 0.4, ℓk = 0.2. Red crosses show fit-technique locations.
+
+=== PAGE 58 ===
+24
+Amortising over hyperparameters in GBI
+Figure 20: LALME data. Amortisation gap. Mean and 2-σ confidence interval for VMP
+and VP at different η values. The VMP line interpolates between the training loss values
+obtained by evaluating the negative SMI-ELBO at samples of a single trained VMP at
+different η. Negative SMI-ELBO values for the VP are obtained by refitting a different
+VP at each η value. At any given η, (σk, ℓk) set to the optimal values obtained by
+minimising the PMSE obtained from VMP samples at that η. σa = 5 and σw = 10 for
+any η.
+
+=== PAGE 59 ===
+Battaglia et al.
+25
+Appendix D: Architecture, hyperparameters and runtime
+The training of the VMP (and of the VP) utilises a variational family leveraging Neural
+Spline Flows as described in Durkan et al. (2019), stacking transforms with spline
+transformers and coupling conditioners. The VMP conditioners take as additional inputs
+ρ-samples for the hyperparameters of interest. We train the variational objective with
+an Adabelief optimiser (Zhuang et al., 2020) with a learning rate schedule. Table 4
+presents the hyperparameters used for the algorithms in the different experiments. Table
+5 reports the runtime and number of iterations for a single run of each algorithm,
+additionally comparing to MCMC where relevant. The VMP and VP have comparable
+runtimes per iteration. However, the VMP’s key advantage is that it requires only a
+single run to perform a comprehensive sensitivity analysis over the targeted inference
+hyperparameters. In contrast, the VP demands multiple runs to accomplish the same
+task, significantly increasing its overall computational cost.
+The experiment infrastructure relies on modifications of the ModularBayes package
+for SMI (Carmona and Nicholls, 2022), and builds upon Distrax (DeepMind et al., 2020),
+a Python package implementing Normalising Flows in JAX (Bradbury et al., 2018).
+JAX is an open-source numerical computing library that extends NumPy functionality
+with automatic differentiation and GPU/TPU support, designed for high-performance
+machine learning research. All experiments were run on a Google Cloud Virtual Machine
+equipped with a v2 TPU with 8 cores, kindly provided by Google at no cost through
+the TPU Research Cloud (TRC) program.
+Table 4: Hyperparameters for flow training.
+Knots
+Flow
+NN
+NN
+LR peak
+LR decay
+Experiment
+Algorithm
+Layers
+Width
+Depth
+value
+rate
+10
+4
+5
+3
+3e-3
+0.5
+Synthetic
+Synthetic
+Epidemiology Bayes
+Epidemiology SMI
+VMP
+VP
+VMP
+VMP
+10
+8
+30
+5
+0.13
+6.4e-3
+LP small
+VMP
+10
+8
+30
+5
+0.01
+0.19
+LP small
+VP
+10
+6
+30
+5
+3e-4
+0.6
+LP all
+LP all
+VMP
+VP
+
+=== PAGE 60 ===
+26
+Amortising over hyperparameters in GBI
+Table 5: Runtime and iterations for model training.
+Experiment
+Algorithm
+Runtime
+Iterations
+Synthetic small
+VMP
+10m 26s
+50,000
+Synthetic small
+VP
+10m 48s
+50,000
+Synthetic small
+MCMC
+1m 3s
+10,000
+Synthetic large
+VMP
+16m 18s
+50,000
+Synthetic large
+VP
+16m 10s
+50,000
+Synthetic large
+MCMC
+29s
+10,000
+Epidemiology Bayes
+VMP
+13m 40s
+50,000
+Epidemiology Bayes
+MCMC
+2m 12s
+10,000
+Epidemiology SMI
+VMP
+14m 3s
+50,000
+Epidemiology SMI
+MCMC
+5m 8s
+10,000
+LP small
+VMP
+2h 5m 6s
+200,000
+LP small
+VP
+2h 14m 40s
+200,000
+LP small
+MCMC
+12h 21m 40s
+50,000
+LP all
+VMP
+2h 58m 40s
+100,000
+LP all
+VP
+2h 58m 49s
+100,000
+References
+Battaglia, L., Carmona, C. U., Haines, R. A., Andersen Loake, M., Benskin, M., and
+Nicholls, G. K. (2025). “Supplement of Amortising Variational Bayesian Inference
+over prior hyperparameters with a Normalising Flow.” DOI: 10.1214/[provided by
+typesetter].
+Benskin, M. (1982). “The letter <þ> and <y> in later middle English, and some related
+matters.” Journal of the Society of Archivists, 7(1): 13–30. Publisher: Routledge.
+URL https://doi.org/10.1080/00379818209514199
+— (1988). “The numerical classification of languages, and dialect maps for the past.” In
+Reenen, P. v. and Reenen-Stein, K. v. (eds.), Distributions spatiales et temporelles,
+constellations des manuscrits/Spatial and Temporal Distributions, Manuscript Con-
+stellations: Etudes de variation linguistiques offertes à Anthonij Dees à l’occasion de
+son 60ème anniversaire / Studies in language variation offered to Anthonij Dees on
+the occasion of his 60th birthday. John Benjamins Publishing Company.
+URL https://benjamins.com/catalog/z.37.07ben
+— (2004a).
+“Chancery standard.”
+Amsterdam studies in the theory and history of
+linguistic science, Series 4, 252: 1–40.
+— (2004b). “Chancery Standard.” In Kay, C., Hough, C., and Wotherspoon, I. (eds.),
+New Perspectives on English Historical Linguistics Volume II: Lexis and Transmis-
+sion, Current Issues in Linguistic Theory, 21–26. Amsterdam/Philadelphia: John Ben-
+jamins Publishing Company.
+URL https://benjamins.com/catalog/cilt.252.03ben
+Benskin, M. and Laing, M. (1981a). “Translations and mischsprachen in Middle English
+manuscripts.” In So meny people longages and tonges: Philological essays in Scots and
+mediaeval English presented to Angus McIntosh, 55–106. University of Edinburgh.
+— (1981b). “Translations and Mischsprachen in Middle English Manuscripts.” In So
+
+=== PAGE 61 ===
+Battaglia et al.
+27
+meny people longages and tonges: philological essays in Scots and mediaeval English
+presented to Angus McIntosh, 55–106. University of Edinburgh. ISBN: 0950693820.
+URL
+https://www.research.ed.ac.uk/en/publications/
+translations-and-mischsprachen-in-middle-english-manuscripts
+Benskin,
+M.,
+Laing,
+M.,
+Karaiskos,
+V.,
+and
+Williamson,
+K.
+(2013).
+“An
+Electronic
+Version
+of
+A
+Linguistic
+Atlas
+of
+Late
+Mediaeval.”
+Url:
+https://www.lel.ed.ac.uk/ihd/elalme/elalme.html.
+URL https://www.lel.ed.ac.uk/ihd/elalme/elalme.html
+Biewald, L. (2020). “Experiment Tracking with Weights and Biases.” Software available
+from wandb.com.
+URL https://www.wandb.com/
+Bonilla, E. V., Krauth, K., and Dezfouli, A. (2019). “Generic inference in latent Gaussian
+process models.” Journal of Machine Learning Research, 20. ArXiv: 1609.00577.
+URL http://arxiv.org/abs/1609.00577
+Bradbury, J., Frostig, R., Hawkins, P., Johnson, M. J., Leary, C., Maclaurin, D., Necula,
+G., Paszke, A., VanderPlas, J., Wanderman-Milne, S., and Zhang, Q. (2018). “JAX:
+composable transformations of Python+NumPy programs.”
+URL http://github.com/jax-ml/jax
+Cabezas, A., Corenflos, A., Lao, J., and Louf, R. (2024).
+“BlackJAX: Composable
+Bayesian inference in JAX.”
+Carmona, C. U. and Nicholls, G. K. (2020). “Semi-Modular Inference: enhanced learning
+in multi-modular models by tempering the influence of components.” In Silvia, C.
+and Calandra, R. (eds.), Proceedings of the 23rd International Conference on Artificial
+Intelligence and Statistics, AISTATS 2020, 4226–4235. PMLR. ArXiv: 2003.06804.
+URL http://arxiv.org/abs/2003.06804
+— (2022). “Scalable Semi-Modular Inference with Variational Meta-Posteriors.” ArXiv:
+2204.00296.
+URL https://github.com/chriscarmona/modularbayes
+DeepMind, Babuschkin, I., Baumli, K., Bell, A., Bhupatiraju, S., Bruce, J., Buchlovsky,
+P., Budden, D., Cai, T., Clark, A., Danihelka, I., Dedieu, A., Fantacci, C., Godwin, J.,
+Jones, C., Hemsley, R., Hennigan, T., Hessel, M., Hou, S., Kapturowski, S., Keck, T.,
+Kemaev, I., King, M., Kunesch, M., Martens, L., Merzic, H., Mikulik, V., Norman, T.,
+Papamakarios, G., Quan, J., Ring, R., Ruiz, F., Sanchez, A., Sartran, L., Schneider,
+R., Sezener, E., Spencer, S., Srinivasan, S., Stanojević, M., Stokowiec, W., Wang, L.,
+Zhou, G., and Viola, F. (2020). “The DeepMind JAX Ecosystem.”
+URL http://github.com/deepmind
+Durkan, C., Bekasov, A., Murray, I., and Papamakarios, G. (2019). “Neural Spline
+Flows.”
+In Proceedings of the 33rd Conference on Neural Information Processing
+Systems, NeurIPS 2019. ArXiv: 1906.04032.
+URL http://arxiv.org/abs/1906.04032
+
+=== PAGE 62 ===
+28
+Amortising over hyperparameters in GBI
+Haines, R. A. (2016). “Simultaneous Reconstruction of Spatial Frequency Fields and
+Field Sample Locations.” Ph.D. thesis, University of Oxford.
+Hensman, J., Fusi, N., and Lawrence, N. D. (2013). “Gaussian Processes for Big Data.”
+In Proceedings of the 29th Conference, of Uncertainty in Artificial Intelligence, UAI
+2013, 282–290. ArXiv: 1309.6835.
+URL http://arxiv.org/abs/1309.6835
+Hensman, J., Matthews, A., and Ghahramani, Z. (2015a). “Scalable Variational Gaus-
+sian Process Classification.” In Proceedings of the 18th International Conference on
+Artificial Intelligence and Statistics, AISTATS 2015. ArXiv: 1411.2005.
+URL http://arxiv.org/abs/1411.2005
+— (2015b). “Scalable variational Gaussian process classification.” In Artificial Intelli-
+gence and Statistics, 351–360. PMLR.
+Hoffman, M. D., Gelman, A., et al. (2014). “The No-U-Turn sampler: adaptively setting
+path lengths in Hamiltonian Monte Carlo.” J. Mach. Learn. Res., 15(1): 1593–1623.
+Jacob, P. E., O’Leary, J., and Atchadé, Y. F. (2020). “Unbiased Markov Chain Monte
+Carlo Methods with Couplings.” Journal of the Royal Statistical Society Series B:
+Statistical Methodology, 82(3): 543–600.
+URL https://doi.org/10.1111/rssb.12336
+Liu, Y. and Goudie, R. J. B. (2022).
+“Stochastic approximation cut algorithm for
+inference in modularized Bayesian models.” Statistics and Computing, 32(1): 7. ArXiv:
+2006.01584.
+URL http://arxiv.org/abs/2006.01584
+McIntosh, A. (1963). “A new approach to Middle English dialectology.” English Studies,
+44(1-6): 1–11. Publisher: Routledge.
+URL https://doi.org/10.1080/00138386308597152
+— (1974). “Towards an inventory of Middle English scribes.” Neuphilologische Mit-
+teilungen, 75: 602–624. Reprinted in Middle English Dialectology: Essays on some
+Principles and Problems, ed. M. Laing (Aberdeen: Aberdeen University Press, 1989),
+pp. 46–63.
+— (1975). “Scribal profiles from Middle English texts.” Neuphilologische Mitteilungen,
+76: 218–235. Reprinted in Middle English Dialectology: Essays on some Principles
+and Problems, ed. M. Laing (Aberdeen: Aberdeen University Press, 1989), pp. 32–45.
+McIntosh, A., Samuels, M. L., and Benskin, M. (1986).
+A Linguistic Atlas of Late
+Mediaeval English. Aberdeen: Aberdeen University Press.
+Orton, H. and Dieth, E. (1962). Survey of English Dialects. University of Leeds. Google-
+Books-ID: FqrJzgEACAAJ.
+Plummer, M. (2015). “Cuts in Bayesian graphical models.” Statistics and Computing,
+25(1): 37–43.
+URL http://link.springer.com/10.1007/s11222-014-9503-z
+
+=== PAGE 63 ===
+Battaglia et al.
+29
+Quiñonero-Candela, J. and Rasmussen, C. E. (2005). “A unifying view of sparse ap-
+proximate Gaussian process regression.” Journal of Machine Learning Research, 6:
+1939–1959.
+Rezende, D. and Mohamed, S. (2015). “Variational inference with normalizing flows.”
+In International conference on machine learning, 1530–1538. PMLR.
+Samuels, M. L. (1963). “Some applications of Middle English dialectology.” English
+Studies, 44: 81–94. Reprinted in Middle English Dialectology: Essays on some Prin-
+ciples and Problems, ed. M. Laing (Aberdeen: Aberdeen University Press, 1989), pp.
+64–80.
+— (1981). “Spelling and dialect in the late- and post-Middle English periods.” In Ben-
+skin, M. and Samuels, M. L. (eds.), So meny people longages and tonges: Philological
+essays in Scots and Middle English presented to Angus McIntosh, 43–54. Edinburgh:
+the editors.
+Snoek, J., Larochelle, H., and Adams, R. P. (2012). “Practical Bayesian Optimization
+of Machine Learning Algorithms.”
+In Advances in Neural Information Processing
+Systems, volume 25. Curran Associates, Inc.
+URL https://papers.nips.cc/paper/2012/hash/05311655a15b75fab86956663e1819cd-Abstract.
+html
+Titsias, M. (2009). “Variational Learning of Inducing Variables in Sparse Gaussian Pro-
+cesses.” In van Dyk, D. and Welling, M. (eds.), Proceedings of the 12th International
+Conference on Artificial Intelligence and Statistics, AISTATS 2009, volume 5, 567–
+574. Hilton Clearwater Beach Resort, Clearwater Beach, Florida USA: PMLR. Series
+Title: Proceedings of Machine Learning Research.
+URL http://proceedings.mlr.press/v5/titsias09a.html
+Williamson, K. (2008). “A Linguistic Atlas of Older Scots, 1380–1500.” http://www.
+lel.ed.ac.uk/ihd/laos1/laos1.html. Online resource.
+Zhuang, J., Tang, T., Ding, Y., Tatikonda, S., Dvornek, N., Papademetris, X., and
+Duncan, J. S. (2020).
+“AdaBelief Optimizer: Adapting Stepsizes by the Belief in
+Observed Gradients.” ArXiv:2010.07468 [cs, stat].
+URL http://arxiv.org/abs/2010.07468
+.

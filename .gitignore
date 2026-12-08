@@ -11,6 +11,7 @@ build/
 
 # Large temporary downloads & archives
 scratch/pdfs/
+bayesian-ml-research/sources/pdfs/
 *.zip
 
 # Secrets & credentials (never commit)

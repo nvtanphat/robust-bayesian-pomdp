@@ -1,0 +1,2256 @@
+=== PAGE 1 ===
+Robust Amortized Simulation-Based Inference via
+Learned Error Models
+Matthew O’Callaghan
+Institute of Astronomy (IoA), University of Cambridge
+Center for Astrophysics | Harvard & Smithsonian
+matthew.ocallaghan@cfa.harvard.edu
+Kaisey S. Mandel
+IoA, University of Cambridge
+Statistical Laboratory, University of Cambridge
+Kavli Institute for Cosmology, University of Cambridge
+Gerry Gilmore
+IoA, University of Cambridge
+Institute of Astrophysics, FORTH
+Abstract
+Recent advances in neural density estimation have enabled amortized Bayesian
+inference for complex stochastic simulators. However, these methods rely on
+simulators accurately reflecting the true data-generating process and can degrade
+significantly under model misspecification. We consider the setting where multiple
+unlabeled observations are available and introduce robust variational neural pos-
+terior estimation (RVNP), an amortized Bayesian inference method that uses an
+importance-weighted autoencoder to jointly learn a misspecification-robust poste-
+rior proxy and an explicit error model that captures the simulation-to-reality gap.
+Our results show that RVNP can recover robust posterior inference in a data-driven
+and interpretable manner, outperforming previous methods on multiple metrics
+across misspecified benchmarks.
+1
+Introduction
+Stochastic simulation models are widely used in the natural sciences and engineering to approximate
+complex real-world data-generating processes (DGPs). Often, the conditional density p(x | θ)
+associated with a stochastic simulator is not available in closed form, rendering traditional Bayesian
+inference methods infeasible. Simulation-based inference (SBI) [12], also known as likelihood-
+free inference, aims to recover the posterior distribution p(θ | xobs) for such intractable models.
+Advances in probabilistic machine learning have allowed neural SBI methods to be developed that
+can be amortized over many observations. Neural SBI has been adopted in fields such as astronomy
+[38, 41], particle physics [54], cosmology [32, 59], and neuroscience [40, 22]. However, recent
+work has shown that these methods can produce overconfident posterior approximations [24] and
+degrade substantially when the true data-generating distribution p∗(x) does not belong to the family
+of distributions defined by the model, known as model misspecification [7, 53, 51, 17, 30], fueling
+concern for their use in real-world applications.
+Misspecification in neural SBI is often addressed through a divergence-based discrepancy ϵ =
+D(p∗(x), psim(x)) — known as the simulation-to-reality gap — between the true data-generating
+distribution p∗(x) and the prior predictive distribution induced by the simulator, psim(x) =
+Ep(θ)[p(x | θ)], where p(θ) is the prior distribution [51, 14, 37]. Many of the early approaches
+addressed misspecification in the non-amortized case by accounting for related divergence-based dis-
+crepancies using single datasets [56, 25, 29]. Estimating ϵ from a set of observations xobs = {xi}n
+i=1
+depends on the empirical density ˆp∗(x) = 1
+n
+Pn
+i=1 δxi(x) reliably approximating the true distri-
+40th Conference on Neural Information Processing Systems (NeurIPS 2026).
+arXiv:2509.05724v4  [stat.ML]  12 Nov 2026
+
+=== PAGE 2 ===
+Figure 1: RVNP training and inference workflow. A simulator likelihood and posterior are
+pretrained on simulated pairs. The error model and posterior are then fitted jointly using unlabeled
+observations, followed by posterior fine-tuning with the learned correction fixed.
+bution p∗(x). However, in the non-amortized case, a single observation will only provide weak
+information about ϵ, mostly relying on the inference observation appearing out-of-distribution (OOD)
+relative to the simulator prior predictive samples. In amortized SBI — where we have multiple
+observations — the empirical density ˆp∗(x) provides a more reliable approximation to p∗(x) [55,
+Sec. 19.2, p. 269], and thus a better estimation of ϵ. This motivates methods that use a set of real,
+unlabeled observations to constrain the true DGP and recover better posterior approximations.
+Existing robust SBI approaches face challenges in misspecification-robust and interpretable amortized
+inference. In particular, existing error-modeling and correction-parameter approaches [16, 56, 29]
+scale poorly to amortized SBI due to their reliance on Markov Chain Monte Carlo (MCMC) sampling
+or fixed, pre-defined error models [30]. Robust summary statistics using unsupervised domain
+adaptation (UDA) [28] and regularization techniques [25] scale more favorably to amortized SBI
+[14, 37], but they may come at the expense of a non-Bayesian interpretation of the domain-adaptation
+hyperparameters, limited interpretability of how the domain adaptation closes the simulation-to-
+reality gap [14], and unclear trade-offs between domain adaptation and the inference algorithm [9].
+Generalized Bayesian inference methods [18, 42] can offer a partially amortized approach, but still
+rely on a sampling step and deviate from a standard likelihood-based posterior update. Fitting the
+simulation-to-reality gap requires an inductive bias to determine how distributional shifts between
+observed and simulated data are treated. This is particularly important when misspecification occurs
+within the support of the simulator, where model errors may still produce summary statistics that
+appear in-distribution (ID) relative to simulated data [51, 57, 14]. Recently, methods have emerged
+which incorporate small calibration sets from the true distribution to adapt the misspecified posterior
+distribution [57]. However, the existence of such a set is a strong assumption that is often not met in
+practice. Combining the scalability of amortized methods with the interpretability of error-model and
+correction-parameter approaches is an unaddressed research avenue that we investigate in this paper.
+Contributions: We propose robust variational neural posterior estimation (RVNP, see Figure 1 for an
+overview), an amortized Bayesian inference method for misspecified simulators that integrates neural
+posterior estimation with explicit error modeling. RVNP pre-trains a simulator likelihood, introduces
+a flexible error model, and optimizes an importance-weighted autoencoder (IWAE) objective [6]
+to maximize the evidence of observed data under the variational posterior qϕ(θ | xobs). This
+formulation leverages unlabeled observations to fit the simulation-to-reality gap with an adopted
+error-model family, and does not rely on calibration datasets [57], manually tuned trade-offs between
+posterior accuracy and domain adaptation [25, 14], or a loss of amortization [56, 25, 29]. To our
+knowledge, RVNP is the first amortized variational inference approach that uses error modeling
+2
+
+=== PAGE 3 ===
+to explicitly address misspecification in simulation-based inference, and the first to employ IWAE
+objectives in this setting. Empirically, RVNP improves posterior calibration across misspecified
+benchmark tasks while simultaneously refining the underlying generative forward model.
+In Section 2, we review the relevant SBI and misspecification background. Section 3 introduces RVNP,
+Section 4 evaluates it empirically, and Section 5 discusses related work, limitations, and conclusions.
+Furthermore, Appendix E studies robustness versus the number of observations and additional
+ablations, while Appendix D evaluates the well-specified setting. Additional implementation details
+are provided in Appendix A.
+2
+Background
+2.1
+Simulation-based Inference
+Classical approaches to SBI such as approximate Bayesian computation (ABC) [50, 2] and Bayesian
+synthetic likelihood (BSL) [47] perform inference separately for each observation, often requiring
+many calls to the simulator. However, advances in neural conditional density estimation have enabled
+neural SBI methods that use simulated pairs (θ, x) ∼p(θ)p(x | θ) to learn reusable, amortized
+inference networks. Neural posterior estimation (NPE) [43] trains a conditional density estimator
+qϕ(θ| x) by minimizing
+LNPE(ϕ) := −Ep(θ)p(x|θ) [log qϕ(θ| x)]
+(1)
+with respect to ϕ. Minimizing the NPE objective is equivalent, up to a constant, to minimizing
+the expected forward Kullback-Leibler (KL) divergence between the simulator posterior and its
+approximation, with the expectation taken over the simulator marginal p(x) =
+R
+p(x| θ)p(θ)dθ.
+This targets the true posterior when the simulator likelihood and prior correctly describe the data-
+generating process [51]. Once trained, NPE produces an approximate posterior for a new observation
+in a single forward pass [43, 33, 21, 48]. Neural likelihood estimation (NLE) instead learns a
+surrogate likelihood pΨ(x | θ) and combines it with the prior using MCMC or variational inference,
+making it only partially amortized [34, 45, 4]. Related approaches include neural ratio estimation
+(NRE), which learns likelihood-to-evidence or likelihood-ratio estimators [27, 11, 23].
+For high-dimensional observations, SBI methods often operate on summary statistics or learned
+embeddings from a neural statistic estimator (NSE) Sω(x) rather than raw data. These summaries
+can improve efficiency, but may lose information when they are not sufficient for θ [3, 1]. They may
+be hand-crafted, pre-trained, or learned jointly with the inference network, and remain important in
+recent neural SBI methods based on normalizing flows, diffusion, flow matching, and consistency
+models [58, 19, 52, 20]. In NPE, the NSE parameters can be trained jointly but NLE requires
+embeddings and the likelihood to be trained separately [5], although this has been shown to not be
+restrictive [9, 35].
+2.2
+Misspecification in SBI
+A generative model is defined as misspecified when the true data-generating process (DGP) p∗(x)
+does not belong to the model family defined by the simulator, p∗(x) /∈M := {p(x | θ) : θ ∈Θ},
+meaning there exists no parameter value θ ∈Θ for which p∗(x) = p(x | θ) [16, 7, 30].
+In the likelihood-free case, simulation-based training takes the expectation with respect to the model-
+implied distributions, not necessarily the true data-generating distribution, and convergence does
+not guarantee accurate posteriors [51], particularly when the forward model is misspecified. In this
+paper, we address misspecification through the discrepancy between the observed data distribution
+and the simulator prior predictive distribution psim(x) :=
+R
+p(x | θ)p(θ) dθ via the divergence
+ϵD := D(p∗(x), psim(x)) [37, 14]. We call ϵD the D-simulation-to-reality gap.
+Accounting for the marginal gap ϵD alone does not automatically determine whether meaningful
+corrections can be made to the posterior. This limitation arises from not having any extra information
+about θ, and complex methods for accounting for this gap, such as unsupervised domain adaptation
+(UDA), can corrupt the definition of θ in favor of posterior predictive performance [14]. In this paper,
+we assume that the simulator parameters are physically meaningful and that the true DGP differs
+from the simulator through an unmodeled corruption that retains the meaning of θ.
+3
+
+=== PAGE 4 ===
+2.3
+Importance-weighted Autoencoders
+Importance-weighted autoencoders (IWAE) [6] are a variant of variational autoencoders (VAEs) [31]
+that use importance sampling to obtain a tighter bound on the marginal likelihood. VAEs assume a
+latent space Θ ⊆Rm and train a generative model pα(x | θ) and an approximate posterior qϕ(θ | x),
+referred to as the decoder and encoder, by maximizing the evidence lower bound (ELBO). In this
+work, we optimize the IWAE objective
+log pα(x) ≈log
+"
+1
+k
+k
+X
+l=1
+pα
+x, θ(l)
+qϕ
+θ(l)|x
+
+#
+= LIWAE
+k
+(α, ϕ; x) ,
+θ(l) ∼qϕ (θ|x) ,
+(2)
+with respect to α and ϕ, where p(θ) is a prior over the latent space. This objective is strictly tighter
+than the ELBO and encourages mass-covering behavior, but suffers from a low signal-to-noise ratio
+in gradient estimates [49]. To mitigate this, we adopt the partially importance-weighted autoencoder
+(PIWAE) estimator [49], which yields more stable optimization and improved convergence. Details
+are provided in Appendix F.
+3
+Method
+We propose robust variational neural posterior estimation (RVNP), a misspecification-robust, amor-
+tized SBI method that is designed to fit the simulation-to-reality gap ϵD = D(p∗(x), psim(x)) when
+D is the KL divergence, by relating the observed distribution p∗to simulator outputs through an
+auxiliary variable xobs and an error model pα(xobs | x, θ). The resulting amortized posterior
+qϕ(θ | xobs) retains θ interpretability and is robust when the fitted error model can explain the
+simulator-to-reality gap through providing a better understanding of the forward model. RVNP
+training first pretrains a simulator likelihood surrogate and warm-starts the posterior with NPE on
+simulated data, then jointly optimizes the RVNP variational objective before fine-tuning the posterior
+under the fixed error-adjusted forward model. An overview of the training can be found in Algorithm
+1.
+3.1
+Generative model
+RVNP first trains a conditional density estimator pΨ(x | θ) to approximate the simulator likelihood
+via NLE. After fixing the parameters Ψ, we model the observed DGP as:
+(θ, x, xobs) ∼p(θ)pΨ(x| θ)pα(xobs| x, θ),
+(3)
+where p(θ) is a known and tractable prior. Let O = {x(i)
+obs}Nobs
+i=1 be an unlabeled set of observations
+from the true DGP that we have access to during training. We assume that the observations x(i)
+obs are
+conditionally independent given their latent parameters θ(i) and the shared error-model parameters α.
+This defines a hierarchical model in which the discrepancy between simulator outputs and observed
+data is parameterized through both θ and the error model. The marginal likelihood under this model
+conditional on the error model parameters is given as
+p(O | α) =
+Nobs
+Y
+i=1
+Ep(θ(i))EpΨ(x(i)|θ(i))[pα(x(i)
+obs | x(i), θ(i))].
+(4)
+3.2
+RVNP Loss
+RVNP uses an IWAE architecture to jointly learn an amortized posterior over simulator parameters
+together with the error model. We adopt the variational posterior qϕ(θ | xobs) as the importance
+distribution. The resulting training objective is the empirical IWAE lower bound on the log-evidence
+(Equation 4) across the observed dataset:
+L(ϕ, α)V := −
+Nobs
+X
+i=1
+log
+
+1
+K
+K
+X
+l=1
+EpΨ(x(i)|θ(l))
+h
+pα(x(i)
+obs| x(i), θ(l))
+i
+p(θ(l))
+qϕ(θ(l) | x(i)
+obs)
+
+
+(5)
+4
+
+=== PAGE 5 ===
+which we minimize with respect to ϕ and α, where θ(l) ∼qϕ(θ | x(i)
+obs). For each θ(l), we
+approximate EpΨ(x|θ(l))
+h
+pα
+
+x(i)
+obs | x, θ(l)i
+using a Monte Carlo estimate from draws from the
+pre-trained likelihood surrogate. Optimizing this objective requires gradients with respect to the
+proposal parameters ϕ through samples from qϕ(θ | xobs); in practice we parameterize qϕ with
+normalizing flows [46]. A regularization term of the form −λ log p(α) could also be added, but this
+introduces an explicit trade-off between fitting the simulation-to-reality gap and regularizing the error
+model. We omit this term in the main paper and investigate it in the appendix.
+3.3
+Error Models
+Error modeling and adjustment parameters are one of the earliest successful approaches to robust
+SBI [16, 56, 29, 30]. Although any forward model can be introduced within RVNP, we choose two
+different examples in this paper. The first error model that we adopt in RVNP includes a θ-dependent
+covariance matrix:
+pα(xobs| x, θ) = N(xobs; x, Σ(θ ; α)),
+(6)
+where Σ(θ ; α) is parameterized by a neural network that depends on θ. This allows the error
+model to learn local parameter-dependent corrections to the scale of the simulator outputs, thereby
+increasing the variance of the simulator forward model (RVNP-L). The second model we include is a
+global model (RVNP-G):
+pα(xobs| x) = N(xobs; x, Σ),
+(7)
+defined through a full-rank Gaussian covariance matrix Σ parameterized in terms of a Cholesky
+decomposition. This error model is constant across the parameter space and does not depend on θ.
+Our method generalizes very easily to include any error model that we believe explains the simulation-
+to-reality gap. Proposition 1 shows that, when D = KL, fitting the error-augmented model by
+maximizing log-score corresponds to a KL-minimizing fit of p∗within the adopted error-model
+family.
+3.4
+Fine Tuning
+Under the assumption that the learned error model provides a useful approximation to the simulation-
+to-reality gap, after optimizing the RVNP loss function we tune the variational posterior using an
+error-adjusted NPE loss [12, 56]
+L(ϕ)ENPE := −Ep(x,θ)[Epα∗(xobs|x,θ)[log qϕ(θ | xobs)]],
+(8)
+where α∗denotes the error-model parameters frozen after optimizing the IWAE objective and the
+first expectation is with respect to the simulator sampling distribution.
+3.5
+Addressing the KL simulation-to-reality gap
+We formalize the equivalence between the RVNP objective and fitting the KL-simulation-to-reality gap
+within the adopted error-model family. First define the error-augmented prior predictive distribution
+pmodel(xobs | α) = Ep(θ)EpΨ(x|θ)[pα(xobs | x, θ)] .
+Proposition 1. Let p∗(xobs) denote the (unknown) data-generating distribution over observations,
+and assume pmodel(xobs | α) is a valid density for all α. Then
+arg max
+α
+Ep∗(xobs)[log pmodel(xobs | α)] = arg min
+α
+KL(p∗(xobs) ∥pmodel(xobs | α)) .
+(9)
+Moreover, for an i.i.d. unlabeled observation set O = {x(i)
+obs}Nobs
+i=1 , the empirical average log-score
+converges to the population log-score as Nobs →∞under standard regularity conditions.
+Proof. By definition,
+KL(p∗(xobs) ∥pmodel(xobs | α)) = Ep∗(xobs)[log p∗(xobs)] −Ep∗(xobs)[log pmodel(xobs | α)] .
+(10)
+The first term is constant in α, so minimizing the KL divergence is equivalent to maximizing the
+population log-score. The convergence claim follows from the law of large numbers under standard
+regularity conditions.
+5
+
+=== PAGE 6 ===
+Figure 2: Graphical diagnostic results across each experiment. Top row: expected posterior
+coverage plot at different credible levels for each task across each benchmark algorithm. The
+diagonal indicates well-calibrated posteriors, under the diagonal indicates overconfident and above the
+diagonal represents conservative posteriors. Bottom row: qualitative covariance-structure diagnostics
+comparing simulator samples (green) with RVNP-G posterior-predictive samples (red) and indicating
+principal directions of the learned global error covariance, projected to two summary dimensions.
+This standard KL identity identifies the best fit within the chosen error-augmented family, and it does
+not guarantee posterior coverage. RVNP therefore fits the simulation-to-reality gap by targeting the
+best error-augmented simulator in the chosen family, with posterior robustness following when that
+family can explain the corruption. RVNP assumes that θ are physically interpretable under the model
+definition and the family of error models reflects the prior beliefs about how misspecification should
+be handled, allowing for a controllable and interpretable approach to robust inference in line with the
+posterior predictive approach [51, 37, 14].
+4
+Experiments
+We evaluate our main claim: that RVNP enables robust, interpretable amortized posterior inference
+under various forms of model misspecification. The experiments cover extreme OOD summary
+statistics, literature benchmarks, and data with weaker-than-expected signal. We also evaluate RVNP
+on a prior misspecification problem.
+RVNP Variants. We test two RVNP variants: RVNP-L, the local model that uses the θ-dependent
+error model (Equation 6), while RVNP-G uses the global error model (Equation 7). RVNP-G and
+RVNP-L share the same simulator-likelihood surrogate pΨ, posterior architecture qϕ, optimization
+settings, and training budgets; they differ only in the parameterization of the error model pα.
+Benchmark Algorithms. We benchmark RVNP against noisy neural posterior estimation (NNPE)
+[56], self-consistency loss neural posterior estimation (NPE-SC) [37], and the neural posterior
+estimation with maximum mean discrepancy (NPE-MMD) domain adaptation approach [14], together
+with standard NPE. These all produce inference networks that can be applied to new observations
+without observation-specific posterior optimization or additional sequential simulation, making them
+suitable for comparison to RVNP. For NPE-MMD we dynamically learn the summary statistics
+6
+
+=== PAGE 7 ===
+Table 1: Summary metrics across tasks. NPE-SC denotes neural posterior estimation with a
+self-consistency loss [37]. AEPC is best when closest to 0; LPD is best when larger; PPD is best
+when smaller; SRMSE is best when smaller. For each task and metric (excluding PC), the best value
+is bolded. Posterior contraction (PC) should be interpreted jointly with calibration and accuracy
+rather than in isolation. Values are reported as mean ± standard deviation.
+Task
+Method
+AEPC
+LPD
+PPD
+SRMSE
+PC
+CS
+RVNP-L
+-0.00
+−1.53 ± 0.80
+1.72 ± 0.46
+1.76 ± 0.33
+0.48
+RVNP-G
+-0.04
+−1.74 ± 1.16
+1.71 ± 0.49
+1.75 ± 0.31
+0.48
+NPE
+-0.44
+−8.98 ± 9.37
+1.56 ± 0.47
+1.83 ± 0.60
+0.74
+NPE-MMD
+-0.44
+−8.07 ± 7.56
+1.53 ± 0.43
+1.84 ± 0.59
+0.73
+NPE-SC
+-0.45
+−10.77 ± 11.93
+1.64 ± 0.49
+1.86 ± 0.61
+0.77
+NNPE
+0.00
+−2.31 ± 1.25
+1.79 ± 0.48
+1.88 ± 0.32
+0.39
+SIR
+RVNP-L
+0.05
+1.33 ± 1.38
+2.66 ± 1.06
+0.44 ± 0.28
+0.91
+RVNP-G
+0.13
+0.47 ± 0.80
+2.61 ± 1.06
+0.64 ± 0.24
+0.84
+NPE
+-0.45
+−6.03 ± 11.11
+2.62 ± 1.15
+0.67 ± 0.67
+0.93
+NPE-MMD
+-0.48
+−34.57 ± 72.80
+2.60 ± 1.11
+0.71 ± 0.65
+0.96
+NPE-SC
+-0.45
+−103 ± 104
+2.44 ± 1.24
+1.13 ± 0.97
+0.99
+NNPE
+0.09
+0.14 ± 0.75
+2.65 ± 1.08
+0.86 ± 0.41
+0.75
+Pendulum
+RVNP-L
+0.19
+3.77 ± 0.88
+0.17 ± 0.05
+0.09 ± 0.03
+1.00
+RVNP-G
+0.16
+3.83 ± 0.83
+0.17 ± 0.04
+0.10 ± 0.03
+1.00
+NPE
+-0.45
+0.46 ± 6.84
+0.13 ± 0.05
+0.06 ± 0.04
+1.00
+NPE-MMD
+-0.39
+−0.75 ± 6.97
+0.20 ± 0.07
+0.11 ± 0.06
+1.00
+NPE-SC
+-0.41
+−1.27 ± 10.38
+0.13 ± 0.05
+0.05 ± 0.04
+1.00
+NNPE
+-0.21
+−1.18 ± 1.00
+1.73 ± 0.64
+1.21 ± 0.40
+0.65
+Spectrum
+RVNP-L
+0.01
+0.21 ± 1.97
+0.42 ± 0.12
+1.59 ± 0.51
+0.55
+RVNP-G
+0.02
+1.73 ± 1.06
+0.31 ± 0.08
+1.45 ± 0.53
+0.75
+NPE
+-0.29
+−8.15 ± 46.38
+0.32 ± 0.09
+1.58 ± 0.50
+0.59
+NPE-MMD
+-0.24
+−1.12 ± 5.34
+1.63 ± 1.88
+2.63 ± 1.21
+0.18
+NPE-SC
+-0.49
+−33.67 ± 75.03
+6.59 ± 0.87
+5.84 ± 0.29
+0.98
+NNPE
+-0.49
+−22.24 ± 38.83
+5.71 ± 1.09
+4.70 ± 0.26
+0.34
+jointly as the misspecification robustness arises from this approach. For the other models, we use the
+pre-computed summary statistics or pre-trained neural summary statistics to obtain a competitive and
+faithful comparison. In NPE-SC we use the same pre-trained simulator likelihood as RVNP for the
+self-consistency loss. In each of the benchmark algorithms we use the recommended hyperparameter
+choices and the exact same flow architecture as RVNP. Further details about implementation can be
+found in Appendix A.6.
+We do not benchmark observation-specific alternatives: RNPE uses MCMC to infer a correction for
+each observation [56]; generalized Bayesian methods require posterior sampling even when their
+cost model is amortized [18, 42]; and robust sequential NLE uses additional simulation rounds [29].
+For the supplementary Spectrum task, differentiable coverage calibration and balanced NPE provide
+complementary approaches to posterior overconfidence [15, 13] but we do not evaluate them here.
+Training Setup. We assume a fixed simulation budget of Nsim = 100,000 used alongside Nobs =
+10,000 real observations, of which 10% is retained for validation. RVNP, NPE-SC, and NPE-MMD
+use both budgets fully, while NPE and NNPE use only the simulation budget. All methods are
+evaluated on 1000 unseen observations. In the Appendices, we report performance as a function of
+Nobs ∈{10, 102, 103, 104, 105} for a single experiment, assess RVNP on a well-specified task, and
+study the effect of regularizing the error-model parameters. Runtime is provided in Appendix A.5.
+Training and implementation details are provided in Appendix A.
+4.1
+Evaluation Metrics
+Let T = {(θ∗(i), x(i)
+obs)}Ntest
+i=1
+denote a labeled test set from the true DGP. We evaluate: (i) the
+log posterior density (LPD), given by log qϕ(θ∗(i) | x(i)
+obs), which measures posterior accuracy at
+the true parameter, and report its mean and standard deviation across T (ii) the average expected
+posterior coverage (AEPC), which summarizes calibration of the posterior coverage curve, where
+the expected posterior coverage at credible mass γ is the probability that the true parameter lies
+inside the corresponding highest-density region of posterior mass γ; values near 0 indicate good
+7
+
+=== PAGE 8 ===
+calibration, negative values indicate overconfidence, and positive values indicate underconfidence;
+(iii) the standardized root mean squared error (SRMSE), which measures parameter-estimation error
+in standardized parameter space; (iv) the posterior predictive distance (PPD) using the Euclidean
+metric between the observed point and the simulator predictive samples; (v) posterior contraction
+(PC), which measures the reduction in posterior spread relative to the prior. Complete definitions are
+given in Appendix B.
+4.2
+Task Descriptions
+We consider four tasks covering structural misspecification, observational misspecification, and prior
+misspecification; full simulator and implementation details are given in Appendix C and details of
+pre-trained neural statistical embeddings (NSE) can be found in Appendix H.
+Task A: CS. We consider the cancer-stromal cell development model of Ward et al. [56], param-
+eterized by Poisson rates θ = (λc, λp, λd) controlling the number of cells, parent points, and
+daughters per parent. We use independent uniform priors λc ∼U(200, 1500), λp ∼U(3, 20),
+and λd ∼U(10, 20). The simulator generates a 2D spatial point pattern in which cancer labels
+are assigned according to proximity to latent parent locations. We use x ∈R4 summary statistics
+representing cancer/stromal counts and nearest-neighbor distance features.
+Misspecification: Observed data are generated by removing cells in tumor-core regions to mimic
+necrosis.
+Task B: SIR. We consider the stochastic SIR epidemic model of Ward et al. [56], with parameters
+θ = (β, γ) denoting infection and recovery rates. We draw β and γ independently from U(0, 0.5)
+and reject samples with γ > β, giving prior support 0 < γ ≤β < 0.5. The simulator generates
+infection trajectories with time-varying transmission, and we summarize each trajectory with x ∈R6
+summary statistics capturing outbreak size, peak timing, and autocorrelation.
+Misspecification: Weekend reporting delays reduce recorded infections by 5% on weekends, with the
+deficit reassigned to Mondays.
+Task C: Pendulum. We consider a stochastic pendulum simulator with parameters θ = (ω0, A)
+corresponding to the fundamental frequency and amplitude. We use ω0 ∼U(0.5, 3.0) and A ∼
+U(3.5, 10.0), with phase ϕ ∼U(−0.03, 0.03) in data generation. The observation is a noisy
+horizontal-position time series at 200 time steps over 10 s, x ∈R200, with a 5% Gaussian observation
+error, and we use a pre-trained NSE.
+Misspecification: The observed data are generated at a lower signal-to-noise ratio than assumed by
+the simulator, constituting a noisier observation than modeled by the simulator with a 20% Gaussian
+observation error.
+Task D: Spectrum. We consider a stellar spectroscopy task with parameters θ = (Teff, log g, [Fe/H]),
+where synthetic spectra are generated by combining stellar evolution and atmosphere models and
+a Galactic prior [39] is used for θ. The observation is a stellar spectrum x ∈R250, and we use a
+pre-trained NSE.
+Misspecification: We generate observations from a metal-poor stellar stream [36]. The stream’s pa-
+rameter distribution differs from the Galactic prior used to generate training simulations, constituting
+prior misspecification while the forward model remains unchanged. This creates an accompanying
+finite-simulation coverage gap between simulated training data and observed spectra. Although prior
+misspecification is not the main target of RVNP, this supplementary experiment shows that RVNP is
+robust under this prior shift.
+4.3
+Description of Results
+Table 1 summarizes performance across the four experiments, with Figure 2 visualizing some of
+the results. The main finding is that explicitly modeling the simulation-to-reality gap yields more
+robust posterior inference. RVNP-L and RVNP-G remain well calibrated, with AEPC values close
+to zero, while maintaining strong posterior accuracy in terms of LPD and SRMSE, together with
+meaningful posterior contraction. We recommend RVNP-L as the default model, since it can capture
+local structure while reducing to an approximately constant correction when supported by the data.
+Posterior predictive checks, together with inspection of the learned error model, provide a useful
+diagnostic for whether RVNP is attributing discrepancy to the correction model rather than to θ.
+8
+
+=== PAGE 9 ===
+Figure 3: Misspecified SIR example: posterior calibration and error-model interpretation. Pan-
+els (a) and (b) compare approximate posteriors over θ = (β, γ) for a single misspecified observation
+(star denotes the ground-truth parameter). RVNP variants concentrate near the truth while maintaining
+appropriate uncertainty in this benchmark, whereas neural posterior estimation with maximum mean
+discrepancy (NPE-MMD) [14] can concentrate near the truth but remain miscalibrated. Panel (c)
+visualizes the learned global error-model covariance (principal noise directions, blue) in summary
+space, alongside simulator samples (grey) and the RVNP-G posterior predictive (red), illustrating
+which directions the error model down-weights to fit the simulation-to-reality gap.
+The second row of Figure 2 shows examples of the principal covariance directions in the summary
+statistics. Additional coverage plots are given in Appendix Figure 4.
+RVNP provides the most misspecification-robust inference overall. RVNP is the only method that
+remains close to calibrated while achieving strong posterior accuracy across all four tasks. Standard
+NPE, NPE-SC, and NPE-MMD can be competitive on some point or predictive metrics, but their
+strongly negative AEPC values indicate systematic overconfidence. NNPE is also well calibrated
+when its fixed corruption model matches the misspecification, but its performance degrades when the
+discrepancy has a different structure. Only the RVNP methods among those tested here can account
+for the prior misspecification in the Spectrum task. Figure 3(a,b) illustrates this behavior for a single
+observation: robust methods improve over NPE, but only RVNP both concentrates near the true value
+and maintains appropriate uncertainty.
+NNPE versus RVNP: fixed versus learned error models. NNPE obtains robustness by imposing
+a pre-specified corruption model [56]. This can work well when the true discrepancy aligns with
+the assumed corruption, but can limit contraction or lead to overconfidence otherwise. In contrast,
+RVNP learns the error model from the unlabeled observation set, giving it greater flexibility and more
+consistent calibration and accuracy across benchmarks.
+Interpretability: modeling rather than closing the gap.
+NPE-MMD attempts to close the
+simulation-to-reality gap through UDA, while NPE-SC uses a likelihood-based self-consistency
+regularization. Both can improve predictive metrics in some settings, but may adapt the posterior
+in ways that are not θ-information preserving, as reflected by coverage and log-probability met-
+rics. RVNP instead models the simulation-to-reality gap explicitly through a forward error model,
+preserving θ as the simulator parameter rather than forcing it to explain non-simulator variation.
+Error modeling fits the observed data under the simulator model. Because RVNP represents the
+simulation-to-reality gap explicitly, its posterior predictive checks are more interpretable than those
+obtained from unsupervised posterior adaptation. In CS, SIR, and Pendulum, RVNP, NPE-MMD,
+and NPE-SC obtain similar PPD values, while in Spectrum, NPE-MMD and NPE-SC perform poorly.
+However, PPD values alone can be difficult to interpret under misspecification, especially when
+dominated by out-of-distribution observations. The learned RVNP error model provides additional
+insight into this variation. We show an example in Appendix G of a learned covariance matrix.
+Ablation studies and well-specified problem. Appendix E studies the robustness of RVNP to key
+hyperparameters and modeling assumptions, and Appendix D considers a well-specified example.
+RVNP is stable for Nobs > 100, but gives poor coverage for very small datasets, which are outside
+9
+
+=== PAGE 10 ===
+its intended use case. It remains robust even with a poorly trained surrogate likelihood, and fine-
+tuning gives a small but consistent improvement. Strong L1 regularization of the error model harms
+robustness, while weak shrinkage has little effect. The number of importance samples has limited
+impact on metrics, although larger values improve training stability. In the well-specified setting,
+RVNP performs well but is slightly underconfident as shrinking the covariance to zero is difficult.
+5
+Discussion and limitations
+Summary. RVNP is a misspecification-robust amortized SBI method that combines an explicit error
+model with variational inference to learn the simulation-to-reality gap within a chosen error-model
+family. The main result of this paper is that modeling this gap yields robust posterior inference under
+misspecification while retaining the scalability of amortized inference across many observations.
+Unlike several existing robust amortized approaches [25, 56, 29, 14, 37], RVNP does not introduce a
+robustness hyperparameter trading off adaptation against posterior recovery. Instead, the correction is
+learned directly from unlabeled observations, and the resulting error model remains interpretable.
+RVNP is most useful when misspecification is expected but its form is unknown, and will benefit
+from progress in detecting misspecification [51]. In practice, RVNP is useful when the simulator
+likelihood (over data or summary statistics) can be learned easily. Across our experiments, the local
+error model performed strongly in both global and local misspecification regimes, making it a natural
+default.
+Limitations. RVNP requires multiple training stages: learning a likelihood surrogate, fitting the error
+model and amortized posterior with an importance-weighted autoencoder objective, and applying a
+final fine-tuning step. This makes training more expensive than standard NPE baselines, although
+inference remains amortized and fast after training. In well-specified settings, it can also be difficult
+to collapse the learned covariance fully to zero, making RVNP slightly conservative.
+RVNP depends on accurate upstream modeling. Since the error model is fit between the prior
+predictive distribution induced by the learned likelihood surrogate and the observed data distribution,
+a reliable surrogate helps ensure that the correction reflects genuine simulator-observation misspecifi-
+cation. This was not a limiting factor in our experiments, but remains an important consideration.
+Finally, in the fully unlabeled setting, RVNP inherits a fundamental limitation of misspecification-
+robust inference: explaining the simulation-to-reality gap requires an inductive bias. In RVNP, this
+bias is expressed through a practitioner-chosen error model that preserves the interpretation of θ
+as the simulator parameter. Other methods account for the gap differently, but without additional
+information about θ under the true data-generating process, all are constrained by their assumptions
+about the discrepancy. The correction family is the central inductive bias and if it cannot capture
+discrepancy features relevant to distinguishing θ, residual posterior bias or miscalibration may remain.
+This can be seen in Appendix E.8.
+This paper focused on two Gaussian error-model families, local and global. Other applications could
+use stronger inductive biases, such as sparse, low-rank, mean offsets, or physics-informed error
+models. This flexibility is a key strength of RVNP: the error model can be chosen to reflect scientific
+knowledge about the expected corruption. A broader study of such error models, or their combination
+with calibration data, is a natural direction for future work.
+10
+
+=== PAGE 11 ===
+Acknowledgments and Disclosure of Funding
+MOC is supported by NASA under Grant No. 80NSSC26K0021. MOC was funded by the Gianna
+Angelopoulos Programme for Science, Technology and Innovation (GAPSTI) through the Science
+and Technology Facilities Council (STFC) in the UK. MOC and KSM were supported by the
+European Union’s Horizon 2020 research and innovation programme under ERC Grant Agreement
+No. 101002652 (BayeSN; PI K. Mandel) and Marie Skłodowska-Curie Grant Agreement No.
+873089 (ASTROSTAT-II). This research was supported in part by the Munich Institute for Astro,
+Particle and BioPhysics (MIAPbP), which is funded by the Deutsche Forschungsgemeinschaft (DFG,
+German Research Foundation) under Germany’s Excellence Strategy – EXC-2094–390783311. GG
+acknowledges support from The Leverhulme Trust, through Emeritus Fellowship 2025-007.
+The authors declare no competing interests.
+References
+[1] Justin Alsing, Benjamin Wandelt, and Stephen Feeney. Massive optimal data compression and
+density estimation for scalable, likelihood-free inference in cosmology. Monthly Notices of
+the Royal Astronomical Society, 477(3):2874–2885, 2018. doi: 10.1093/mnras/sty819. URL
+https://doi.org/10.1093/mnras/sty819.
+[2] Mark A Beaumont, Wenyang Zhang, and David J Balding. Approximate bayesian computation
+in population genetics. Genetics, 162(4):2025–2035, 12 2002. ISSN 1943-2631. doi: 10.1093/
+genetics/162.4.2025. URL https://doi.org/10.1093/genetics/162.4.2025.
+[3] Michael GB Blum, Maria Antonieta Nunes, Dennis Prangle, and Scott A Sisson. A comparative
+review of dimension reduction methods in approximate bayesian computation. 2013.
+[4] Jan Boelts, Jan-Matthis Lueckmann, Richard Gao, and Jakob H. Macke. Flexible and efficient
+simulation-based inference for models of decision-making. eLife, 11:e77220, 2022. doi:
+10.7554/eLife.77220. URL https://doi.org/10.7554/eLife.77220.
+[5] Johann Brehmer and Kyle Cranmer. Flows for simultaneous manifold learning and density
+estimation. Advances in neural information processing systems, 33:442–453, 2020.
+[6] Yuri Burda, Roger Grosse, and Ruslan Salakhutdinov. Importance weighted autoencoders.
+arXiv preprint arXiv:1509.00519, 2015.
+[7] Patrick Cannon, Daniel Ward, and Sebastian M Schmon. Investigating the impact of model
+misspecification in neural simulation-based inference. arXiv preprint arXiv:2209.01845, 2022.
+[8] F. Castelli and R. L. Kurucz. New grids of atlas9 model atmospheres, 2004.
+[9] Yanzhi Chen, Dinghuai Zhang, Michael U. Gutmann, Aaron Courville, and Zhanxing Zhu.
+Neural approximate sufficient statistics for implicit models. In International Conference on
+Learning Representations, 2021. URL https://openreview.net/forum?id=SRDuJssQud.
+[10] Jieun Choi, Aaron Dotter, Charlie Conroy, Matteo Cantiello, Bill Paxton, and Benjamin D.
+Johnson. Mesa Isochrones and Stellar Tracks (MIST). I. Solar-scaled Models. apj, 823(2):102,
+June 2016. doi: 10.3847/0004-637X/823/2/102.
+[11] Kyle Cranmer, Juan Pavez, and Gilles Louppe. Approximating likelihood ratios with calibrated
+discriminative classifiers, 2016. URL https://arxiv.org/abs/1506.02169.
+[12] Kyle Cranmer, Johann Brehmer, and Gilles Louppe. The frontier of simulation-based inference.
+Proceedings of the National Academy of Sciences, 117(48):30055–30062, May 2020. ISSN
+1091-6490. doi: 10.1073/pnas.1912789117. URL http://dx.doi.org/10.1073/pnas.
+1912789117.
+[13] Arnaud Delaunoy, Benjamin Kurt Miller, Patrick Forré, Christoph Weniger, and Gilles Louppe.
+Balancing simulation-based inference for conservative posteriors. In 5th Symposium on Ad-
+vances in Approximate Bayesian Inference, 2023.
+11
+
+=== PAGE 12 ===
+[14] Lasse Elsemüller, Valentin Pratz, Mischa von Krause, Andreas Voss, Paul-Christian Bürkner,
+and Stefan T. Radev. Does unsupervised domain adaptation improve the robustness of amortized
+bayesian inference? a systematic evaluation, 2025. URL https://arxiv.org/abs/2502.
+04949.
+[15] Maciej Falkiewicz, Naoya Takeishi, Imahn Shekhzadeh, Antoine Wehenkel, Arnaud Delaunoy,
+Gilles Louppe, and Alexandros Kalousis. Calibrating neural simulation-based inference with
+differentiable coverage probability. In Advances in Neural Information Processing Systems,
+volume 36, 2023.
+[16] David T Frazier and Christopher Drovandi. Robust approximate bayesian inference with
+synthetic likelihood. Journal of Computational and Graphical Statistics, 30(4):958–976, 2021.
+[17] David T Frazier, Ryan Kelly, Christopher Drovandi, and David J Warne. The statistical accuracy
+of neural posterior and likelihood estimation. arXiv preprint arXiv:2411.12068, 2024.
+[18] Richard Gao, Michael Deistler, and Jakob H. Macke. Generalized bayesian inference for scien-
+tific simulators via amortized cost estimation. In Thirty-seventh Conference on Neural Informa-
+tion Processing Systems, 2023. URL https://openreview.net/forum?id=ZARAiV25CW.
+[19] Tomas Geffner, George Papamakarios, and Andriy Mnih. Compositional score modeling for
+simulation-based inference. In Proceedings of the 40th International Conference on Machine
+Learning, volume 202 of Proceedings of Machine Learning Research, pages 11098–11116.
+PMLR, 2023. URL https://proceedings.mlr.press/v202/geffner23a.html.
+[20] Manuel Gloeckler, Michael Deistler, Christian D. Weilbach, Frank Wood, and Jakob H.
+Macke. All-in-one simulation-based inference. In Proceedings of the 41st International
+Conference on Machine Learning, volume 235 of Proceedings of Machine Learning Re-
+search, pages 15735–15766. PMLR, 2024. URL https://proceedings.mlr.press/v235/
+gloeckler24a.html.
+[21] David Greenberg, Marcel Nonnenmacher, and Jakob Macke. Automatic posterior transformation
+for likelihood-free inference. In International conference on machine learning, pages 2404–
+2414. PMLR, 2019.
+[22] Meysam Hashemi, Abolfazl Ziaeemehr, Marmaduke M. Woodman, Jan Fousek, Spase Petkoski,
+and Viktor K. Jirsa. Simulation-based inference on virtual brain models of disorders. Machine
+Learning: Science and Technology, 5(3):035019, September 2024. doi: 10.1088/2632-2153/
+ad6230.
+[23] Joeri Hermans, Volodimir Begy, and Gilles Louppe. Likelihood-free mcmc with amortized
+approximate ratio estimators. In International conference on machine learning, pages 4239–
+4248. PMLR, 2020.
+[24] Joeri Hermans, Arnaud Delaunoy, Francois Rozet, Antoine Wehenkel, Volodimir Begy, and
+Gilles Louppe. A crisis in simulation-based inference? beware, your posterior approximations
+can be unfaithful. Transactions on Machine Learning Research, 2022. ISSN 2835-8856. URL
+https://openreview.net/forum?id=LHAbHkt6Aq.
+[25] Daolang Huang, Ayush Bharti, Amauri Souza, Luigi Acerbi, and Samuel Kaski. Learning
+robust statistics for simulation-based inference under model misspecification. Advances in
+Neural Information Processing Systems, 36:7289–7310, 2023.
+[26] Rob J. Hyndman. Computing and graphing highest density regions. The American Statistician,
+50(2):120–126, 1996. doi: 10.2307/2684423. URL https://doi.org/10.2307/2684423.
+[27] Rafael Izbicki, Ann Lee, and Chad Schafer. High-Dimensional Density Ratio Estimation with
+Extensions to Approximate Likelihood Computation. In Samuel Kaski and Jukka Corander,
+editors, Proceedings of the Seventeenth International Conference on Artificial Intelligence
+and Statistics, volume 33 of Proceedings of Machine Learning Research, pages 420–429,
+Reykjavik, Iceland, 22–25 Apr 2014. PMLR. URL https://proceedings.mlr.press/
+v33/izbicki14.html.
+12
+
+=== PAGE 13 ===
+[28] Fredrik D Johansson, David Sontag, and Rajesh Ranganath. Support and invertibility in domain-
+invariant representations. In The 22nd International Conference on Artificial Intelligence and
+Statistics, pages 527–536. PMLR, 2019.
+[29] Ryan P. Kelly, David J Nott, David Tyler Frazier, David J Warne, and Christopher Drovandi.
+Misspecification-robust sequential neural likelihood for simulation-based inference. Transac-
+tions on Machine Learning Research, 2024. ISSN 2835-8856. URL https://openreview.
+net/forum?id=tbOYJwXhcY.
+[30] Ryan P Kelly, David J Warne, David T Frazier, David J Nott, Michael U Gutmann, and
+Christopher Drovandi. Simulation-based bayesian inference under model misspecification.
+arXiv preprint arXiv:2503.12315, 2025.
+[31] Diederik P Kingma and Max Welling.
+Auto-encoding variational bayes.
+arXiv preprint
+arXiv:1312.6114, 2013.
+[32] Pablo Lemos, Miles Cranmer, Muntazir Abidi, ChangHoon Hahn, Michael Eickenberg, Elena
+Massara, David Yallup, and Shirley Ho. Robust simulation-based inference in cosmology with
+bayesian neural networks. Machine Learning: Science and Technology, 4(1):01LT01, February
+2023. ISSN 2632-2153. doi: 10.1088/2632-2153/acbb53. URL http://dx.doi.org/10.
+1088/2632-2153/acbb53.
+[33] Jan-Matthis Lueckmann, Pedro J Goncalves, Giacomo Bassetto, Kaan Öcal, Marcel Nonnen-
+macher, and Jakob H Macke. Flexible statistical inference for mechanistic models of neural
+dynamics. In I. Guyon, U. Von Luxburg, S. Bengio, H. Wallach, R. Fergus, S. Vishwanathan,
+and R. Garnett, editors, Advances in Neural Information Processing Systems, volume 30. Curran
+Associates, Inc., 2017. URL https://proceedings.neurips.cc/paper_files/paper/
+2017/file/addfa9b7e234254d26e9c7f2af1005cb-Paper.pdf.
+[34] Jan-Matthis Lueckmann, Giacomo Bassetto, Theofanis Karaletsos, and Jakob H. Macke.
+Likelihood-free inference with emulator networks. In Francisco Ruiz, Cheng Zhang, Dawen
+Liang, and Thang Bui, editors, Proceedings of The 1st Symposium on Advances in Approximate
+Bayesian Inference, volume 96 of Proceedings of Machine Learning Research, pages 32–
+53. PMLR, 02 Dec 2019. URL https://proceedings.mlr.press/v96/lueckmann19a.
+html.
+[35] T Lucas Makinen, Ce Sui, Benjamin D Wandelt, Natalia Porqueres, and Alan Heavens. Hybrid
+summary statistics. arXiv preprint arXiv:2410.07548, 2024.
+[36] Nicolas F Martin, Kim A Venn, David S Aguado, Else Starkenburg, Jonay I Gonzalez Hernandez,
+Rodrigo A Ibata, Piercarlo Bonifacio, Elisabetta Caffau, Federico Sestito, Anke Arentsen, et al.
+A stellar stream remnant of a globular cluster below the metallicity floor. Nature, 601(7891):
+45–48, 2022.
+[37] Aayush Mishra, Daniel Habermann, Marvin Schmitt, Stefan T. Radev, and Paul-Christian
+Bürkner.
+Robust amortized bayesian inference with self-consistency losses on unlabeled
+data. In Frontiers in Probabilistic Inference: Learning meets Sampling, 2025. URL https:
+//openreview.net/forum?id=RwKyg5BcgN.
+[38] Siddharth Mishra-Sharma and Kyle Cranmer. Neural simulation-based inference approach for
+characterizing the galactic center γ-ray excess. Phys. Rev. D, 105:063017, Mar 2022. doi:
+10.1103/PhysRevD.105.063017. URL https://link.aps.org/doi/10.1103/PhysRevD.
+105.063017.
+[39] Matthew O’Callaghan, Gerry Gilmore, and Kaisey S. Mandel. Quantifying interstellar extinction
+at high Galactic latitudes. MNRAS, 535(3):2149–2172, December 2024. doi: 10.1093/mnras/
+stae2397.
+[40] Jonathan Oesterle, Christian Behrens, Cornelius Schröder, Thoralf Hermann, Thomas Euler,
+Katrin Franke, Robert G Smith, Günther Zeck, and Philipp Berens. Bayesian inference for
+biophysical neuron models enables stimulus optimization for retinal neuroprosthetics. eLife, 9:
+e54997, oct 2020. ISSN 2050-084X. doi: 10.7554/eLife.54997. URL https://doi.org/10.
+7554/eLife.54997.
+13
+
+=== PAGE 14 ===
+[41] Matthew O’Callaghan, Kaisey S Mandel, and Gerry Gilmore. Data-driven dust inference at
+mid-to-high galactic latitudes using probabilistic machine learning. Monthly Notices of the
+Royal Astronomical Society, 546(2):staf2147, 2026.
+[42] Lorenzo Pacchiardi, Sherman Khoo, and Ritabrata Dutta. Generalized bayesian likelihood-free
+inference. Electronic Journal of Statistics, 18(2):3628–3686, 2024.
+[43] George Papamakarios and Iain Murray. Fast epsilon-free inference of simulation models with
+bayesian conditional density estimation. In D. Lee, M. Sugiyama, U. Luxburg, I. Guyon, and
+R. Garnett, editors, Advances in Neural Information Processing Systems, volume 29. Curran
+Associates, Inc., 2016. URL https://proceedings.neurips.cc/paper_files/paper/
+2016/file/6aca97005c68f1206823815f66102863-Paper.pdf.
+[44] George
+Papamakarios,
+Theo
+Pavlakou,
+and
+Iain
+Murray.
+Masked
+autoregres-
+sive flow for density estimation.
+In Advances in Neural Information Process-
+ing Systems 30 (NeurIPS 2017),
+2017.
+URL https://papers.nips.cc/paper/
+6828-masked-autoregressive-flow-for-density-estimation.
+[45] George Papamakarios, David Sterratt, and Iain Murray. Sequential neural likelihood: Fast
+likelihood-free inference with autoregressive flows. In The 22nd international conference on
+artificial intelligence and statistics, pages 837–848. PMLR, 2019.
+[46] George Papamakarios, Eric Nalisnick, Danilo Jimenez Rezende, Shakir Mohamed, and Balaji
+Lakshminarayanan. Normalizing flows for probabilistic modeling and inference. Journal of
+Machine Learning Research, 22(57):1–64, 2021. URL https://jmlr.org/papers/v22/
+19-1028.html.
+[47] L. F. Price, C. C. Drovandi, A. Lee, and D. J. Nott. Bayesian synthetic likelihood. Journal
+of Computational and Graphical Statistics, 27(1):1–11, 2018. doi: 10.1080/10618600.2017.
+1302882. URL https://doi.org/10.1080/10618600.2017.1302882.
+[48] Stefan T. Radev, Ulf K. Mertens, Andreas Voss, Lynton Ardizzone, and Ullrich Köthe.
+Bayesflow: Learning complex stochastic models with invertible neural networks.
+IEEE
+Transactions on Neural Networks and Learning Systems, 33(4):1452–1466, April 2022. doi:
+10.1109/TNNLS.2020.3042395. URL https://doi.org/10.1109/TNNLS.2020.3042395.
+[49] Tom Rainforth, Adam R. Kosiorek, Tuan Anh Le, Chris J. Maddison, Maximilian Igl, Frank
+Wood, and Yee Whye Teh. Tighter Variational Bounds are Not Necessarily Better. arXiv
+e-prints, art. arXiv:1802.04537, February 2018. doi: 10.48550/arXiv.1802.04537.
+[50] Donald B. Rubin. Bayesianly Justifiable and Relevant Frequency Calculations for the Applied
+Statistician. The Annals of Statistics, 12(4):1151 – 1172, 1984. doi: 10.1214/aos/1176346785.
+URL https://doi.org/10.1214/aos/1176346785.
+[51] Marvin Schmitt, Paul-Christian Bürkner, Ullrich Köthe, and Stefan T. Radev.
+Detecting
+model misspecification in amortized bayesian inference with neural networks: An extended
+investigation. CoRR, abs/2406.03154, 2024. URL https://doi.org/10.48550/arXiv.
+2406.03154.
+[52] Louis Sharrock, Jack Simons, Song Liu, and Mark Beaumont.
+Sequential neural score
+estimation: Likelihood-free inference with conditional score based diffusion models.
+In
+Proceedings of the 41st International Conference on Machine Learning, volume 235 of
+Proceedings of Machine Learning Research, pages 44565–44602. PMLR, 2024.
+URL
+https://proceedings.mlr.press/v235/sharrock24a.html.
+[53] Ali Siahkoohi, Gabrio Rizzuti, Rafael Orozco, and Felix J Herrmann. Reliable amortized
+variational inference with physics-based latent distribution correction. Geophysics, 88(3):
+R297–R322, 2023.
+[54] The Atlas Collaboration. An implementation of neural simulation-based inference for parameter
+estimation in ATLAS. Reports on Progress in Physics, 88(6):067801, June 2025. doi: 10.1088/
+1361-6633/add370.
+14
+
+=== PAGE 15 ===
+[55] Aad W. van der Vaart. Asymptotic Statistics. Cambridge University Press, Cambridge, 1998.
+[56] Daniel Ward, Patrick Cannon, Mark Beaumont, Matteo Fasiolo, and Sebastian Schmon. Robust
+neural posterior estimation and statistical model criticism. Advances in Neural Information
+Processing Systems, 35:33845–33859, 2022.
+[57] Antoine Wehenkel, Juan L. Gamella, Ozan Sener, Jens Behrmann, Guillermo Sapiro, Joern-
+Henrik Jacobsen, and marco cuturi. Addressing misspecification in simulation-based inference
+through data-driven calibration. In Forty-second International Conference on Machine Learning,
+2025. URL https://openreview.net/forum?id=y3d4Bs2r7r.
+[58] Jonas Wildberger, Maximilian Dax, Simon Buchholz, Stephen Green, Jakob H Macke, and
+Bernhard Schölkopf. Flow matching for scalable simulation-based inference. Advances in
+Neural Information Processing Systems, 36:16837–16864, 2023.
+[59] Justine Zeghal, Denise Lanzieri, François Lanusse, Alexandre Boucaud, Gilles Louppe, Eric
+Aubourg, Adrian E. Bayer, and The LSST Dark Energy Science Collaboration. Simulation-based
+inference benchmark for weak lensing cosmology. Astronomy and Astrophysics, 699:A327,
+2025. doi: 10.1051/0004-6361/202452410. URL https://www.aanda.org/articles/aa/
+abs/2025/07/aa52410-24/aa52410-24.html.
+15
+
+=== PAGE 16 ===
+Algorithm 1 RVNP training.
+Require: p(θ), pΨ(x | θ)
+Require: O = {x(i)
+obs}Nobs
+i=1 , D = {(θ(i), x(i))}Ntrain
+i=1
+Require: posterior qϕ(θ | x), correction covariance Σ(θ; α)
+1: pretrain pΨ via NLE on D
+2: warm-start qϕ via NPE on D
+3: (ϕ, α⋆) ←RVNP_TRAIN(O, TRVNP)
+4: freeze the correction parameters α⋆
+5: for t = 1, . . . , TENPE do
+6:
+sample {(θb, xb)}B
+b=1 ⊂D
+7:
+xobs,b ∼pα⋆(xobs | x, θ)
+8:
+update ϕ via LENPE
+9: end for
+10: ϕ⋆←ϕ
+11: return ϕ⋆, α⋆
+Algorithm 2 RVNP_TRAIN.
+Require: X = {x(i)
+obs}N
+i=1, iterations T, qϕ, pΨ, pα, K, M
+1: for t = 1, . . . , T do
+2:
+sample minibatch B ⊂X
+3:
+for all x(i)
+obs ∈B, ℓ= 1, . . . , K do
+4:
+θiℓ∼qϕ(θ | x(i)
+obs)
+5:
+xiℓm ∼pΨ(x | θiℓ), m = 1, . . . , M
+6:
+end for
+7:
+evaluate LRVNP(ϕ, α)
+8:
+(ϕ, α) ←Adamϕ,α((ϕ, α), ∇ϕ,αLRVNP)
+9: end for
+10: return ϕ, α
+A
+Training Details
+A.1
+RVNP Training Overview
+Stage 1: Pretrain the neural likelihood emulator pΨ(x | θ) on simulated pairs (θ, x).
+Stage 2: Warm-start the amortized posterior qϕ(θ | x) with an NPE objective on simulated data.
+Stage 3: Given observed samples O = {x(i)
+obs}Nobs
+i=1 , we optimize
+( ˆϕ, ˆα) = arg min
+ϕ, α LRVNP(qϕ, pΨ, rα; O) ,
+where rα is parameterized by Σ(θ; α).
+Stage 4: Freeze the learned error-model parameters α⋆.
+Stage 5 (corrupted posterior fine-tuning): Fine-tune posterior parameters with an error-adjusted
+NPE objective [12, 56]:
+LENPE(ϕ) = −Ep(x,θ)
+
+Epα⋆(xobs|x,θ)[log qϕ(θ | xobs)]
+
+.
+(11)
+A.2
+Training Setup
+In the default experiments we use Nsim = 100, 000 simulator samples and Nobs = 10, 000 unpaired
+observations. Unless stated otherwise, RVNP-G and RVNP-L use the same architectures, optimization
+hyperparameters, and training budgets throughout; the only change between the two variants is the
+error model (Equations 7 and 6). For reproducibility, we fix the random seed to 42.
+Default RVNP hyperparameters.
+Unless otherwise stated, all RVNP experiments use K =
+4 variational/importance samples per observation in the RVNP objective (Algorithm 2). When
+16
+
+=== PAGE 17 ===
+estimating the inner expectation over x ∼pΨ(x | θ), we use M = 8 Monte Carlo samples per
+(xobs, θ) pair.
+In the simulator density training we use 300 epochs with a batch size of 1024 using the Adam
+optimizer with a learning rate of 10−3, momentum term β1 = 0.9, ϵ = 10−8, weight decay 10−5,
+gradient clipping at 10.0, and a warm-up schedule of 1000 steps.
+The RVNP ELBO objective was trained with a batch size of 100 for Nobs = 10000 for 1000 epochs
+using the Adam optimizer with a learning rate of 10−3, momentum term β1 = 0.9, ϵ = 10−8, weight
+decay 10−5, gradient clipping at 10.0, and a warm-up schedule of 1000 steps. Early stopping is
+applied with a patience of 50 epochs. In the forward modeling of the posterior and the simulator,
+Kobs samples = 4 is the number of samples used in the importance weighting, and 8 samples are used
+from the simulator to evaluate the MC estimate of the likelihood.
+The fine-tuning step runs across all simulations for 100 epochs with a batch size of 1024 using the
+Adam optimizer with a learning rate of 10−3, momentum term β1 = 0.9, ϵ = 10−8, weight decay
+10−5, gradient clipping at 10.0, and a warm-up schedule of 1000 steps.
+10% of the data is reserved for validation in all parts of the pipeline.
+Experiments ran on Google Colab using a single NVIDIA L4 GPU in a single-process setup (no
+distributed workers).
+A.3
+Evaluation Procedure
+We use Nobs = 1000 unseen samples for the evaluation, and we use 2500 posterior samples for the
+evaluation of the different metrics.
+A.4
+Posterior and simulator density architectures
+In every task and using all algorithms, we use a masked autoregressive affine flow [44] for the
+approximate posterior distribution qϕ(θ| x) with 5 flow layers each parameterized by a neural
+network with a single hidden layer of width 52. In RVNP and NPE-SC we use a rational quadratic
+spline flow for the likelihood surrogate, with 5 flow layers, where each spline is modeled between
+[−10, 10] using 15 knots that are parameterized by a neural network with a single hidden layer of
+width 52. The normalizing flows are implemented using the flowjax Python package.
+A.5
+Training Time
+Table 2 reports total end-to-end wall-clock training time for each algorithm and task under the training
+setup described in this appendix. Runs were executed on Google Colab with a single NVIDIA L4
+GPU in a single-process setup (no distributed workers). The Colab runtime capacities were: System
+RAM 53.0 GB, GPU RAM 22.5 GB, and disk 112.6 GB. In practice, weaker hardware can also be
+used, at the cost of longer training times.
+Table 2: Training time for each algorithm and task.
+Algorithm
+CS
+SIR
+Pendulum
+Spectra
+NPE
+377.31s
+401.91s
+356.98s
+378.75s
+NNPE
+467.96s
+143.64s
+543.64s
+454.19s
+NPE-MMD
+641.20s
+586.84s
+638.06s
+679.60s
+NPE-SC
+1485.50s
+957.85s
+1221.67s
+801.59s
+RVNP-G
+1607.29s
+1949.99s
+1752.91s
+1720.04s
+RVNP-L
+1375.54s
+1563.71s
+1370.50s
+1446.84s
+A.6
+Benchmark Algorithms
+We compare RVNP against four benchmark posterior estimators in a likelihood-free setting. Let
+(θ, x) ∼p(θ) p(x | θ),
+xobs ∼p∗(x),
+17
+
+=== PAGE 18 ===
+where xobs denotes observed data (possibly under misspecification). All benchmarks use the same
+conditional normalizing-flow family for the posterior, so differences arise from the training objective
+and robustness mechanism.
+Neural Posterior Estimation (NPE). NPE minimizes conditional negative log-likelihood:
+LNPE(ϕ) = −E(θ,x)∼p(θ)p(x|θ) [log qϕ(θ | hω(x))] .
+(12)
+This baseline has no explicit misspecification-aware regularization.
+Noisy Neural Posterior Estimation (NNPE). Following Ward et al. [56], NNPE corrupts simulated
+data with a spike-and-slab noise model and trains NPE on corrupted inputs. For coordinate j,
+˜xj = xj + εj,
+εj = (1 −bj) εspike
+j
++ bj εslab
+j
+,
+bj ∼Bernoulli(π).
+A standard spike-Gaussian / slab-heavy-tail specification is
+εspike
+j
+∼N(0, σ2
+spike),
+εslab
+j
+∼Cauchy(0, γslab),
+equivalently,
+p(εj) = (1 −π) N(0, σ2
+spike) + π Cauchy(0, γslab).
+The NNPE objective is
+LNNPE(ϕ) = −E(θ,x)E˜x∼p(˜x|x) [log qϕ(θ | hω(˜x))] .
+(13)
+Self-consistency NPE (NPE-SC). Following Mishra et al. [37], NPE-SC augments NPE with a
+self-consistency variance penalty. Define
+log w(θ, xobs) = log ˆpη(xobs | θ) + log p(θ) −log qϕ(θ | hω(xobs)),
+where ˆpη(x | θ) is a surrogate likelihood model. Then
+LNPE-SC(ϕ) = LNPE(ϕ) + λsc Exobs∼p∗(x)
+
+Varθ∼qϕ(·|hω(xobs))
+log w(θ, xobs)
+
+.
+(14)
+We follow the reference implementation in:
+https://github.com/bayesflow-org/self-consistency-real for model configuration and
+training choices, including the recommended linear schedule for λsc during training. The main
+differences in our implementation are that (i) we pre-train the surrogate likelihood ˆpη(x | θ) (and
+reuse the same likelihood surrogate as RVNP for fair comparison), and (ii) we use a bounded-domain
+transformation for parameters rather than θ-clipping.
+NPE-MMD. Following Elsemüller et al. [14], NPE-MMD jointly learns posterior and representation
+by matching simulated and observed feature distributions:
+LNPE-MMD(ϕ, ω) = −E(θ,x) [log qϕ(θ | hω(x))] + λmmd MMD2({hω(x)}, {hω(x⋆)}) .
+(15)
+For kernel k, the population form is
+MMD2(P, Q) = Ez,z′∼P [k(z, z′)] + E¯z,¯z′∼Q[k(¯z, ¯z′)] −2Ez∼P,¯z∼Q[k(z, ¯z)].
+We obtain good results with a sum of inverse multiquadric kernels as in [14].
+For fair comparison, hω is fixed (pre-computed/frozen) for NPE, NNPE, and NPE-SC, while NPE-
+MMD optimizes hω jointly with qϕ because robustness is induced through representation alignment.
+Default benchmark hyperparameters (robustness weights).
+In benchmark runs, the regulariza-
+tion weights are set to:
+λsc = 1.0
+(NPE-SC),
+λmmd = 1.0
+(NPE-MMD).
+NPE has no additional robustness weight beyond the NPE likelihood term. NNPE likewise has no
+explicit λ-regularizer; robustness is controlled by the fixed corruption model parameters (default
+benchmark setting: σspike = 0.01, slab scale = 1.0, and Bernoulli mixture probability π = 0.5).
+18
+
+=== PAGE 19 ===
+B
+Evaluation Metrics
+In our evaluation metrics we consider quantities that capture both posterior robustness (cover-
+age/calibration) and predictive discrepancy across the evaluated tasks. Let
+T = {(θ∗(i), x(i)
+obs)}Ntest
+i=1
+denote a labeled test set. Unless otherwise stated, reported error bars are mean ± standard deviation
+computed across the full test set T.
+(i) Log posterior density (LPD). For each test pair we evaluate
+LPD(i) = log qϕ
+
+θ∗(i) | x(i)
+obs
+
+,
+and report its mean and standard deviation across T.
+(ii) Average expected posterior coverage (AEPC). Following Hyndman [26], we evaluate calibration
+through an HDR coverage curve and a signed scalar summary. For each test case i, let
+s(i)(θ) = log qϕ(θ | x(i)
+obs)
+denote the posterior score, and let s∗(i) = s(i)(θ∗(i)). Using posterior samples, we sort scores in
+descending order and define the HDR threshold at level ℓ∈[0, 1] by the corresponding score quantile.
+This induces the indicator
+c(i)(ℓ) = 1
+n
+s∗(i) ≥τ (i)(ℓ)
+o
+,
+i.e. whether the true parameter lies inside the ℓ-level HDR.
+Aggregating over the test set gives the empirical expected coverage curve
+d
+CovHDR(ℓ) =
+1
+Ntest
+Ntest
+X
+i=1
+c(i)(ℓ).
+Perfect calibration corresponds to d
+CovHDR(ℓ) = ℓfor all ℓ. We summarize deviation from this
+diagonal by
+δAEPC =
+Z 1
+0
+
+d
+CovHDR(ℓ) −ℓ
+
+dℓ,
+and report this quantity as AEPC. Thus, AEPC = 0 indicates ideal calibration, AEPC < 0 indicates
+overconfidence, and AEPC > 0 indicates underconfidence.
+(iii) Standardized root mean squared error (SRMSE). SRMSE is computed from posterior samples
+in parameter space after standardizing each dimension by its prior scale:
+SRMSE(i) = 1
+Ns
+Ns
+X
+s=1
+v
+u
+u
+u
+t 1
+dθ
+dθ
+X
+j=1
+ 
+θ(i)
+s,j −θ∗(i)
+j
+σprior,j
+!2
+.
+(iv) Posterior predictive distance (PPD). We evaluate predictive discrepancy in observed-data
+space using a Euclidean distance between the observed point and posterior predictive samples. For
+each test case i, draw posterior samples θ(i)
+s
+∼qϕ(θ | x(i)
+obs), then simulator predictive samples
+˜x(i)
+s
+∼pΨ(x | θ(i)
+s ). We define
+PPD(i) = 1
+Ns
+Ns
+X
+s=1
+x(i)
+obs −˜x(i)
+s
+
+2 .
+Smaller values indicate better posterior predictive fit.
+(v) Posterior contraction (PC). Posterior contraction measures how much uncertainty shrinks from
+prior to posterior in parameter space. For each test case i, we define
+PC(i) = 1 −1
+dθ
+dθ
+X
+j=1
+min
+ 
+1,
+σ(i)
+post,j
+σprior,j
+!
+,
+where σ(i)
+post,j is the posterior standard deviation of parameter j for case i, and σprior,j is the prior
+standard deviation for that parameter. Larger values indicate stronger contraction (greater information
+gain from data), while values near zero indicate little update from the prior.
+19
+
+=== PAGE 20 ===
+C
+Experiment Details
+In this section we give a detailed description of the experiments carried out in the paper and the
+benchmark methods RVNP was evaluated against.
+C.1
+Task A: CS (Cancer and Stromal Cells)
+The cancer and stromal cell development task from Ward et al. [56] models cell development in
+2D space based on cell locality relative to unobserved parents. The simulator is conditional on
+three Poisson rate parameters θ = (λc, λp, λd) with priors λc ∼U(200, 1500), λp ∼U(3, 20), and
+λd ∼U(10, 20). The total number of cells N c, number of unobserved parents N p, and the number
+of daughter cells for each parent N d
+i are sampled as N c ∼Poisson(λc), N p ∼Poisson(λp), and
+N d
+i ∼Poisson(λd) for i = 1, ..., N p. Cell locations {ci}Nc
+i=1 and disease origin points {pi}Np
+i=1 are
+sampled uniformly across the 2D domain using homogeneous spatial point processes. For each origin
+point pi, ri is the Euclidean distance to its N i
+d-th nearest cell. Cells falling within or on the boundary
+of this radius from pi are designated as cancerous. Distance-based summary measures are estimated
+by randomly sampling 50 stromal cells. The summary statistics are: N Cancer and N Stromal (number
+of cancer and stromal cells), Mean Min Dist and Max Min Dist (mean and maximum distance from
+stromal cells to their nearest cancer cell).
+Misspecification: Observed data have cells removed in tumor core regions (mimicking necrosis).
+C.2
+Task B: SIR (Susceptible-Infected-Recovered)
+The stochastic epidemic model from [56] infers θ = (β, γ), the time-varying infection rate and
+recovery rate. We draw β ∼U(0, 0.5) and γ ∼U(0, 0.5) independently, rejecting draws with γ > β
+because these frequently yield trajectories with almost no infections. The retained prior has support
+0 < γ ≤β < 0.5. The SIR model emulates disease transmission dynamics: ˙s = −βsi, ˙i = βsi −γi,
+and ˙r = γi. A stochastic extension uses time-dependent transmission via variable infection rate ˜βt,
+characterized by the basic reproduction number R0t =
+˜βt
+γ , which follows the mean-reverting SDE:
+dR0t = η
+βγ−1 −R0t
+
+dt + σR0dWt, where η = 0.05 and σ = 0.05 are fixed. The summary
+statistics are: mean, median and maximum infections, day of maximum infections, day of half total
+infections, and mean autocorrelation (lag 1). To make the summary statistics less hand-crafted, we
+apply an invertible linear transformation to the summary statistics as x 7→Ax where A has nonzero
+determinant. This transformation preserves the sufficiency of the statistic.
+Misspecification: Weekend reporting delays reduce weekend counts by 5%, added to Monday.
+C.3
+Task C: Pendulum
+This task infers the fundamental frequency and amplitude of an oscillatory trajectory from noisy
+time-series observations. For each simulation, parameters are sampled as
+ω0 ∼U(0.5, 3.0),
+A ∼U(3.5, 10.0),
+ϕ ∼U(−0.03, 0.03),
+where ϕ is a latent phase offset used to induce mild stochastic variation across trajectories. We then
+generate a clean horizontal-position signal
+f(t) = A cos(ω0t + ϕ)
+on a fixed grid of 200 time steps over 10 s, giving
+x = (f(t1), . . . , f(t200)) ∈R200.
+As in the main experiments, inference is performed on pre-trained neural embedding statistics rather
+than raw time series (Appendix H).
+Misspecification: The simulator and observation processes differ only in observation noise scale.
+Simulator samples are corrupted with additive Gaussian noise at 5%, while observed data are gener-
+ated with additive Gaussian noise at 20%. This creates a controlled signal-to-noise misspecification
+in which the simulator underestimates observational uncertainty.
+20
+
+=== PAGE 21 ===
+C.4
+Task D: Spectrum
+We study medium-resolution stellar spectra [39] where observations can fall in low-prior-probability
+regions that are poorly represented by finite simulation budgets. Synthetically generating observables
+in stellar astronomy given physical properties requires two simulation models: a stellar evolution
+and atmosphere model [39] which uses physical modeling to generate realistic stellar parameters of
+stars, and a synthetic atmosphere model which generates stellar spectra given atmospheric parameters.
+We use the MIST stellar evolution models [10] to generate stellar parameters for stellar spectra
+inference and medium-resolution synthetic spectral templates [8], to generate a simulation pipeline
+mapping θ = (Teff, log g, [Fe/H]) — the effective temperature, log-surface gravity, and metallicity —
+to the synthetic spectrum x. In implementation, we use the pystellibs Python package (https:
+//mfouesneau.github.io/pystellibs/) together with the minimint Python package (https:
+//github.com/segasai/minimint) to generate the synthetic data. We assume a standard Milky
+Way prior on θ (see [41] for a discussion). We pre-train neural embeddings as outlined in Appendix
+H.
+Misspecification: We generate observations from a metal-poor stellar stream [36]. The stream’s
+parameter distribution differs from the Galactic prior used to generate training simulations, con-
+stituting prior misspecification while the forward model remains unchanged. These observations
+also lie in low-probability regions under the simulation prior, so the finite simulation set contains
+few comparable samples. This creates an accompanying finite-simulation coverage gap between
+simulated training data and observed spectra. Although prior misspecification is not the main target
+of RVNP, this supplementary experiment shows that RVNP is robust under this prior shift.
+C.5
+Coverage Plots
+We display the expected posterior coverage versus the empirical credible level from the benchmark
+tasks to give a more illustrative overview of the coverage.
+Figure 4: Coverage curves across tasks.
+D
+Well-Specified SIR task
+In this section, we evaluate the benchmark algorithms on the well-specified version of the SIR
+task. That is, observations are i.i.d. draws from the simulator sampling distribution, so there is
+no misspecification by construction. Table 3 summarizes calibration and accuracy in this regime.
+As expected, standard NPE performs well on LPD and SRMSE when the simulator is exactly
+correct. RVNP remains competitive while retaining the same error-modeling mechanism used in the
+misspecified benchmarks, providing a useful sanity check that the learned correction does not lead to
+pathological behavior when no correction is needed.
+E
+Additional Ablations and Sensitivity Analyses
+This appendix reports additional experiments that test sensitivity of RVNP to modeling and opti-
+mization choices. Unless otherwise stated, each ablation holds fixed the simulator, dataset, simula-
+21
+
+=== PAGE 22 ===
+Table 3: SIR well-specified evaluation summary.
+Method
+AEPC
+LPD
+PPD
+SRMSE
+RVNP-G
+0.213
+1.406 ± 1.111
+0.992 ± 0.533
+0.063
+RVNP-L
+0.129
+2.018 ± 1.543
+0.936 ± 0.598
+0.055
+NPE
+0.023
+3.185 ± 2.128
+0.869 ± 0.595
+0.047
+NNPE
+0.221
+1.428 ± 0.983
+191.550 ± 1562.438
+0.072
+NPE-MMD
+0.039
+3.176 ± 2.105
+0.922 ± 0.7
+0.60
+NPE-SC
+-0.027
+3.314 ± 2.333
+0.839 ± 0.584
+0.043
+tion/observation budgets, architectures, and optimization hyperparameters described in Appendix
+A, varying only the factor under study. We evaluate each ablation on the CS benchmark task.
+Overall, RVNP becomes empirically robust on this benchmark once Nobs ≳10; ENPE fine-tuning
+provides a small additional robustness gain; and the method is broadly stable across the tested
+importance-sampling and inner Monte Carlo settings.
+E.1
+Robustness versus number of observations (CS)
+In this section, we evaluate the effectiveness of RVNP when there are different numbers of observa-
+tions to amortize over. This experiment quantifies how many unlabeled observations are needed for
+the error model to reliably fit the simulation-to-reality gap in the CS benchmark. Figure 5 shows the
+robustness trend versus Nobs. We observe a clear transition around Nobs ≈10: beyond this point,
+both RVNP variants maintain near-zero AEPC while retaining strong LPD/SRMSE and contraction.
+This supports the main motivation of RVNP: unlabeled observations provide a usable signal to
+constrain the simulation-to-reality gap through the learned error model.
+Figure 5: Robustness versus number of observations. RVNP becomes consistently robust on this
+benchmark once Nobs ≳10, showing that a modest set of unlabeled observations is sufficient to
+constrain the learned correction.
+E.2
+Stability across training seeds (CS)
+Table 4 reports the CS results for five training seeds with the remaining experimental setup held fixed.
+Both RVNP variants show similar calibration and accuracy across these runs.
+E.3
+Effect of likelihood-surrogate quality
+RVNP depends on the learned simulator likelihood surrogate pΨ(x | θ). In our experiments, we
+verified surrogate training via held-out simulated pairs and found RVNP performance stable once the
+surrogate reached a reasonable fit. This is the main modeling requirement of the implementation:
+if the surrogate is inaccurate, the learned correction can absorb surrogate error as well as genuine
+simulator-observation misspecification. Figure 6 shows that AEPC/LPD/SRMSE/PPD degrade when
+surrogate fidelity is low.
+22
+
+=== PAGE 23 ===
+Table 4: CS results across training seeds. Each row reports one training run. AEPC is best near
+zero; higher LPD and lower PPD and SRMSE are better.
+Method
+Seed
+AEPC
+LPD
+PPD
+SRMSE
+PC
+RVNP-L
+42
+−0.00
+−1.53
+1.72
+1.76
+0.48
+RVNP-L
+43
+−0.02
+−1.51
+1.70
+1.78
+0.47
+RVNP-L
+44
+0.05
+−1.53
+1.80
+1.75
+0.47
+RVNP-L
+45
+−0.01
+−1.49
+1.72
+1.76
+0.48
+RVNP-L
+46
+−0.00
+−1.51
+1.71
+1.76
+0.48
+RVNP-G
+42
+−0.04
+−1.74
+1.71
+1.75
+0.49
+RVNP-G
+43
+−0.07
+−1.69
+1.72
+1.75
+0.48
+RVNP-G
+44
+0.05
+−1.70
+1.81
+1.76
+0.48
+RVNP-G
+45
+0.01
+−1.78
+1.79
+1.79
+0.49
+RVNP-G
+46
+0.00
+−1.74
+1.71
+1.72
+0.48
+Figure 6: Effect of likelihood-surrogate quality. RVNP is stable once the learned surrogate reaches
+adequate fidelity, while poor surrogate fits degrade AEPC/LPD/SRMSE/PPD by conflating surrogate
+error with simulator-observation misspecification.
+E.4
+Number of importance samples K
+We sweep the number of importance samples K used in the RVNP objective, holding the remaining
+training setup fixed. Figure 7 shows that the results are largely insensitive to K; however, a higher K
+does improve the stability of training.
+Figure 7: Sensitivity to the number of importance samples K. Performance changes only mildly
+with K; beyond moderate values the effect on AEPC/LPD/SRMSE/PPD is small.
+E.5
+Number of simulator Monte Carlo samples M
+We evaluate sensitivity to the number of inner Monte Carlo samples M used to estimate bpα(xobs |
+θ) ≈EpΨ(x|θ)[pα(xobs | x, θ)] inside the RVNP objective (Algorithm 2). Figure 8 summarizes this
+sweep. Across the sweep, the downstream metrics change only weakly, indicating that the default
+inner Monte Carlo budget is sufficient in this setting.
+23
+
+=== PAGE 24 ===
+Figure 8: Sensitivity to the number of inner Monte Carlo samples M. Performance is broadly
+stable across the tested range of M, suggesting limited sensitivity to the variance of the inner
+expectation estimator.
+E.6
+Role of ENPE fine-tuning
+We ablate the ENPE fine-tuning stage (Stage 5 in Appendix A) by comparing RVNP with and without
+fine-tuning, holding everything else fixed. Figure 9 shows that ENPE provides a small but consistent
+improvement in robustness, improving calibration and accuracy slightly.
+Figure 9: Ablation of ENPE fine-tuning. ENPE fine-tuning provides a small robustness gain,
+improving calibration and accuracy slightly relative to training without fine-tuning.
+E.7
+Shrinkage priors for the error model
+We study shrinkage/regularization of the error-model parameters α (and hence of Σ(·; α)), with the
+goal of encouraging minimal correction in well-specified regimes. Concretely, we use a Laplace
+shrinkage prior on the unconstrained covariance parameters (equivalently, an ℓ1 penalty) and vary its
+strength. Figure 10 reports the resulting trend.
+Figure 10: Effect of Laplace shrinkage on the error model. Increasing shrinkage reduces robust-
+ness under misspecification, consistent with limiting the learned correction and shifting residual
+discrepancy back onto θ.
+24
+
+=== PAGE 25 ===
+Table 5: Results for the damped pendulum task.
+Task
+Method
+AEPC
+LPD
+PPD
+SRMSE
+PC
+Damped Pendulum
+RVNP-L
+−0.47
+−248.48 ± 703.42
+0.60 ± 0.11
+0.22 ± 0.11
+0.98
+RVNP-G
+−0.47
+−15.13 ± 28.59
+0.78 ± 0.13
+0.21 ± 0.11
+0.96
+NPE
+−0.47
+−718.78 ± 1306.67
+0.22 ± 0.13
+0.22 ± 0.09
+1.00
+NPE-MMD
+−0.47
+−469.52 ± 671.72
+0.31
+0.18 ± 0.06
+1.00
+NPE-SC
+−0.47
+−5293.21 ± 9651.27
+0.22 ± 0.14
+0.22 ± 0.09
+1.00
+NNPE
+−0.42
+−4.78 ± 4.55
+13.78 ± 13.18
+0.32 ± 0.14
+0.74
+E.8
+Failure mode on very misspecified problem
+One fundamental failure occurs when the observed and simulator distributions are indistinguishable
+in the chosen representation despite conditional misspecification. The unlabeled observation marginal
+then contains no signal that can identify a correction, so robustness requires stronger information
+such as paired calibration data or additional scientific constraints.
+We also evaluated an adverse Damped Pendulum task in which observations are generated from the
+clean signal fdamped(t) = Ae−0.1t cos(ω0t + ϕ) while the inference simulator retains the undamped
+signal f(t) = A cos(ω0t + ϕ) of Appendix C.3. This changes the trajectory mean systematically
+over time and is not representable by RVNP’s centered covariance-only Gaussian correction: The
+mechanism is informative. In the correlator/summary representation, damping appears primarily as
+a smaller oscillation amplitude: observations generated at the true amplitude resemble undamped
+simulations with a lower amplitude and need not appear OOD. The unlabeled marginal therefore
+cannot distinguish simulator misspecification from a genuine change in θ, leaving no signal from
+which RVNP can identify the correction. This is a regime where stronger information, such as
+the parameter-labeled calibration set used by Wehenkel et al., is required. The experiment gives a
+concrete boundary: covariance inflation can handle substantial observable discrepancy, but cannot
+recover parameter information when misspecification changes its observational meaning.
+F
+PIWAE objective and gradient estimator
+This appendix summarizes the partially importance-weighted autoencoder (PIWAE) objective and
+its gradients [49], specialized to our RVNP setting. The motivation for PIWAE is that while IWAE
+bounds become tighter as the number of importance samples K increases, the signal-to-noise ratio of
+the gradient estimator for encoder/variational parameters can degrade for large K. PIWAE averages
+multiple smaller-IWAE objectives for the posterior update while retaining the full K-sample IWAE
+objective for the error-model update.
+F.1
+Weights and IWAE objective
+For a single observation xobs, define an importance weight
+w(θ) :=
+p(θ)
+qϕ(θ | xobs) bpα(xobs | θ),
+(16)
+where bpα(xobs | θ) denotes the Monte Carlo estimate of EpΨ(x|θ)[pα(xobs | x, θ)] used in the
+RVNP objective (Section 3). The IWAE contribution for xobs with K samples is
+L(K)
+IWAE = log
+ 
+1
+K
+K
+X
+k=1
+wk
+!
+,
+wk = w(θk), θk ∼qϕ(θ | xobs).
+(17)
+F.2
+PIWAE objective (K = GL)
+PIWAE partitions the K samples into G groups of size L such that K = GL. Let {θg,ℓ} denote
+samples with weights wg,ℓ= w(θg,ℓ). The grouped objective for the posterior parameters ϕ is
+L(G,L)
+PIWAE = 1
+G
+G
+X
+g=1
+log
+ 
+1
+L
+L
+X
+ℓ=1
+wg,ℓ
+!
+.
+(18)
+25
+
+=== PAGE 26 ===
+When G = 1 this reduces to IWAE with K = L. For fixed compute budget K, the choice of the split
+(G, L) can affect optimization behavior, and can be viewed as an additional hyperparameter of the
+gradient estimator. In all experiments in this paper we fix G = 2 and set L = K/2 (so that K = 2L);
+we do not ablate over G.
+F.3
+Gradients
+Define within-group normalized weights
+˜wg,ℓ:=
+wg,ℓ
+PL
+ℓ′=1 wg,ℓ′
+.
+(19)
+Using ∇log P
+ℓwℓ= P
+ℓ
+wℓ
+P
+ℓ′ wℓ′ ∇log wℓ, the posterior gradient takes the form
+∇ϕL(G,L)
+PIWAE = 1
+G
+G
+X
+g=1
+L
+X
+ℓ=1
+˜wg,ℓ∇ϕ log wg,ℓ,
+(20)
+including dependence through the sampled θg,ℓvia reparameterization. The error-model parameters
+instead use the full K-sample IWAE gradient:
+∇αL(K)
+IWAE =
+K
+X
+k=1
+wk
+PK
+j=1 wj
+∇α log wk.
+(21)
+In practice, we compute these gradients with the reparameterization trick and automatic differentiation.
+To avoid notational collision with the inner Monte Carlo sample count used to estimate bpα(xobs | θ)
+(Algorithm 2), we reserve G and L for the PIWAE grouping and keep K for the total number of
+importance samples.
+G
+Error model covariance
+The learned covariance structure gives a direct summary of how RVNP explains the simulator-
+observation discrepancy in the chosen representation. For the SIR task, both the global and local
+error models assign substantially larger covariance to the final summary coordinates, with strong
+positive covariance between those coordinates. This indicates that RVNP primarily uses the error
+model to absorb the components most affected by the misspecification, while keeping the remaining
+summary coordinates comparatively precise for posterior inference.
+ΣG =
+
+
+0.04
+0.02
+0.03
+−0.00
+0.07
+0.06
+0.02
+0.03
+0.01
+0.02
+0.01
+−0.03
+0.03
+0.01
+0.04
+−0.02
+0.07
+0.10
+−0.00
+0.02
+−0.02
+0.16
+−0.08
+−0.27
+0.07
+0.01
+0.07
+−0.08
+2.13
+2.27
+0.06
+−0.03
+0.10
+−0.27
+2.27
+2.69
+
+
+(22)
+ΣL(0) =
+
+
+0.01
+0.00
+0.01
+0.00
+−0.00
+−0.00
+0.00
+0.04
+0.00
+0.01
+0.00
+−0.01
+0.01
+0.00
+0.01
+0.00
+−0.02
+−0.02
+0.00
+0.01
+0.00
+0.01
+0.01
+0.01
+−0.00
+0.00
+−0.02
+0.01
+1.95
+2.01
+−0.00
+−0.01
+−0.02
+0.01
+2.01
+2.08
+
+
+(23)
+Because the error model is explicit, these matrices can be inspected directly rather than inferred
+indirectly from posterior behavior. This is useful diagnostically: large learned covariance directions
+identify where the simulator requires correction, while the posterior still conditions on the remaining
+informative directions through the simulator likelihood surrogate.
+26
+
+=== PAGE 27 ===
+H
+Neural Embedding Architecture and Loss Function
+For the Pendulum and Spectra tasks, we learn a low-dimensional representation Sω(x) ∈Rdz with a
+separately parameterized decoder Dϕ. The embedding is trained prior to posterior learning using
+simulated pairs {(θi, xi)}B
+i=1 and a batch of observed inputs {x(j)
+obs}Bobs
+j=1 . Only loss terms with
+nonzero coefficients are included in the objective. We optimize the pendulum embedding model with
+Adam at learning rate 10−3 for 200 embedding pretraining epochs.
+H.0.1
+Pendulum Task
+For pendulum, we use
+dx = 200,
+dθ = 2,
+dz = 5.
+The embedding pretraining objective includes only posterior and likelihood terms:
+Lpendulum
+emb
+= λpost Lpost + λlike Llike,
+with
+λpost = 1,
+λlike = 1.
+Here, Lpost is the posterior-flow loss on qψ(θ | Sω(x)), and Llike is the simulator-likelihood loss on
+pη(Sω(x) | θ).
+The pendulum encoder is a residual multilayer perceptron. The input trajectory x ∈R200 is first
+projected into a hidden representation, passed through a stack of residual MLP blocks with GELU
+nonlinearities, and then linearly mapped to a 5-dimensional latent code. The decoder mirrors this
+structure: the latent variable is projected to the same hidden width, processed by residual MLP
+blocks, and finally mapped back to the original 200-dimensional trajectory space. In all pendulum
+experiments we use hidden width 128 and 3 residual blocks.
+H.0.2
+Spectra Task
+The distance-covariance term is
+LDC(θ, z) = −
+⟨Hθ, Hz⟩F
+p
+⟨Hθ, Hθ⟩F ⟨Hz, Hz⟩F + ε
+,
+where z = Sω(x), and Hθ and Hz denote double-centered pairwise-distance matrices. Minimizing
+this objective encourages the learned representation to preserve parameter-relevant structure. For the
+spectra experiments, we use
+dx = 250,
+dθ = 3,
+dz = 5.
+The active embedding objective is
+Lspectra
+emb
+= λrec
+1
+B
+B
+X
+i=1
+∥xi −Dϕ(Sω(xi))∥2
+2 + λDCLDC(θ, Sω(x)),
+with
+λrec = 0.1,
+λDC = 1.
+As in the pendulum task, the spectra encoder is a residual multilayer perceptron. The input spectrum
+x ∈R250 is linearly projected to a hidden representation, processed by a stack of residual MLP
+blocks with GELU activations, and mapped to a 5-dimensional latent code. The decoder has the same
+residual MLP form in reverse, mapping the latent code back to the 250-dimensional input space. For
+spectra we use hidden width 128 and 3 residual blocks.
+In both tasks, embedding models are optimized with Adam using learning rate 10−3.
+27
+
+=== PAGE 28 ===
+NeurIPS Paper Checklist
+1. Claims
+Question: Do the main claims made in the abstract and introduction accurately reflect the
+paper’s contributions and scope?
+Answer: [Yes]
+Justification: The paper claims the proposed method produces a simulation-based inference
+method that is robust to misspecification by fitting the misspecification gap. We show this
+empirically on benchmarks and the contributions are accurately reflected by the results.
+Guidelines:
+• The answer [N/A] means that the abstract and introduction do not include the claims
+made in the paper.
+• The abstract and/or introduction should clearly state the claims made, including the
+contributions made in the paper and important assumptions and limitations. A [No] or
+[N/A] answer to this question will not be perceived well by the reviewers.
+• The claims made should match theoretical and experimental results, and reflect how
+much the results can be expected to generalize to other settings.
+• It is fine to include aspirational goals as motivation as long as it is clear that these goals
+are not attained by the paper.
+2. Limitations
+Question: Does the paper discuss the limitations of the work performed by the authors?
+Answer: [Yes]
+Justification: In the discussion we discuss the limitations and scope of the method introduced
+in the paper and the experiments and addressed some of the limitations in more detail through
+the appendices.
+Guidelines:
+• The answer [N/A] means that the paper has no limitation while the answer [No] means
+that the paper has limitations, but those are not discussed in the paper.
+• The authors are encouraged to create a separate “Limitations” section in their paper.
+• The paper should point out any strong assumptions and how robust the results are to
+violations of these assumptions (e.g., independence assumptions, noiseless settings,
+model well-specification, asymptotic approximations only holding locally). The authors
+should reflect on how these assumptions might be violated in practice and what the
+implications would be.
+• The authors should reflect on the scope of the claims made, e.g., if the approach was
+only tested on a few datasets or with a few runs. In general, empirical results often
+depend on implicit assumptions, which should be articulated.
+• The authors should reflect on the factors that influence the performance of the approach.
+For example, a facial recognition algorithm may perform poorly when image resolution
+is low or images are taken in low lighting. Or a speech-to-text system might not be
+used reliably to provide closed captions for online lectures because it fails to handle
+technical jargon.
+• The authors should discuss the computational efficiency of the proposed algorithms
+and how they scale with dataset size.
+• If applicable, the authors should discuss possible limitations of their approach to
+address problems of privacy and fairness.
+• While the authors might fear that complete honesty about limitations might be used by
+reviewers as grounds for rejection, a worse outcome might be that reviewers discover
+limitations that aren’t acknowledged in the paper. The authors should use their best
+judgment and recognize that individual actions in favor of transparency play an impor-
+tant role in developing norms that preserve the integrity of the community. Reviewers
+will be specifically instructed to not penalize honesty concerning limitations.
+3. Theory assumptions and proofs
+28
+
+=== PAGE 29 ===
+Question: For each theoretical result, does the paper provide the full set of assumptions and
+a complete (and correct) proof?
+Answer: [Yes]
+Justification: A single proposition with trivial proof and standard assumptions included in
+the main text.
+Guidelines:
+• The answer [N/A] means that the paper does not include theoretical results.
+• All the theorems, formulas, and proofs in the paper should be numbered and cross-
+referenced.
+• All assumptions should be clearly stated or referenced in the statement of any theorems.
+• The proofs can either appear in the main paper or the supplemental material, but if
+they appear in the supplemental material, the authors are encouraged to provide a short
+proof sketch to provide intuition.
+• Inversely, any informal proof provided in the core of the paper should be complemented
+by formal proofs provided in appendix or supplemental material.
+• Theorems and Lemmas that the proof relies upon should be properly referenced.
+4. Experimental result reproducibility
+Question: Does the paper fully disclose all the information needed to reproduce the main ex-
+perimental results of the paper to the extent that it affects the main claims and/or conclusions
+of the paper (regardless of whether the code and data are provided or not)?
+Answer: [Yes]
+Justification: We describe the method in full in the main text with explicit algorithm and
+further details in the appendices. We extensively discuss the training details, architecture
+and datasets used in the experiments in the appendices. We believe we have included all
+necessary details for reproducibility. We further include our code in the supplementary
+materials.
+Guidelines:
+• The answer [N/A] means that the paper does not include experiments.
+• If the paper includes experiments, a [No] answer to this question will not be perceived
+well by the reviewers: Making the paper reproducible is important, regardless of
+whether the code and data are provided or not.
+• If the contribution is a dataset and/or model, the authors should describe the steps taken
+to make their results reproducible or verifiable.
+• Depending on the contribution, reproducibility can be accomplished in various ways.
+For example, if the contribution is a novel architecture, describing the architecture fully
+might suffice, or if the contribution is a specific model and empirical evaluation, it may
+be necessary to either make it possible for others to replicate the model with the same
+dataset, or provide access to the model. In general. releasing code and data is often
+one good way to accomplish this, but reproducibility can also be provided via detailed
+instructions for how to replicate the results, access to a hosted model (e.g., in the case
+of a large language model), releasing of a model checkpoint, or other means that are
+appropriate to the research performed.
+• While NeurIPS does not require releasing code, the conference does require all submis-
+sions to provide some reasonable avenue for reproducibility, which may depend on the
+nature of the contribution. For example
+(a) If the contribution is primarily a new algorithm, the paper should make it clear how
+to reproduce that algorithm.
+(b) If the contribution is primarily a new model architecture, the paper should describe
+the architecture clearly and fully.
+(c) If the contribution is a new model (e.g., a large language model), then there should
+either be a way to access this model for reproducing the results or a way to reproduce
+the model (e.g., with an open-source dataset or instructions for how to construct
+the dataset).
+29
+
+=== PAGE 30 ===
+(d) We recognize that reproducibility may be tricky in some cases, in which case
+authors are welcome to describe the particular way they provide for reproducibility.
+In the case of closed-source models, it may be that access to the model is limited in
+some way (e.g., to registered users), but it should be possible for other researchers
+to have some path to reproducing or verifying the results.
+5. Open access to data and code
+Question: Does the paper provide open access to the data and code, with sufficient instruc-
+tions to faithfully reproduce the main experimental results, as described in supplemental
+material?
+Answer: [Yes]
+Justification: The data and code is available in the extra materials, and the readme describes
+how to reproduce the results.
+Guidelines:
+• The answer [N/A] means that paper does not include experiments requiring code.
+• Please see the NeurIPS code and data submission guidelines (https://neurips.cc/
+public/guides/CodeSubmissionPolicy) for more details.
+• While we encourage the release of code and data, we understand that this might not
+be possible, so [No] is an acceptable answer. Papers cannot be rejected simply for not
+including code, unless this is central to the contribution (e.g., for a new open-source
+benchmark).
+• The instructions should contain the exact command and environment needed to run to
+reproduce the results. See the NeurIPS code and data submission guidelines (https:
+//neurips.cc/public/guides/CodeSubmissionPolicy) for more details.
+• The authors should provide instructions on data access and preparation, including how
+to access the raw data, preprocessed data, intermediate data, and generated data, etc.
+• The authors should provide scripts to reproduce all experimental results for the new
+proposed method and baselines. If only a subset of experiments are reproducible, they
+should state which ones are omitted from the script and why.
+• At submission time, to preserve anonymity, the authors should release anonymized
+versions (if applicable).
+• Providing as much information as possible in supplemental material (appended to the
+paper) is recommended, but including URLs to data and code is permitted.
+6. Experimental setting/details
+Question: Does the paper specify all the training and test details (e.g., data splits, hyperpa-
+rameters, how they were chosen, type of optimizer) necessary to understand the results?
+Answer: [Yes]
+Justification: Extensive details given in the appendices about all choices made to carry out
+the experiments. Key information is in the main text and references are made in the main
+text to the appendices.
+Guidelines:
+• The answer [N/A] means that the paper does not include experiments.
+• The experimental setting should be presented in the core of the paper to a level of detail
+that is necessary to appreciate the results and make sense of them.
+• The full details can be provided either with the code, in appendix, or as supplemental
+material.
+7. Experiment statistical significance
+Question: Does the paper report error bars suitably and correctly defined or other appropriate
+information about the statistical significance of the experiments?
+Answer: [Yes]
+Justification: Yes, described in the metrics section in main text and appendix. Method for
+deriving error bars explicitly explained.
+Guidelines:
+30
+
+=== PAGE 31 ===
+• The answer [N/A] means that the paper does not include experiments.
+• The authors should answer [Yes] if the results are accompanied by error bars, confidence
+intervals, or statistical significance tests, at least for the experiments that support the
+main claims of the paper.
+• The factors of variability that the error bars are capturing should be clearly stated (for
+example, train/test split, initialization, random drawing of some parameter, or overall
+run with given experimental conditions).
+• The method for calculating the error bars should be explained (closed form formula,
+call to a library function, bootstrap, etc.)
+• The assumptions made should be given (e.g., Normally distributed errors).
+• It should be clear whether the error bar is the standard deviation or the standard error
+of the mean.
+• It is OK to report 1-sigma error bars, but one should state it. The authors should
+preferably report a 2-sigma error bar than state that they have a 96% CI, if the hypothesis
+of Normality of errors is not verified.
+• For asymmetric distributions, the authors should be careful not to show in tables or
+figures symmetric error bars that would yield results that are out of range (e.g., negative
+error rates).
+• If error bars are reported in tables or plots, the authors should explain in the text how
+they were calculated and reference the corresponding figures or tables in the text.
+8. Experiments compute resources
+Question: For each experiment, does the paper provide sufficient information on the com-
+puter resources (type of compute workers, memory, time of execution) needed to reproduce
+the experiments?
+Answer: [Yes]
+Justification: We explicitly outline our own requirements used to generate the experiments.
+Guidelines:
+• The answer [N/A] means that the paper does not include experiments.
+• The paper should indicate the type of compute workers CPU or GPU, internal cluster,
+or cloud provider, including relevant memory and storage.
+• The paper should provide the amount of compute required for each of the individual
+experimental runs as well as estimate the total compute.
+• The paper should disclose whether the full research project required more compute
+than the experiments reported in the paper (e.g., preliminary or failed experiments that
+didn’t make it into the paper).
+9. Code of ethics
+Question: Does the research conducted in the paper conform, in every respect, with the
+NeurIPS Code of Ethics https://neurips.cc/public/EthicsGuidelines?
+Answer: [Yes]
+Justification: There are no ethical concerns to report.
+Guidelines:
+• The answer [N/A] means that the authors have not reviewed the NeurIPS Code of
+Ethics.
+• If the authors answer [No], they should explain the special circumstances that require a
+deviation from the Code of Ethics.
+• The authors should make sure to preserve anonymity (e.g., if there is a special consid-
+eration due to laws or regulations in their jurisdiction).
+10. Broader impacts
+Question: Does the paper discuss both potential positive societal impacts and negative
+societal impacts of the work performed?
+Answer: [N/A]
+31
+
+=== PAGE 32 ===
+Justification: There are no negative impacts. Potential positive societal impacts include
+aiding scientific advancement.
+Guidelines:
+• The answer [N/A] means that there is no societal impact of the work performed.
+• If the authors answer [N/A] or [No], they should explain why their work has no societal
+impact or why the paper does not address societal impact.
+• Examples of negative societal impacts include potential malicious or unintended uses
+(e.g., disinformation, generating fake profiles, surveillance), fairness considerations
+(e.g., deployment of technologies that could make decisions that unfairly impact specific
+groups), privacy considerations, and security considerations.
+• The conference expects that many papers will be foundational research and not tied
+to particular applications, let alone deployments. However, if there is a direct path to
+any negative applications, the authors should point it out. For example, it is legitimate
+to point out that an improvement in the quality of generative models could be used to
+generate Deepfakes for disinformation. On the other hand, it is not needed to point out
+that a generic algorithm for optimizing neural networks could enable people to train
+models that generate Deepfakes faster.
+• The authors should consider possible harms that could arise when the technology is
+being used as intended and functioning correctly, harms that could arise when the
+technology is being used as intended but gives incorrect results, and harms following
+from (intentional or unintentional) misuse of the technology.
+• If there are negative societal impacts, the authors could also discuss possible mitigation
+strategies (e.g., gated release of models, providing defenses in addition to attacks,
+mechanisms for monitoring misuse, mechanisms to monitor how a system learns from
+feedback over time, improving the efficiency and accessibility of ML).
+11. Safeguards
+Question: Does the paper describe safeguards that have been put in place for responsible
+release of data or models that have a high risk for misuse (e.g., pre-trained language models,
+image generators, or scraped datasets)?
+Answer: [N/A]
+Justification: The paper poses no such risks.
+Guidelines:
+• The answer [N/A] means that the paper poses no such risks.
+• Released models that have a high risk for misuse or dual-use should be released with
+necessary safeguards to allow for controlled use of the model, for example by requiring
+that users adhere to usage guidelines or restrictions to access the model or implementing
+safety filters.
+• Datasets that have been scraped from the Internet could pose safety risks. The authors
+should describe how they avoided releasing unsafe images.
+• We recognize that providing effective safeguards is challenging, and many papers do
+not require this, but we encourage authors to take this into account and make a best
+faith effort.
+12. Licenses for existing assets
+Question: Are the creators or original owners of assets (e.g., code, data, models), used in
+the paper, properly credited and are the license and terms of use explicitly mentioned and
+properly respected?
+Answer: [Yes]
+Justification: All citations properly accounted for.
+Guidelines:
+• The answer [N/A] means that the paper does not use existing assets.
+• The authors should cite the original paper that produced the code package or dataset.
+• The authors should state which version of the asset is used and, if possible, include a
+URL.
+32
+
+=== PAGE 33 ===
+• The name of the license (e.g., CC-BY 4.0) should be included for each asset.
+• For scraped data from a particular source (e.g., website), the copyright and terms of
+service of that source should be provided.
+• If assets are released, the license, copyright information, and terms of use in the
+package should be provided. For popular datasets, paperswithcode.com/datasets
+has curated licenses for some datasets. Their licensing guide can help determine the
+license of a dataset.
+• For existing datasets that are re-packaged, both the original license and the license of
+the derived asset (if it has changed) should be provided.
+• If this information is not available online, the authors are encouraged to reach out to
+the asset’s creators.
+13. New assets
+Question: Are new assets introduced in the paper well documented and is the documentation
+provided alongside the assets?
+Answer: [Yes]
+Justification: A new method is introduced with full implementation details in code and
+theory.
+Guidelines:
+• The answer [N/A] means that the paper does not release new assets.
+• Researchers should communicate the details of the dataset/code/model as part of their
+submissions via structured templates. This includes details about training, license,
+limitations, etc.
+• The paper should discuss whether and how consent was obtained from people whose
+asset is used.
+• At submission time, remember to anonymize your assets (if applicable). You can either
+create an anonymized URL or include an anonymized zip file.
+14. Crowdsourcing and research with human subjects
+Question: For crowdsourcing experiments and research with human subjects, does the paper
+include the full text of instructions given to participants and screenshots, if applicable, as
+well as details about compensation (if any)?
+Answer: [N/A]
+Justification: [N/A]
+Guidelines:
+• The answer [N/A] means that the paper does not involve crowdsourcing nor research
+with human subjects.
+• Including this information in the supplemental material is fine, but if the main contribu-
+tion of the paper involves human subjects, then as much detail as possible should be
+included in the main paper.
+• According to the NeurIPS Code of Ethics, workers involved in data collection, curation,
+or other labor should be paid at least the minimum wage in the country of the data
+collector.
+15. Institutional review board (IRB) approvals or equivalent for research with human
+subjects
+Question: Does the paper describe potential risks incurred by study participants, whether
+such risks were disclosed to the subjects, and whether Institutional Review Board (IRB)
+approvals (or an equivalent approval/review based on the requirements of your country or
+institution) were obtained?
+Answer: [N/A]
+Justification: [N/A]
+Guidelines:
+• The answer [N/A] means that the paper does not involve crowdsourcing nor research
+with human subjects.
+33
+
+=== PAGE 34 ===
+• Depending on the country in which research is conducted, IRB approval (or equivalent)
+may be required for any human subjects research. If you obtained IRB approval, you
+should clearly state this in the paper.
+• We recognize that the procedures for this may vary significantly between institutions
+and locations, and we expect authors to adhere to the NeurIPS Code of Ethics and the
+guidelines for their institution.
+• For initial submissions, do not include any information that would break anonymity (if
+applicable), such as the institution conducting the review.
+16. Declaration of LLM usage
+Question: Does the paper describe the usage of LLMs if it is an important, original, or
+non-standard component of the core methods in this research? Note that if the LLM is used
+only for writing, editing, or formatting purposes and does not impact the core methodology,
+scientific rigor, or originality of the research, declaration is not required.
+Answer: [N/A]
+Justification: [N/A]
+Guidelines:
+• The answer [N/A] means that the core method development in this research does not
+involve LLMs as any important, original, or non-standard components.
+• Please refer to our LLM policy in the NeurIPS handbook for what should or should not
+be described.
+34

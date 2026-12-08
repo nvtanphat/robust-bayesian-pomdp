@@ -1,0 +1,1951 @@
+=== PAGE 1 ===
+Bayesian continual learning and forgetting in
+neural networks
+Djohan Bonnet1, Kellian Cottart1, Tifenn Hirtzlin2, Tarcisius Januel2, Thomas
+Dalgaty3, Elisa Vianello2, and Damien Querlioz1,*
+1Universit´e Paris-Saclay, CNRS, Centre de Nanosciences et de Nanotechnologies, Palaiseau, France
+2Universit´e Grenoble-Alpes, CEA, LETI, Grenoble, France
+3Universit´e Grenoble-Alpes, CEA, LIST, Grenoble, France
+*damien.querlioz@universite-paris-saclay.fr
+ABSTRACT
+Biological synapses effortlessly balance memory retention and flexibility, yet artificial neural networks still struggle
+with the extremes of catastrophic forgetting and catastrophic remembering. Here, we introduce Metaplasticity
+from Synaptic Uncertainty (MESU), a Bayesian framework that updates network parameters according their
+uncertainty. This approach allows a principled combination of learning and forgetting that ensures that critical
+knowledge is preserved while unused or outdated information is gradually released. Unlike standard Bayesian
+approaches – which risk becoming overly constrained, and popular continual-learning methods that rely on explicit
+task boundaries, MESU seamlessly adapts to streaming data. It further provides reliable epistemic uncertainty
+estimates, allowing out-of-distribution detection, the only computational cost being to sample the weights multiple
+times to provide proper output statistics. Experiments on image-classification benchmarks demonstrate that
+MESU mitigates catastrophic forgetting, while maintaining plasticity for new tasks. When training 200 sequential
+permuted MNIST tasks, MESU outperforms established continual learning techniques in terms of accuracy,
+capability to learn additional tasks, and out-of-distribution data detection. Additionally, due to its non-reliance on
+task boundaries, MESU outperforms conventional learning techniques on the incremental training of CIFAR-100
+tasks consistently in a wide range of scenarios. Our results unify ideas from metaplasticity, Bayesian inference,
+and Hessian-based regularization, offering a biologically-inspired pathway to robust, perpetual learning.
+Introduction
+Synapses in the brain perform a remarkable balancing act, managing both remembering and forgetting
+with apparent ease1.
+In contrast, artificial intelligence (AI) models typically struggle with this
+equilibrium, often exhibiting catastrophic forgetting when exposed to new information2,3 or, alternatively,
+an inability to learn new data entirely when rigidly designed to retain prior knowledge (an issue sometimes
+called catastrophic remembering)4,5. Although neuroscience has provided many insights into how
+biological synapses learn and adapt, the precise mechanisms remain elusive.
+An intriguing hypothesis proposes that biological synapses may operate according to Bayesian
+principles, maintaining an “error bar” on synaptic weight values to gauge uncertainty6. In this hypothesis,
+synapses would adjust their learning rates depending on their certainty level. This idea leads to a
+arXiv:2504.13569v1  [cs.LG]  18 Apr 2025
+
+=== PAGE 2 ===
+learning rule and to predictions that align with some measured postsynaptic potential changes in
+biological neurons6. Interestingly, this Bayesian synapse hypothesis resonates with the concept of
+metaplasticity5,7,8, which suggests that synapses adapt their plasticity based on the importance of
+prior tasks. Metaplasticity is widely regarded as a plausible mechanism that enables the brain to
+balance memory retention and flexibility, thus avoiding both extremes of catastrophic forgetting and
+catastrophic remembering.
+Inspired by this connection, here, we introduce a method for continual learning of artificial neural
+network called Metaplasticity from Synaptic Uncertainty (MESU). Specifically, our method leverages
+Bayesian neural networks (BNNs) – which assign probability distributions to each network parameter9–11,
+much like the “error bar” concept proposed in Ref.6. MESU trains such networks using a formulation of
+Bayes’ law written specifically to balance learning and forgetting, leading to a metaplastic learning rule,
+that differs from previous continual learning models, but is reminiscent of6. We show experimentally
+that it enables efficient continual learning in BNNs, without catastrophic remembering. Our method
+also provides principled uncertainty evaluation, enabling robust out-of-distribution data detection even
+after learning a high number of tasks.
+Our approach does not require distinct task boundaries, an essential advantage for real-world
+scenarios in which a neural network must handle a continuous data stream without clear delineations
+between tasks7,12. Despite this flexibility, our method remains closely tied to prominent continual
+learning approaches using task boundaries such as Elastic Weight Consolidation (EWC)13 and Synaptic
+Intelligence (SI)14. Like these techniques – both of which rely on Hessian-based estimates of parameter
+importance – we show theoretically and experimentally that MESU asymptotically approximates the
+Hessian.
+Finally, our approach is reminiscent of Fixed-point Operator for Online Variational Bayes (FOO-
+VB)12, a method also using Bayesian neural networks for continual learning, but which encounters
+catastrophic remembering.
+In contrast, the MESU framework integrates a principled forgetting
+mechanism that preserves plasticity for new information and maintains the capability of the network to
+estimate uncertainty.
+In the following sections, we formally derive our MESU framework, showing how it emerges from a
+Bayesian formulation of continual learning and controlled forgetting. We examine MESU’s theoretical
+connections to Hessian-based regularization methods and to the biological concept of metaplasticity.
+Next, we provide experimental results on diverse benchmarks, including domain-incremental animal
+classification, Permuted MNIST, and incremental training on CIFAR-100, demonstrating MESU’s
+effectiveness in mitigating both catastrophic forgetting and catastrophic remembering while preserving
+robust uncertainty estimates, consistently outperforming standard consolidation-based continual learning
+approaches of the literature.
+Theoretical results
+Bayesian continual learning and forgetting
+Neural networks are typically trained by minimizing a loss function over a single dataset, D. When
+a new dataset arrives, the model updates its parameters to fit the new data, which often overwrites
+2/26
+
+=== PAGE 3 ===
+Bayesian continual learning and forgetting
+t
+Remembering window
+Input batches
+Bayesian continual learning
+t
+Deterministic catastrophic forgetting
+t
+Remembering
+Forgetting
+Inability 
+to learn
+Figure 1. Bayesian continual learning and forgetting. Continual learning is a sequential training
+situation, where several datasets Di are presented sequentially. In our approach the weights of a neural
+network follow a probability distribution qθt(ω). The target for learning is that this distribution
+approximates p(ω | Dt−N, . . . , Dt), a formulation that gracefully balances learning and forgetting.
+previously learned knowledge, leading to catastrophic forgetting. A straightforward way to address
+sequential or streaming data is to rely on Bayesian updates. For a sequence of datasets D1, D2, . . . , Dt,
+the posterior is recursively updated as
+p(ω|D1, ..., Dt) = p(Dt|ω) · p(ω|D1, ..., Dt−1)
+p(Dt)
+.
+(1)
+Here, the posterior from the first t −1 tasks becomes the prior for the t-th task. This approach has
+inspired several continual learning methods12,15,16. However, while this approach preserves knowledge
+from earlier datasets, it suffers from two key limitations. First, all tasks are treated equally, even those
+that have grown less relevant over time, potentially leading to capacity issues. Second, if the model
+revisits the same dataset repeatedly, it becomes increasingly overconfident, undercutting the advantages
+of a Bayesian treatment of uncertainty.
+To resolve these issues, here, we introduce a forgetting mechanism using a truncated posterior:
+p(ω|Dt−N, ..., Dt) = p(Dt|ω) · p(ω|Dt−N, ..., Dt−1)
+p(Dt)
+.
+(2)
+where the model only retains the last N tasks, thereby “forgetting” older data as new tasks arrive. This
+3/26
+
+=== PAGE 4 ===
+equation is not inherently recursive, so we rewrite the prior term using Bayes’ rule:
+p(ω|Dt−N−1, ..., Dt−1) = p(Dt−N−1|ω) · p(ω|Dt−N, ..., Dt−1)
+p(Dt−N−1)
+.
+(3)
+Extracting the prior term in Eq. 3 and reinjecting it in Eq. 2 yields
+p(ω|Dt−N, ..., Dt) = p(Dt|ω) · p(ω|Dt−N−1, ..., Dt−1)
+p(Dt)
+|
+{z
+}
+Learning
+·
+p(Dt−N−1)
+p(Dt−N−1|ω)
+|
+{z
+}
+Forgetting
+.
+(4)
+As illustrated in Fig. 1, this framework incrementally discards outdated information while retaining
+knowledge from more recent tasks. It allows the model to learn effectively from a continuous data
+stream without saturating its capacity or becoming overconfident, balancing the retention of valuable
+past knowledge with adaptation to new information.
+Free energy formulation
+Throughout this work, and as is usual in Bayesian neural networks, we maintain a Gaussian distribution
+over each synaptic weight, whose mean and standard deviation capture the current estimate of the
+weight value and its associated uncertainty.
+Concretely, at time t, each weight i is governed by
+a normal distribution ωi ∼N(µt,i, σ2
+t,i).
+We want the complete distribution over all weights at
+time t, qθt(ω) = Q
+i N(ωi; µt,i, σ2
+t,i) to approximate the target posterior p(ω | Dt−N, . . . , Dt), which
+incorporates all knowledge relevant to the last N tasks (see Eq. 2).
+We achieve this by minimizing the Kullback–Leibler divergence DKL
+
+qθt(ω) ∥p(ω | Dt−N, . . . , Dt)
+
+.
+As updates proceed in a sequential manner, we approximate p(ω | Dt−N−1, . . . , Dt−1) by the previous
+parameter distribution qθt−1(ω). Ignoring the weight-independent factors p(Dt−N−1) and p(Dt) in
+Eq. 4, we obtain a free-energy objective to minimize
+Ft = DKL
+
+qθt(ω) ∥qθt−1(ω)
+
+−Eqθt(ω)
+
+log p(Dt | ω)
+
+|
+{z
+}
+Learning
++ Eqθt(ω)
+
+log p(Dt−N−1 | ω)
+
+|
+{z
+}
+Forgetting
+,
+(5)
+where the first two terms correspond to learning the current task t, and the last term enforces forgetting
+of task t −N −1. To simplify notation, we define
+Ct := −Eqθt(ω)
+
+log p(Dt | ω)
+
+,
+(6)
+referring to it as the reduced cost. The forgetting term involves older data Dt−N−1, whose exact
+contribution is not trivial to compute. We assume each dataset Di has equal marginal likelihood, which
+yields
+p(Dt−N−1, . . . , Dt−1 | ω) =
+t−1
+Y
+i=t−N−1
+p(Di | ω) =
+
+p(Dt−N−1 | ω)
+N.
+(7)
+Strictly speaking, this assumption may not hold in real scenarios – tasks might have differing complexities,
+sizes, or distributions, and thus genuinely different marginal likelihoods. Nevertheless, it leads to
+4/26
+
+=== PAGE 5 ===
+a tractable update rule that experimentally is both stable and effective in mitigating catastrophic
+remembering. First, assuming a Gaussian prior over the weights p(ω) = N
+ω; µprior, diag(σ2
+prior)
+
+, and
+writing a simple Bayes law reveals that p(Dt−N−1, . . . , Dt−1 | ω) ∝N
+ω; µLt−1, diag(σ2
+Lt−1)
+
+, where
+1
+σ2
+t−1
+=
+1
+σ2
+Lt−1
++
+1
+σ2
+prior
+µt−1 =
+µLt−1 σ2
+prior + µprior σ2
+Lt−1
+σ2
+Lt−1 + σ2
+prior
+.
+(8)
+Injecting eqs. 8 and 7 into the forgetting term of eq. 5, and using the equations for non-central moments
+in a Gaussian distribution, we get a final equation for the free energy
+Ft =
+
+DKL
+qθt∥qθt−1
+
++ Ct
+
++
+1
+N
+
+−
+(µt−µLt−1)2
+2 σ2
+Lt−1
+−
+σ2
+t
+σ2
+Lt−1
+
+.
+(9)
+Metaplasticity from Synaptic Uncertainty (MESU)
+The goal of learning is to minimize Ft, and writing this minimization explicitly leads to a surprisingly
+tractable learning rule derivation. To obtain it, the first step is to compute the derivatives of Ft with
+regards to the mean µt and standard deviation σt and sets these derivarives to zero (see Methods).
+Denoting ∆µ = µt −µt−1 and ∆σ = σt −σt−1, and taking a small-update assumption (see Methods),
+we find the learning rule used throughout this work:
+∆σ = −σ2
+t−1
+2
+∂Ct
+∂σt−1
++
+σt−1
+2 N σ2
+prior
+σ2
+prior −σ2
+t−1
+
+,
+(10)
+∆µ = −σ2
+t−1
+∂Ct
+∂µt−1
++
+σ2
+t−1
+N σ2
+prior
+µprior −µt−1
+
+.
+(11)
+Although our derivation follows a distinct formulation, the resulting learning rules share similarities
+with those of traditional Bayesian neural networks (BNNs)9, which also update synaptic parameters
+based on gradients of a cost function, using a learning rule that can be written as
+∆σ = −α ∂C′t
+∂σt−1
+∆µ = −α ∂C′t
+∂µt−1
+,
+(12)
+where α is a learning rate, and C′t a cost function. Our learning rule has a key difference: The
+synaptic variance σ2
+t−1 appears explicitly in front of the gradient terms, instead of a learning rate,
+effectively scaling the updates by each parameter’s uncertainty. This can be seen as an adaptation of
+the plasticity of the synapses, or “metaplasticity”, which allows uncertain weights to adapt more readily
+while stabilizing those in which the model is more confident. For this reason we call our learning rule
+“Metaplasticity from Synaptic Uncertainty” (MESU).
+As usual in BNNs, in MESU, we compute the partial derivatives of Ct using the reparameterization
+trick in variational inference17. Specifically, we write ω = µ + ϵ × σ, where ϵ is a zero-mean, unitary
+standard-deviation Gaussian random variable. Then
+Ct = −Eqθ(ω) log p(D|ω) = Eϵ [L(ω)] .
+(13)
+5/26
+
+=== PAGE 6 ===
+leading to the gradients
+∂Ct
+∂µ = Eϵ
+∂Lt(ω)
+∂ω
+
+∂Ct
+∂σ = Eϵ
+∂Lt(ω)
+∂ω
+× ϵ
+
+,
+(14)
+which are evaluated via standard backpropagation.
+Although we have used the notation Dt for successive tasks, MESU naturally handles streaming
+or continuous data: Each new mini-batch can be treated as task t. This differs to continual learning
+techniques with explicit task boundaries. Here, the memory window N then sets how many recent
+mini-batches the model aims to retain in its effective posterior. This boundary-free flexibility allows
+MESU to be used in both task-based continual learning and purely streaming data scenarios.
+MESU reflects the Bayesian synapse hypothesis in neuroscience
+Remarkably, MESU’s update rule aligns closely with the neuroscience model proposed by Aitchison et
+al.6, which treats synaptic weight changes as a form of Bayesian inference based on a synapse-specific
+mean and standard deviation. In that model, the weight of synapse i is defined by a mean µi and a
+standard deviation σi, and its evolution follows the update rule:
+∆µi = −σ2
+i
+σ2
+δ
+xi flin −1
+τ
+µi −µprior
+
+,
+(15)
+∆σ2
+i = −σ4
+i
+σ2
+δ
+x2
+i −2
+τ
+σ2
+i −σ2
+prior
+
+,
+(16)
+where τ, µprior, and σ2
+prior are fixed parameters, xi is the state of the presynaptic neuron, flin is a
+feedback signal, and σ2
+δ is the variance of flin. Although these equations were derived to explain how
+real synapses might dynamically modulate their plasticity based on confidence or uncertainty—and
+indeed have been compared favorably against electrophysiological data—they exhibit striking parallels
+with MESU. First, σ2
+i appears explicitly in front of the gradient term for µi, echoing MESU’s treatment
+of the variance as a “learning rate” that scales updates to the mean. If we interpret xi flin
+σ2
+δ
+as the gradient
+of a reduced cost function with respect to µi, then σ2
+i fulfills exactly the role of tuning plasticity in
+proportion to uncertainty. Second, the regularization term 1
+τ (µi −µprior) in this approach parallels
+MESU’s forgetting mechanism, which pulls the mean back toward its prior and thereby prevents
+synapses from becoming overconfident. While the effective τ in MESU is related to σ (and therefore,
+not a constant), the conceptual effect is the same: erasing outdated information at a controlled rate.
+Finally, the update rule for σ2
+i in ref.6 also echoes MESU’s variance update, with the key difference
+being a factor of two in the regularization term. Nonetheless, the essential metaplastic behavior remains:
+large variance values signal lower certainty, allowing faster adaptation, whereas small variance values
+indicate greater certainty and thus slower synaptic change.
+MESU extends conventional consolidation-based continual learning techniques
+Another way to arrive at MESU’s update rules is to view the free-energy minimization (Eq. 9) through
+the lens of Newton’s method. Specifically, if we treat each task’s data as i.i.d. across N mini-batches,
+then – as detailed in Methods – we can apply Newton’s method to minimize the free energy with
+6/26
+
+=== PAGE 7 ===
+respect to µ and σ. The resulting updates are
+∆σ = γN
+2
+ 
+−σ2 ∂C
+∂σ +
+σ
+Nσ2
+prior
+σ2
+prior −σ2
+!
+(17)
+∆µ = γN
+ 
+−σ2 ∂C
+∂µ +
+σ2
+Nσ2
+prior
+(µprior −µ)
+!
+,
+(18)
+where C is the loss averaged over mini-batches, and γ is a learning rate. When this learning rate is set
+to
+1
+N , these equations become nearly identical to MESU’s update rules.
+A key element of the derivation in Methods is that N
+σ
+∂C
+∂σ = NHD(µ), where HD(µ) is the diagonal
+of the Hessian matrix of the reduced cost with respect to the mean value. This insight helps explain how
+MESU stabilizes important parameters while maintaining sufficient plasticity for others – a principle
+shared by consolidation-based methods such as Elastic Weight Consolidation (EWC) and Synaptic
+Intelligence (SI). Both EWC and SI approximate a diagonal Hessian to gauge parameter importance
+and then protect crucial weights from large updates. Similarly, MESU’s variance σ2 converges toward
+values inversely proportional to the estimated curvature, reflecting the importance of each parameter.
+Note that this correspondance is not only theoretical: Supplementary Note 1 confirms it experimentally
+with remarkable accuracy.
+MESU avoids catastrophic remembering
+It is useful to rewrite the evolution of the standard deviation in continuous time σ(t). We show in
+Methods that it can be cast as a Bernoulli differential equation:
+σ′(t) −γ
+N σ(t) = −γ
+N
+ 
+NHD(µ0) +
+1
+σ2
+prior
+!
+σ(t)3
+(19)
+which closed-form solution, shown in Methods, shows how σ2 behaves over time.
+Notably, when N approaches infinity, the forgetting effect disappears. Over long time scales,
+we show in Methods that σ2 then scales as (HD(µ0)t)−1. This parallels how EWC/SI accumulate
+importance estimates over time. In some way one can see MESU as a streamline version of SI and
+EWC applied to Bayesian neural networks. This scaling law also means that for infinite N, σ2 collapses
+to zero at long time, meaning that the network becomes overconfident. For practical continual learning,
+choosing a finite N ensures that σ2 instead converges to 1
+N
+1
+HD(µ0)+
+1
+Nσ2
+prior
+(see Methods) . Thus, MESU
+retains some plasticity rather than freezing all parameters completely – a critical property for ongoing
+adaptation. Finally, it should be noted that for infinite N, the MESU learning rules are equivalent to
+the model of Fixed-point Operator for Online Variational Bayes Diagonal introduced in12 in the small
+update limit (see Methods).
+7/26
+
+=== PAGE 8 ===
+Felines
+Bears
+&
+Relatives
+Grazing 
+Mammals
+Bayesian neural network
+trained with "MESU"
+Out of 
+distribution
+Ground 
+Birds
+Task 1
+Task 2
+Task 3
+Task 4
+Aerial
+Birds
+Deterministic neural network
+trained with "SGD"
+a
+b
+c
+d
+e
+f
+Task 1
+In distribution
+Out of distribution
+In distribution
+Out of distribution
+Task 4
+Task 2
+Task 3
+Accuracy
+Density
+Density
+Epochs
+Epistemic uncertainty
+Aleatoric uncertainty
+Epochs
+Accuracy
+Figure 2. Domain incremental learning with animals’ classification. a Example of images in
+the dataset. Each superclass corresponds to a family of animals. Among 20 sub-classes, five are selected
+randomly to belong to task i. For a given superclass, the specific species presented during training
+changes at each new task. b Example of an image that belongs to the “out of distribution” dataset.
+Those images are here to evaluate the model’s capability to detect unknown images. c Evolution of the
+accuracy for each task after we learn a new task with a Bayesian neural network trained with MESU.
+The experiment was run 50 times with different possible combinations of datasets. The shaded area
+represents the standard deviation of the accuracy. d Evolution of the accuracy for each task after we
+learn a new task, with a deterministic neural network trained with Stochastic Gradient Descent (SGD).
+The experiment was run 50 times with different possible combinations of datasets. The shaded area
+represents one standard deviation of the accuracy. e Distribution of the epistemic uncertainty of the
+Bayesian neural network trained with MESU for the out-of-distribution dataset and the in-distribution
+dataset (Test dataset). f Distribution of the aleatoric uncertainty of the deterministic neural network
+trained with SGD for the out-of-distribution dataset and the in-distribution dataset (Test dataset).
+8/26
+
+=== PAGE 9 ===
+Experimental Result
+MESU mitigates catastrophic forgetting and provides reliable uncertainty estimates
+We first illustrate MESU’s effectiveness in a domain-incremental learning scenario involving ImageNet-
+size photographs of animals of five families (e.g., felines), each containing four species (e.g., lions, tigers;
+Fig. 2a). The network initially trains on a single species from each family (Task 1), then sequentially
+learns new tasks, each introducing a different species per family. We repeated this setup 50 times,
+randomly sampling species for each run to reduce variance (see Methods for details).
+We compare a Bayesian neural network (BNN) trained with MESU to a deterministic neural network
+(DNN) trained via Stochastic Gradient Descent (SGD) (Figs. 2c,d). After training on Task 1 for one
+epoch, both models are evaluated on all four tasks (including the three unseen ones). Initially, both
+models achieve high accuracy on Task 1 and remain above random-chance accuracy (0.2) on unseen
+tasks, thanks to shared features among families that help generalization. When subsequent tasks are
+introduced, however, the DNN quickly forgets the first task’s species, whereas the BNN maintains
+strong performance. Remarkably, by retaining features from Task 1, the BNN even generalizes better
+to not-yet-presented species – highlighting MESU’s ability to mitigate catastrophic forgetting. For
+example, when the models have learned the first three tasks, the Bayesian one still has 93% accuracy
+on the first task and is already generalizing at 74% on the unseen Task 4. At the same time, the
+deterministic model has fallen to 72% accuracy for the first task and is generalizing at 65% on the
+unseen Task 4.
+To assess out-of-distribution detection, we use whale images that do not belong to any of the five
+superclasses (Figs. 2b). In the literature, it is common to distinguish between aleatoric uncertainty,
+which arises from inherent noise in the data, and epistemic uncertainty, which reflects uncertainty
+about the model parameters or structure, which is present in BNNs18–21 (see Methods). The BNN’s
+epistemic uncertainty successfully separates these whales from in-distribution images (Figs. 2e), whereas
+the DNN’s aleatoric uncertainty fails to do so (Figs. 2f, DNNs do not have epistemic uncertainty, by
+definition, and only aleatoric uncertainty can be used). Overall, this experiment shows how MESU
+pairs effective continual learning with strong out-of-distribution detection.
+Comparison of MESU and other continual learning techniques
+We next benchmark MESU on a classic continual learning task: Permuted MNIST22. In this setting,
+200 sequential tasks are generated by permuting the pixels of the original MNIST images, allowing a
+direct comparison of MESU with Fixed-point Operator for Online Variational Bayes Diagonal (FOO-VB
+Diagonal), Stochastic Gradient Descent (SGD), and two Elastic Weight Consolidation (EWC) variants.
+EWC Online23 assumes clearly defined task boundaries and maintains a running estimate of parameter
+importance from the most recent tasks. EWC Stream is a naive, boundary-free variant of EWC that
+continuously updates parameter importance treating each new data point as an individual task (see
+Methods). Finally, we included Synaptic Intelligence (SI)14, a continual learning approach with strict
+task boundaries, by using the same running estimate methodology as EWC online.
+Fig. 3a plots the average accuracy on the final five tasks after learning all 200 permutations. Both
+9/26
+
+=== PAGE 10 ===
+180 182 184 186 188 190 192 194 196 198 200
+Task number
+0
+20
+40
+60
+80
+100
+Test accuracy
+at the end of training (%)
+MESU remembering window
+MESU
+FOO-VB Diagonal
+SI
+EWC Online
+EWC Stream
+Baseline
+1
+20
+40
+60
+80
+100 120 140 160 180 200
+Task number
+70
+80
+90
+100
+Test accuracy
+after each task (%)
+a
+c
+e
+b
+f
+MESU FOO-VB
+Diagonal
+SI
+EWC
+Online
+EWC
+Stream
+Baseline
+0
+20
+40
+60
+80
+100
+Accuracy, last 5 tasks (%)
+91.37%
+68.66%
+86.96%88.50%
+65.73%
+55.36%
+MESU FOO-VB
+Diagonal
+SI
+EWC
+Online
+EWC
+Stream
+Baseline
+0
+50
+100
+150
+200
+Memory rigidity resilience
+233.27
+3.82
+27.17
+47.63
+67.64 59.78
+MESU FOO-VB
+Diagonal
+SI
+EWC
+Online
+EWC
+Stream
+Baseline
+0.5
+0.6
+0.7
+0.8
+0.9
+1.0
+OOD data detection (auc)
+0.95
+0.61
+0.87
+0.86
+0.90
+0.86
+Figure 3. Comparison between Metaplasticity from Synaptic Uncertainty(MESU),
+Fixed-point Operator for Online Variational Bayes Diagonal (FOO-VB Diagonal), Elastic
+Weight Consolidation Online (EWC Online, which uses task boundaries), Elastic Weight
+Consolidation Stream (EWC Stream, which does not use task boundaries), Synaptic
+Intelligence (SI), and Stochastic Gradient Descent (SGD) as a baseline on 200 tasks of
+Permuted MNIST in a streaming learning context with low number of parameters (50
+hidden units). a Comparison between algorithms of the average accuracy on tasks 196 to 200 after
+learning 200 permutations of MNIST. b Testing accuracy on the test sets of the old tasks after training
+for 200 tasks. c Comparison of the memory rigidity, corresponding to the inverse absolute value of the
+difference between the accuracy reached during the first task and the accuracy reached during the last
+task Rt =
+1
+|A0−At|. d Testing accuracy on the test set of the newly learned task after training on said
+task. e Comparison between algorithms of the ability to discriminate between the last permutation
+learned and Fashion-MNIST using the area under curve of the receiver operating characteristic (ROC
+AUC) between in-distribution data uncertainty and out-of-distribution data uncertainty. ROC AUC is
+computed at the end of the last trained task with Permuted MNIST test dataset predictions as
+in-distribution and Fashion-MNIST test dataset predictions as out-of-distribution. Shadings represent
+one standard deviation over five runs.
+10/26
+
+=== PAGE 11 ===
+SGD and EWC Stream show severe forgetting: SGD lacks any mechanism to retain old knowledge,
+while EWC Stream updates a separate prior for each sample, failing to exploit intermediate data.
+By contrast, MESU sustains high accuracy, requiring no predefined task boundaries. The only other
+approach that remains competitive are EWC Online and SI, which rely on explicit task boundaries.
+Fig. 3b shows accuracy on all permutations, highlighting the last 50. Even without task boundaries,
+MESU slightly outperforms EWC Online and SI on the tasks in its memory window, at 91.37% against
+88.5% and 87.0% and remains competitive afterward, exceeding the performance of the other methods.
+Figs. 3c and 3d underscore the issue of “catastrophic remembering.” FOO-VB Diagonal, which
+applies Bayesian updates without forgetting, attempts to retain all information indefinitely, eventually
+exhausting the capacity of the network. As new tasks are presented, its plasticity collapses (Fig. 3d),
+capping accuracy at around 70%. By contrast, MESU avoids this pitfall by gradually scaling down
+the importance of less critical weights, retaining more plasticity after 200 tasks. This balance between
+learning and forgetting is not achieved by FOO-VB Diagonal, SGD, SI, or EWC approaches.
+Note that ref.12 also proposed a non-diagonal (matrix-variate) version of the FOO-VB algorithm.
+This technique requires the Singular Value Decomposition of four matrices per layer each weigh layer,
+making it untractable in the streaming learning context of Fig. 3. Matrix-variate FOO-VB improves
+the remembering of previous tasks with regards to FOO-VB Diagonal, but at the cost of an increased
+catastrophic remembering effect.
+Finally, Fig. 3e compares uncertainty estimates on in-distribution data (the last MNIST permutation)
+versus out-of-distribution images from Fashion-MNIST24. Both MESU and FOO-VB Diagonal, being
+Bayesian, measure epistemic uncertainty, whereas SGD, SI and EWC variants rely on aleatoric
+uncertainty, which proves less effective at distinguishing between in- and out-of-distribution samples.
+Despite its Bayesian framework, FOO-VB Diagonal, performs poorest overall. This stark difference
+between FOO-VB Diagonal and MESU, which we interpret in the next section, underscores the
+importance of a forgetting term.
+MESU mitigates vanishing uncertainty
+The previous experiments addressed continual learning with task shifts. We now examine the effect of
+prolonged training on an unchanging data distribution – MNIST streamed over 1,000 epochs – and
+track how it affects out-of-distribution (OOD) detection. We compare in-distribution MNIST data to
+OOD samples from Permuted MNIST, measuring both epistemic and aleatoric uncertainties.
+Fig. 4a highlights the “vanishing uncertainty” phenomenon: When deterministic models (SGD,
+EWC Online) or FOO-VB Diagonal train too long on the same data, their uncertainty measures lose
+discriminative power, failing to separate MNIST from OOD samples. In deterministic models, this stems
+from overconfident predictions by a subset of output neurons. In FOO-VB Diagonal, weight variances
+collapse due to the absence of forgetting (Fig. 4b), reducing epistemic uncertainty. By contrast, MESU
+maintains weight variances over time (as seen experimentally in Fig. 4b). This preserves variability
+in parameter distributions, enabling the network to maintain a meaningful epistemic uncertainty
+signal. Consequently, MESU remains effective at OOD detection despite extensive training on the same
+distribution, with its ROC AUC remaining close to 1.0..
+11/26
+
+=== PAGE 12 ===
+a
+b
+0
+100 200 300 400 500 600 700 800 900 1000
+Epochs
+0.5
+0.6
+0.7
+0.8
+0.9
+1.0
+OOD data detection (auc)
+MESU N=180,000
+MESU N=1015
+FOO-VB Diagonal
+EWC Stream
+SGD
+0
+100 200 300 400 500 600 700 800 900 1000
+Epochs
+0.00
+0.01
+0.02
+0.03
+0.04
+0.05
+0.06
+Mean value of σ
+MESU N=180,000
+MESU N=1015
+FOO-VB Diagonal
+Figure 4. MESU is resilient to vanishing uncertainty. a Evolution of the ROC AUC for
+out-of-distribution (OOD) detection when training on MNIST for 1000 epochs and using
+Fashion-MNIST as OOD data. We compare MESU (with two different remembering window sizes, N),
+FOO-VB Diagonal, EWC Stream, and a baseline that applies plain SGD with no continual-learning
+adaptation. The OOD detection procedure is identical to that in Fig. 3. b Evolution of the mean
+standard deviation σ (averaged over all layers) for the Bayesian models. FOO-VB Diagonal and MESU
+with N = 1015 have matching results, consistently with the theoretical equivalence of MESU and
+FOO-VB in the limit of infinite N (i.e., no forgetting). Shading denotes one standard deviation over
+five runs.
+Results on the CIFAR-10 and CIFAR-100 datasets
+We next assess MESU on a deeper convolutional architecture trained end-to-end (four convolutional
+layers followed by two fully connected layers; see Methods) using a classic continual-learning benchmark14
+based on the CIFAR datasets. Specifically, we train the model on CIFAR-1025 as an initial task and
+then introduce multiple tasks consisting of ten classes each from CIFAR-100. A multi-head setup is
+used: ten output units (one per class) are appended for each new task, and the entire network (except
+the last layer) is shared across tasks.
+Fig. 5a shows the average accuracy over all 11 tasks at the end of training using four methods: MESU,
+Adam (a standard optimizer without continual-learning components), Elastic Weight Consolidation
+(EWC)13 and synaptic intelligence (SI)14 (two continual learning techniques that rely on strict task
+boundaries). In the single-split scenario, the 11 tasks (one for CIFAR-10 plus ten from CIFAR-100) are
+presented sequentially. MESU outperforms EWC, SI, and Adam. Fig. 5b shows the detailed accuracy
+on each individual task. Adam exhibits severe forgetting – accuracy drops markedly for older tasks –
+whereas EWC, SI, and MESU both retain higher accuracy on earlier tasks, with MESU surpassing
+EWC and SI on all but three tasks. Only the final task achieves higher accuracy with Adam than with
+the other methods.
+To highlight the benefit of MESU’s task boundary-free nature, we also subdivide each task into
+multiple splits, effectively interleaving data from different tasks more frequently. The network first
+cycles through one split of each task, then moves on to the next split, and so on. In this setting, EWC
+and SI degrade sharply; as shown in Figure 5c (16-split case), EWC and SI struggle because they
+rely on strict task boundaries for computing synaptic importance, boundaries that no longer reflect
+12/26
+
+=== PAGE 13 ===
+meaningful task partitions when tasks are highly intermixed. Meanwhile, Adam begins to perform
+more strongly than in the single-split case, because interleaving tasks partially resembles standard i.i.d.
+training. Nevertheless, it still fails to preserve older knowledge, as each split is presented only once,
+whereas MESU consistently maintains high performance, remaining well above Adam despite the data’s
+fragmented presentation.
+Overall, MESU consistently outperform EWC, SI, and Adam across all these scenarios, as it neither
+relies on distinct task boundaries nor assumes i.i.d. conditions to mitigate catastrophic forgetting. By
+contrast, EWC and SI are effective only when tasks are cleanly separated, and Adam works reasonably
+well when the tasks are heavily intermixed but still forgets entirely when they are not.
+1
+2
+4
+8
+16
+Number of splits
+0.4
+0.6
+0.8
+Test accuracy 11 tasks
+T1 T2 T3 T4 T5 T6 T7 T8 T9 T10T11
+0
+0.2
+0.4
+0.6
+0.8
+1
+Test Accuracy
+CIFAR-10
+CIFAR-100, 10 classes per task
+c
+T1 T2 T3 T4 T5 T6 T7 T8 T9 T10T11
+0
+0.2
+0.4
+0.6
+0.8
+1
+Test Accuracy
+CIFAR-10
+CIFAR-100, 10 classes per task
+MESU
+EWC
+SI
+Baseline
+MESU
+EWC
+SI
+Baseline
+MESU
+EWC
+SI
+Baseline
+b
+a
+Figure 5. Comparison of task Incremental Learning with CIFAR-10 and CIFAR-100 with
+Metaplasticity from Synaptic Uncertainty (MESU), Elastic Weight Consolidation (EWC),
+Synaptic Intelligence (SI) and a baseline with no continual learning adapatation (Adam)
+a Mean accuracy obtained after training the 11 CIFAR-10/CIFAR-100 tasks, in different continual
+learning situations (different number of splits, see main text). Shadings represent one standard
+deviation. b, c Comparison between algorithms of the accuracy across the 11 tasks in the single split
+case (b) and in the 16-splits case (c). Lines are guides for the eyes.
+13/26
+
+=== PAGE 14 ===
+Discussion
+In this work, we introduced Metaplasticity from Synaptic Uncertainty (MESU), a simple and efficient
+update rule for Bayesian neural networks (BNNs) that addresses three critical challenges in continual
+learning: catastrophic forgetting, catastrophic remembering, and the vanishing uncertainty problem.
+By incorporating a principled forgetting mechanism into Bayesian updates, MESU preserves memory of
+recent tasks without so constraining the network that it loses plasticity or collapses its weight variances.
+A pivotal component of our approach was the reformulation of Bayesian continual learning to include
+controlled forgetting. Standard Bayesian updates accumulate constraints from all previous data, which
+can lead to models that are both overconfident and increasingly rigid. By retaining only a fixed number
+of past tasks in the posterior, MESU naturally avoids an unbounded accumulation of constraints. This
+relies on specific assumptions—such as treating datasets as conditionally i.i.d. with equal marginal
+likelihoods—to keep the derivation tractable.
+Our method also draws intriguing parallels with biological synapses, where metaplasticity – adapting
+plasticity levels based on task importance – may underpin the brain’s ability to learn without succumbing
+to catastrophic forgetting. The similarity of MESU’s update rules to those proposed for Bayesian
+synapses in Ref.6 suggests potential biological plausibility. Meanwhile, from an optimization perspective,
+we showed that MESU can be seen as an approximation to Newton’s method, reminiscent of approaches
+like Elastic Weight Consolidation (EWC) and Synaptic Intelligence (SI). This creates a conceptual link
+between biologically inspired adaptive plasticity and second-order optimization algorithms.
+A key insight from our analysis is the role of the synaptic standard deviations, which serve as
+uncertainty measures. These variances evolve in response to gradients and converge to values roughly
+proportional to the inverse of the Hessian diagonal. This dynamic stabilizes parameters deemed crucial
+for previous tasks, while still permitting sufficient plasticity to learn new information. It can also guide
+choice of the learning rate in actual learning tasks: For both the Animals dataset and the CIFAR study
+(Figs. 2 and 5), we did not tune the learning rate but chose it based on the dynamics (see Methods).
+Nonetheless, certain limitations remain. One is that MESU relies on sampling for both inference
+and gradient estimation, which can become computationally intensive for very large networks. Future
+research may investigate more efficient approximations. Additionally, there have been multiple recent
+proposals of specialized hardware that naturally support sampling26–30.
+Another limitation is the intended design of forgetting older tasks entirely, without the ability to
+replay them; while this was a deliberate choice—focusing on a purely regularization-based approach –
+hybrid methods using small memory buffers or targeted replay guided by epistemic uncertainty might
+eventually extend MESU to settings where occasional recall of older data is advantageous.
+We empirically validated MESU on three datasets: a domain-incremental animal classification
+task, Permuted MNIST for long-sequence continual learning, and CIFAR-10/CIFAR-100 for deeper
+architectures. On the animal dataset, MESU consistently outperformed conventional artificial neural
+networks in terms of both continual-learning performance and out-of-distribution detection. In the
+long-stream Permuted MNIST scenario, MESU overcame not just catastrophic forgetting but also
+catastrophic remembering, a rare combination of strengths; and it retained good uncertainty estimates
+after extensive training where other methods’ uncertainties diminished. Finally, we showed that MESU
+14/26
+
+=== PAGE 15 ===
+scales well to deeper convolutional networks, preserving high accuracy on older tasks despite end-to-end
+retraining.
+Overall, MESU offers a promising solution to the fundamental challenges of catastrophic forgetting,
+catastrophic remembering, and vanishing uncertainty in continual learning, without requiring task
+boundaries. It couples Bayesian inference with a practical forgetting window, thereby unifying theoretical
+principles, biological plausibility, and strong empirical performance. In light of broader perspectives
+that cast many machine-learning algorithms as instances of a single Bayesian learning rule31, MESU
+can be viewed as a further specialized form of Bayesian inference designed for continual learning. Future
+efforts may focus on integrating replay strategies, refining its computational efficiency, or applying
+MESU in specialized hardware designs that harness the inherent sampling requirements for even wider
+applicability.
+Acknowledgements
+This work was supported by the Horizon Europe program (EIC Pathfinder METASPIN, grant number
+101098651) and the European Research Council grants GRENADYN and DIVERSE (grant numbers
+101020684 and 101043854). It also benefited from a France 2030 government grant managed by the
+French National Research Agency (ANR-23-PEIA-0002). The authors would like to thank Emre Neftci,
+Julie Grollier, and Axel Laborieux for discussion and invaluable feedback. Parts of this manuscript
+were revised with the assistance of a large language model (OpenAI ChatGPT).
+Author contributions statement
+D.B. and T.H. proposed the initial idea of using synaptic uncertainty in Bayesian neural networks as a
+metaplasticity parameter. T.D. contributed to the initial development of the concept. D.B., T.H., K.C.,
+D.Q., and E.V. designed the software experiments. D.B. and K.C. performed the software experiments
+and analyzed the data. D.B. demonstrated the theoretical results with support from T.H., T.J., and
+K.C. E.V and D.Q. supervised the work. D.Q. wrote the initial version of the manuscript. All authors
+discussed the results and reviewed the manuscript.
+Competing interests
+The authors declare no competing interests.
+Data availability
+The datasets used for the experiments are available online: GitHub Repository.
+Code availability
+The software programs used for the experiments are available online: GitHub Repository.
+15/26
+
+=== PAGE 16 ===
+Methods
+Description of the variational inference framework
+Exact computation of the truncated posterior (Eq. 4) becomes intractable as the number of parameters
+in the network grows, necessitating approximation methods. Here, we use variational inference (VI),
+which tackles this challenge by restricting the posterior to a parameterized distribution, known as the
+variational distribution. We choose a multivariate Gaussian qθt(ω). To reduce complexity, we adopt
+the mean-field approximation32, modeling each synaptic weight as an independent Gaussian:
+qθt(ω) =
+s
+Y
+i=1
+qθt,i(ωi)
+=⇒
+qθt(ω) = N
+ω; µt, diag(σ2
+t )
+
+,
+where s is the total number of synapses, and each ωi is modeled by qθt,i(ωi) = N(ωi; µi, σ2
+i ). Our goal
+is for qθt(ω) to approximate the true truncated posterior p
+ω|Dt−N, . . . , Dt
+
+.
+Following standard VI practice9,15,33–35, we minimize the Kullback–Leibler (KL) divergence between
+qθt(ω) and the target posterior:
+θt = argmin
+θ
+DKL
+h
+qθ(ω)
+
+
+ p
+ω|Dt−N, . . . , Dt
+i
+.
+(20)
+Variational free energy
+Starting from Eq. 20, we rewrite the target posterior p(ω | Dt−N, . . . , Dt) using Bayes’ rule:
+p(ω | Dt−N, . . . , Dt) = p(Dt | ω) p
+ω | Dt−N−1, . . . , Dt−1
+
+p(Dt)
+×
+p(Dt−N−1)
+p(Dt−N−1 | ω).
+Applying the KL divergence definition DKL[Q|| P]=EQ[log(Q/P)] and ignoring terms independent of
+θ, we obtain:
+θt = argmin
+θ
+Eqθ(ω)
+h
+log
+qθ(ω)
+p(ω | Dt−N−1,...,Dt−1)
+
+−log p(Dt | ω) + log p(Dt−N−1 | ω)
+i
+.
+(21)
+As explained in the main text, we further approximate p(ω | Dt−N−1, . . . , Dt−1) ≈qθt−1(ω), which
+yields
+θt = argmin
+θ
+h
+DKL
+qθ(ω) ∥qθt−1(ω)
+
+−Eqθ(ω)
+
+log p(Dt | ω)
+
++ Eqθ(ω)
+
+log p(Dt−N−1 | ω)
+i
+. (22)
+Defining the function Ft (the variational free energy34,35) as:
+Ft = DKL
+
+qθt(ω) ∥qθt−1(ω)
+
+−Eqθ(ω)
+
+log p(Dt | ω)
+
+|
+{z
+}
+Learning
++ Eqθ(ω)
+
+log p(Dt−N−1 | ω)
+
+|
+{z
+}
+Forgetting
+,
+we recover the expression from the main text (Eq. 5), which explicitly separates the learning term
+(adapting to the current task) from the forgetting term (downweighting information from older tasks).
+16/26
+
+=== PAGE 17 ===
+Forgetting term approximation
+From Eq. 5 in the main text, the main challenge lies in computing the “forgetting” term Eqθ(ω)
+
+log p(Dt−N−1 |
+ω)
+
+. For this purpose, we assume each dataset Di has equal marginal likelihood, so
+p
+Dt−N−1, . . . , Dt−1 | ω
+
+=
+t−1
+Y
+i=t−N−1
+p(Di | ω) =
+
+p(Dt−N−1 | ω)
+N,
+thus weighting each dataset in the memory window equally.
+Because our variational and prior
+distributions are Gaussians, this assumption leads to a closed-form expression for the forgetting
+likelihood.
+Lemma 1 (The quadratic negative log-likelihood). Let qθ(ω) ≈p(ω | D) be a mean-field Gaussian
+for a Bayesian neural network, where θ = (µ, σ) and ω = µ + ϵ · σ, ϵ ∼N(⃗0, Is). If the prior is
+p(ω) = N
+ω; µprior, diag(σ2
+prior)
+
+, then p(D | ω) ∝qL(ω) = N
+ω; µL, diag(σ2
+L)
+
+, and the negative
+log-likelihood takes a quadratic form: L(ω) =
+ω−µL
+2
+2 σ2
+L
++
+1
+2 log
+2π σ2
+L
+
+, where
+1
+σ2 =
+1
+σ2
+L +
+1
+σ2
+prior and
+µ =
+µL σ2
+prior+µprior σ2
+L
+σ2
+L+σ2
+prior
+.
+A full proof of Lemma 1 appears in Supplementary Note 2. It uses Bayes’ rule for Gaussian posteriors and
+priors to link µL and σL to µ and σ. In our truncated-posterior setting, p
+Dt−N−1 | ω
+
+∝qLt−1(ω)
+1
+N ,
+yielding
+Ft =
+h
+DKL
+qθt∥qθt−1
+
++ Ct
+i
+|
+{z
+}
+Learning
++ 1
+N
+h
+−
+µt −µLt−1
+2
+2 σ2
+Lt−1
+−
+σ2
+t
+σ2
+Lt−1
+i
+|
+{z
+}
+Forgetting
+,
+(23)
+where Ct = −Eqθt(ω)[log p(Dt | ω)]. The forgetting term thus “de-consolidates” each synapse, nudging
+it toward the prior to free capacity for new tasks.
+Update rules
+To approximate the true posterior distribution at time t, we seek to minimize the free energy Ft. The
+Kullback–Leibler term in Ft between two diagonal Gaussians has a known closed form:
+DKL
+
+qθt(ω) ∥qθt−1(ω)
+
+=
+s
+X
+i=1
+log
+ σi,t−1
+σi,t
+
++ σ2
+i,t +
+µi,t−1 −µi,t
+2
+2 σ2
+i,t−1
+−1
+2.
+(24)
+Taking derivatives of Ft with regards to µt and σt yields the implicit equations:
+∂Ft
+∂µt
+=
+∆µ
+σ2
+t−1
++ ∂Ct
+∂µt
+−µt −µLt−1
+N σ2
+Lt−1
+= ⃗0,
+(25)
+∂Ft
+∂σt
+= −
+1
+σt−1 + ∆σ + σt−1 + ∆σ
+σ2
+t−1
++ ∂Ct
+∂σt
+−2 (σt−1 + ∆σ)
+N σ2
+Lt−1
+= ⃗0,
+(26)
+where ∆µ = µt −µt−1 and ∆σ = σt −σt−1. Solving these leads to the Metaplasticity from Synaptic
+Uncertainty (MESU) update rule:
+17/26
+
+=== PAGE 18 ===
+Theorem 1 (MESU). Consider a stream of data {Di}t
+i=0. Let qθt(ω) be a mean-field Gaussian for a
+Bayesian neural network at time t, with θt = (µt, σt) and samples ω = µt + ϵ · σt, ϵ∼N(⃗0, I). Suppose
+qθt−1(ω) ≈p
+ω|Dt−N−1, . . . , Dt−1
+
+, and that each dataset Di has equal marginal likelihood. Under a
+second-order expansion of Ct around µt−1 and σt−1, and the small-update assumption | ∆σi
+σi,t−1 | ≪1, the
+parameter updates become:
+∆σ = −σ2
+t−1
+2
+∂Ct
+∂σt−1
++
+σt−1
+2 N σ2
+prior
+σ2
+prior −σ2
+t−1
+
+,
+(27)
+∆µ = −σ2
+t−1
+∂Ct
+∂µt−1
++
+σ2
+t−1
+N σ2
+prior
+µprior −µt−1
+
+.
+(28)
+A full proof (Supplementary Note 4) uses a second-order Taylor expansion to handle the implicit
+dependence of µt and σt. Under | ∆σ
+σt−1 | ≪1, these updates simplify to Eqs. (27)–(28), balancing
+learning and forgetting in a single, efficient step.
+Links with Newton’s method
+We have thus far derived MESU by minimizing the KL divergence between a variational posterior
+qθ(ω) and the (truncated) true posterior p(ω | Dt−N, . . . , Dt). Here, we show how a similar update can
+emerge from Newton’s method if we treat the free energy as the loss function to be minimized in a
+non-continual setting.
+Newton’s method states that for a parameter ω inducing loss L, the update is ∆ω = −γ
+
+∂2L
+∂ω2
+−1∂L
+∂ω,
+where γ is a step size. Let F be the KL divergence between two multivariate Gaussians: a variational
+posterior qθ(ω) = N
+ω; µ, diag(σ2)
+
+and a true posterior p(ω | D). If the true posterior is itself an
+(approximate) mean-field Gaussian p(ω | D) ≈qpost(ω) = N
+ω; µpost, diag(σ2
+post)
+
+, then
+F = DKL
+
+qθ(ω) ∥p(ω | D)
+
+= log
+
+σpost
+σ
+
++ σ2 + (µ −µpost)2
+2 σ2
+post
+−1
+2.
+(29)
+To find µpost and σpost, we apply Bayes’ rule with a Gaussian prior p(ω) = N
+ω; µprior, diag(σ2
+prior)
+
+and a Gaussian likelihood p(D | ω) ∝qL(ω) = N
+ω; µL, diag(σ2
+L)
+
+(cf. Lemma 1). This yields:
+1
+σ2
+post
+=
+1
+σ2
+L
++
+1
+σ2
+prior
+,
+µpost = µL σ2
+prior + µprior σ2
+L
+σ2
+L + σ2
+prior
+.
+(30)
+Substituting these into (29) gives explicit forms for ∂F/∂µ, ∂F/∂σ, and their second derivatives. In
+particular,
+∂2F
+∂µ2 =
+1
+σ2
+L
++
+1
+σ2
+prior
+=
+1
+σ2
+post
+,
+∂2F
+∂σ2 =
+1
+σ2 +
+1
+σ2
+L
++
+1
+σ2
+prior
+.
+(31)
+Lemma 2 (Second-order derivative via first-order derivative). For a mean-field Gaussian qθ(ω)
+describing a Bayesian neural network, with ω = µ + ϵ · σ, ϵ ∼N(⃗0, Is), the expected Hessian of the
+18/26
+
+=== PAGE 19 ===
+negative log-likelihood L satisfies
+HD(µ) = Eϵ
+h
+∂2L
+∂ω2
+i
+= 1
+σ
+∂C
+∂σ ,
+where C = Eϵ[L(ω)].
+By Lemma 2, we have 1/σ2
+L = (1/σ) (∂C/∂σ), and under N i.i.d. mini-batches, 1/σ2
+L = (N/σ) (∂C/∂σ) =
+N HD(µ). Applying Newton’s method then yields:
+Theorem 2 (Newton’s method in variational inference). Let qθ(ω) = N
+ω; µ, diag(σ2)
+
+be a mean-
+field Gaussian for a Bayesian neural network, with ω = µ + ϵ · σ, ϵ ∼N(⃗0, Is), and with a prior
+p(ω) = N
+ω; µprior, diag(σ2
+prior)
+
+. Given D split into N i.i.d. mini-batches, and defining C = Eϵ[L(ω)],
+a diagonal Newton update for σ and µ with learning rate γ and σ ≈σpost becomes:
+∆σ = γN
+2
+h
+−σ2 ∂C
+∂σ +
+σ
+N σ2
+prior
+σ2
+prior −σ2i
+,
+(32)
+∆µ = γN
+h
+−σ2 ∂C
+∂µ +
+σ2
+N σ2
+prior
+µprior −µ
+i
+.
+(33)
+A full proof appears in Supplementary Note 4. Notice the close similarity to MESU’s update rules,
+especially when γ = 1/N. This shows how Bayesian learning (with forgetting) can be viewed through
+the lens of second-order optimization, linking our framework both to biological synapse models and to
+Newton’s method in variational inference.
+Dynamics of standard deviations in the i.i.d. scenario
+We now examine the evolution of each standard deviation σ under an i.i.d. data assumption, isolating
+its role as an adaptive learning rate. Starting from
+∆σ = γ
+h
+−σ2
+t−1
+∂Ct
+∂σt−1
++
+σt−1
+N σ2
+prior
+σ2
+prior −σ2
+t−1
+i
+,
+(34)
+we note that γ need not be fixed at 0.5 as in our continual-learning derivation—other interpretations
+(e.g. tempered posteriors36 or simple Newton steps) can alter its value.
+Under Lemmas 1 and 2, we have
+1
+σ2
+L = N
+σ
+∂C
+∂σ = N HD(µ). Treating σ as a function of discrete time
+(iteration) t, we obtain a Bernoulli differential equation of the form
+σ′(t) + a(t) σ(t) = b(t) σ(t)n,
+(35)
+with n = 3, a(t) = −γ
+N , and b(t) = −γ
+N
+NHD(µ0) +
+1
+σ2
+prior
+
+. Solving this via Leibniz substitution
+yields:
+Proposition 1 (Dynamics of standard deviations). Consider the Bernoulli differential equation σ′(t) +
+a(t) σ(t) = b(t) σ(t)n under σ2
+prior ≥σ(0) > 0, n = 3, a(t) = −γ
+N , and b(t) = −γ
+N
+N HD(µ0) +
+1
+σ2
+prior
+
+.
+19/26
+
+=== PAGE 20 ===
+Its solution is:
+σ(t) =
+σ0 e
+γt
+N
+r
+1 + N σ2
+0
+HD(µ0)+
+1
+N σ2
+prior
+ e
+2 γt
+N −1
+,
+where σ0 =σ(0).
+From this closed-form, one sees that the convergence timescale tc = N
+γ does not directly depend on
+σ0. As t→∞,
+lim
+t→∞σ(t)2 =
+1
+N
+1
+HD
+µ0
+
++
+1
+N σ2
+prior
+.
+(36)
+Thus, σ(t)2 becomes inversely proportional to the Hessian diagonal (plus a small residual term), aligning
+well with the intuition that σ encodes synapse importance. In practice, mini-batches only approximate
+i.i.d. data, adding stochasticity to the curvature estimate
+1
+σ
+∂C
+∂σ.
+Case N →∞.
+When N is infinite, forgetting disappears, and the update rule reduces to σt+1 =
+σt
+1 −
+σ2
+t
+2 σ2
+L
+
+. Setting αt =
+σt
+√
+2 σL yields the recurrence αt+1 = αt(1 −α2
+t ), which converges to zero but
+at a rate such that limt→∞αt
+√
+2t = 1 (the proof is available in Supplementary Note 3). Hence,
+N = ∞=⇒
+lim
+t→∞t σ(t)2 =
+1
+HD
+µ0
+.
+(37)
+In this regime, σ(t)2 eventually collapses, reflecting overconfidence and vanishing plasticity—mirroring
+phenomena seen in Fixed-point Operator for Online Variational Bayes Diagonal (FOO-VB Diagonal).
+By contrast, any finite N preserves a stable nonzero variance, maintaining epistemic uncertainty and
+ensuring that crucial weights are not overconstrained. This highlights the need for a controlled forgetting
+mechanism in continual learning.
+Uncertainty in neural networks
+In our experiments, we measure both aleatoric and epistemic uncertainties following the approach of
+Smith and Gal21. They decompose the total uncertainty (TU) of a prediction into two parts: aleatoric
+uncertainty (AU) and epistemic uncertainty (EU). Formally, they use the mutual information between
+a model’s parameters ω and a label y conditioned on input x and dataset D:
+I(ω, y | D, x) = H
+
+p(y | x, D)
+
+−Ep(ω|D) H
+
+p(y | x, ω)
+
+,
+(38)
+EU = TU −AU.
+(39)
+Here, H is the Shannon entropy37, and p(y | x, D) is the predictive distribution obtained by averaging
+over Monte Carlo samples of ω from p(ω | D). Concretely, one samples weights ωi ∼p(ω | D) to
+compute p(y | x, ωi), then averages these distributions over i.
+In this framework, aleatoric uncertainty captures the irreducible noise in the data or measurement
+process, while epistemic uncertainty reflects uncertainty about the model’s parameters. Epistemic
+uncertainty tends to decrease as the model gathers more evidence or restricts the effective memory
+20/26
+
+=== PAGE 21 ===
+window (as in MESU), thereby limiting overconfidence. This separation of uncertainties has been
+widely adopted in the literature11,19, allowing a more nuanced evaluation of model predictions and
+their reliability.
+MNIST and Permuted MNIST studies (Figures 3 and 4)
+We use the standard MNIST dataset22, consisting of 28 × 28 grayscale images.
+All images are
+standardized by subtracting the global mean and dividing by the global standard deviation. For
+Permuted MNIST, each image’s pixels are permuted in a fixed, unique manner to create multiple tasks.
+Architecture
+All networks displayed in Fig. 3 have 50 hidden rectified linear unit (ReLU) neurons,
+with 784 input neurons for the images and 10 output neurons for each class.
+Training Procedure
+Supplementary Note 5 describes the steps of the training algorithm. Training was
+conducted with a single image per batch and a single epoch per task across the entire dataset. For
+Permuted MNIST (Figure 3), accuracy on all permutations was recorded at each task trained upon.
+For MNIST (Figure 4), accuracy was recorded after each epoch. Each algorithm was tested over five
+runs with varying random seeds to account for initialization randomness.
+Neural Network Initialization
+The neural network weights were initialized differently depending on
+the algorithm. For Stochastic Gradient Descent (SGD), Synaptic Intelligence (SI), Online Elastic
+Weight Consolidation (EWC Online) as well as EWC Stream, weights were initialized using Kaiming
+initialization. Specifically, for a layer l with input dimension nl and output dimension ml, the weights
+ωl were sampled according to:
+ωi,l ∼U
+
+−1
+√nl
+,
+1
+√nl
+
+.
+(40)
+For MESU and FOO-VB Diagonal algorithms, mean parameters µi,l were initialized using a reweighted
+Kaiming initialization and σi,l were initialized as a constant value:
+µi,l ∼U
+
+−4
+√nl
+,
+4
+√nl
+
+, σi,l =
+2
+√nl
+.
+(41)
+Algorithm Parameters
+Hyperparameters for SGD, Online EWC and SI were obtained by doing a grid
+search to maximize accuracy on the first ten tasks of the 200 task Permuted MNIST. MESU uses eqs. 10
+and 11 directly, which have no learning rate: No tuning of the learning rate is performed (the same is
+true for FOO-VB Diagonal). For MESU, the memory window N was set to 300,000 to remember about
+five tasks of Permuted MNIST. The prior distribution for each synapse of MESU is set to N(0, 0.06)
+for MNIST and N(0, 1) Permuted MNIST. Table 1 lists the specific parameter values used for each
+algorithm considered.
+CIFAR studies (Figure 5)
+We use the standard CIFAR-10 dataset25, consisting of 32×32 RGB images. All images are normalized
+by dividing by 255. Our network comprises four convolutional layers followed by two fully connected
+layers with ReLU activations (see Table 2).
+21/26
+
+=== PAGE 22 ===
+Algorithm
+Parameter
+Value
+SGD
+Learning Rate α
+0.002
+EWC Online
+Learning Rate α
+0.002
+Importance λ
+2
+Downweighting γ
+0.2
+EWC Stream
+Learning Rate α
+0.002
+Importance λ
+5
+Downweighting γ
+0.2
+SI
+Learning Rate α
+0.005
+Coefficient c
+10−9
+MESU
+Memory window N
+300,000 for Permuted MNIST, 180,000 for MNIST
+Learning Rate αµ
+1
+Learning Rate ασ
+1
+Prior Mean µp
+0
+Prior Std Dev σp
+1 for Permuted MNIST, 0.06 for MNIST
+Number of samples ω
+10
+FOO-VB Diagonal
+Learning Rate αµ
+1
+Learning Rate ασ
+1
+Number of samples ω
+10
+Table 1. Hyperparameter values for each algorithm of figure 3 and 4
+Training Procedure
+In the single-split setting, we first train on CIFAR-10 (Task 1). We then sequentially
+train new tasks, each comprising ten classes of CIFAR-100 (which we follow consecutively). A multi-head
+strategy is used: each new task adds ten units (one “head”) to the final layer, and during training, the
+loss is computed only at the head corresponding to the current task. For testing, we use the head
+associated with the relevant task. Each task is trained for 60 epochs with a mini-batch size of 200, and
+dropout is applied (see Table 2).
+When splits are introduced, each task from the single-split procedure is subdivided into splits
+(sub-tasks). The network first learns the initial split of each task in sequence, and this process is
+repeated for subsequent splits.
+Neural Network Initialization
+The neural network weights were initialized differently depending on the
+algorithm. For Adam, SI, and EWC weights were initialized using Kaiming initialization, as described
+in the previous section. For MESU, mean parameters µi,l were initialized using a reweighted Kaiming
+initialization and σi,l were initialized as a constant value. Specifically, for a layer l with input dimension
+nl and output dimension ml:
+µi,l ∼U
+ 
+−
+√
+2
+√nl
+,
+√
+2
+√nl
+!
+, σi,l =
+1
+2√ml
+.
+(42)
+Algorithm Parameters
+To determine the best λ parameter for EWC, we performed the experiment
+with 1 split for different value, with 0.1 ≤λ ≤10. Adam is the special case of EWC were λ = 0.
+To determine the best c parameter for SI, we performed the experiment with one split for different
+value, with 0.02 ≤c ≤0.5. Furthermore, as in the original paper14, the optimizer is reset at each
+new task. We set αµ (for MESU) by choosing the smallest value that maximized test accuracy on the
+22/26
+
+=== PAGE 23 ===
+Operation
+Kernel
+Stride
+Filters
+Dropout
+Nonlin.
+Input
+-
+-
+-
+-
+-
+Convolution
+3 × 3
+1 × 1
+32
+-
+ReLU
+Convolution
+3 × 3
+1 × 1
+32
+-
+ReLU
+MaxPool
+2 × 2
+-
+-
+0.25
+-
+Convolution
+3 × 3
+1 × 1
+64
+-
+ReLU
+Convolution
+3 × 3
+1 × 1
+64
+-
+ReLU
+MaxPool
+2 × 2
+-
+-
+0.25
+-
+Fully connected
+-
+-
+512
+0.5
+ReLU
+Task 1: Fully connected
+-
+-
+10
+-
+-
+...
+-
+-
+...
+-
+-
+Task m : Fully connected
+-
+-
+10
+-
+-
+Table 2. CIFAR-10/100 model architecture, and dropout parameters. m: number of tasks.
+first CIFAR-10 task. Meanwhile, ασ (for MESU) was determined based on our theoretical analysis of
+standard-deviation dynamics in the i.i.d. scenario (see the related Theoretical Results and Methods
+sections). Specifically, as σ converges on a timescale tc =
+N
+ασ , we selected ασ so that by the end of
+training on the first task, at least two of these timescales had elapsed, ensuring that the standard
+deviations had sufficient time to converge. Table 3 lists the specific parameter values used for each
+algorithm considered.
+Algorithm
+Parameter
+Value
+Adam
+Learning Rate α
+0.001
+Loss reduction
+mean
+EWC
+Learning Rate α
+0.001
+Importance λ
+5
+Loss reduction
+mean
+MESU
+Memory window N
+500,000
+Learning Rate αµ
+5
+Learning Rate ασ
+66
+Prior Mean µp
+0
+Prior Std Dev σp
+1
+Number of samples ω
+8
+Loss reduction
+sum
+Table 3. Hyperparameter values for each algorithm of Fig. 5
+Animals-dataset studies (Fig. 2)
+This study is based on a subset of the “Animals Detection Images Dataset” from Kaggle38. We used
+a ResNet18 model trained on ImageNet from PyTorch and removed its final fully connected layer to
+extract 512-dimensional feature vectors for each image. Training was conducted for five epochs per
+task with a batch size of one image. The neural network weights were initialized in the same way as in
+the CIFAR experiment. We then set the learning rates α (for SGD) and αµ, ασ (for MESU) following
+the same procedure described for the CIFAR experiment. Table 4 lists the specific parameters used for
+23/26
+
+=== PAGE 24 ===
+each algorithm.
+Architecture
+All networks displayed in Fig. 2 have 64 hidden ReLU neurons, with 512 input neurons
+for the images and five output neurons for each class.
+Algorithm
+Parameter
+Value
+SGD
+Learning Rate α
+0.005
+MESU
+Memory window N
+500,000
+Learning Rate αµ
+1
+Learning Rate ασ
+60
+Prior Mean µp
+0
+Prior Std Dev σp
+0.1
+Number of samples ω (training)
+10
+Number of samples ω (inference)
+100
+Loss reduction
+sum
+Table 4. Hyperparameter values for each algorithm of Fig. 2
+References
+1. Kudithipudi, D., Aguilar-Simon, M., Babb, J., Bazhenov, M., Blackiston, D., Bongard, J., Brna,
+A. P., Chakravarthi Raja, S., Cheney, N., Clune, J. et al. Biological underpinnings for lifelong
+learning machines. Nat. Mach. Intell. 4, 196–210 (2022).
+2. McCloskey, M. & Cohen, N. J. Catastrophic interference in connectionist networks: The sequential
+learning problem. In Psychology of learning and motivation, vol. 24, 109–165 (Elsevier, 1989).
+3. Goodfellow, I. J., Mirza, M., Xiao, D., Courville, A. & Bengio, Y. An empirical investigation of
+catastrophic forgetting in gradient-based neural networks. arXiv preprint arXiv:1312.6211 (2013).
+4. Kaushik, P., Gain, A., Kortylewski, A. & Yuille, A. Understanding catastrophic forgetting and
+remembering in continual learning with optimal relevance mapping. NeurIPS 2021 Work. MetaLearn
+Poster. Available on arXiv preprint arXiv:2102.11343 (2021).
+5. Benna, M. K. & Fusi, S.
+Computational principles of synaptic memory consolidation.
+Nat.
+neuroscience 19, 1697–1706 (2016).
+6. Aitchison, L., Jegminat, J., Menendez, J. A., Pfister, J.-P., Pouget, A. & Latham, P. E. Synaptic
+plasticity as bayesian inference. Nat. neuroscience 24, 565–571 (2021).
+7. Laborieux, A., Ernoult, M., Hirtzlin, T. & Querlioz, D. Synaptic metaplasticity in binarized neural
+networks. Nat. communications 12, 2549 (2021).
+8. Fusi, S., Drew, P. J. & Abbott, L. F. Cascade models of synaptically stored memories. Neuron 45,
+599–611 (2005).
+9. Blundell, C., Cornebise, J., Kavukcuoglu, K. & Wierstra, D. Weight uncertainty in neural network.
+In International conference on machine learning, 1613–1622 (PMLR, 2015).
+10. Gal, Y. Uncertainty in deep learning. PhD thesis, Univ. Camb. (2016).
+24/26
+
+=== PAGE 25 ===
+11. Abdar, M., Pourpanah, F., Hussain, S., Rezazadegan, D., Liu, L., Ghavamzadeh, M., Fieguth,
+P., Cao, X., Khosravi, A., Acharya, U. R. et al. A review of uncertainty quantification in deep
+learning: Techniques, applications and challenges. Inf. fusion 76, 243–297 (2021).
+12. Zeno, C., Golan, I., Hoffer, E. & Soudry, D. Task-agnostic continual learning using online variational
+bayes with fixed-point updates. Neural Comput. 33, 3139–3177 (2021).
+13. Kirkpatrick, J., Pascanu, R., Rabinowitz, N., Veness, J., Desjardins, G., Rusu, A. A., Milan, K.,
+Quan, J., Ramalho, T., Grabska-Barwinska, A. et al. Overcoming catastrophic forgetting in neural
+networks. Proc. national academy sciences 114, 3521–3526 (2017).
+14. Zenke, F., Poole, B. & Ganguli, S. Continual learning through synaptic intelligence. In International
+conference on machine learning, 3987–3995 (PMLR, 2017).
+15. Nguyen, C. V., Li, Y., Bui, T. D. & Turner, R. E. Variational continual learning. In International
+Conference on Learning Representations (2017).
+16. Farquhar, S. & Gal, Y. A unifying bayesian view of continual learning (2019). 1902.06494.
+17. Kingma, D. P., Salimans, T. & Welling, M. Variational dropout and the local reparameterization
+trick. Adv. neural information processing systems 28 (2015).
+18. Kendall, A. & Gal, Y. What uncertainties do we need in bayesian deep learning for computer
+vision? Adv. neural information processing systems 30 (2017).
+19. Hüllermeier, E. & Waegeman, W. Aleatoric and epistemic uncertainty in machine learning: an intro-
+duction to concepts and methods. Mach. Learn. 110, 457–506, DOI: 10.1007/s10994-021-05946-3
+(2021).
+20. Der Kiureghian, A. & Ditlevsen, O. Aleatory or epistemic? does it matter? Struct. safety 31,
+105–112 (2009).
+21. Smith, L. & Gal, Y. Understanding measures of uncertainty for adversarial example detection. In
+Uncertainty in Artificial Intelligence (UAI), 433 (2018).
+22. LeCun, Y. The mnist database of handwritten digits. http://yann. lecun. com/exdb/mnist/ (1998).
+23. Schwarz, J., Czarnecki, W., Luketina, J., Grabska-Barwinska, A., Teh, Y. W., Pascanu, R. &
+Hadsell, R. Progress & compress: A scalable framework for continual learning. In International
+conference on machine learning, 4528–4537 (PMLR, 2018).
+24. Xiao, H., Rasul, K. & Vollgraf, R. Fashion-mnist: a novel image dataset for benchmarking machine
+learning algorithms. arXiv preprint arXiv:1708.07747 (2017).
+25. Krizhevsky, A. Learning multiple layers of features from tiny images (2009).
+26. Cai, R., Ren, A., Liu, N., Ding, C., Wang, L., Qian, X., Pedram, M. & Wang, Y. Vibnn: Hardware
+acceleration of bayesian neural networks. ACM SIGPLAN Notices 53, 476–488 (2018).
+27. Awano, H. & Hashimoto, M. B2n2: resource efficient bayesian neural network accelerator using
+bernoulli sampler on fpga. Integration 89, 1–8 (2023).
+25/26
+
+=== PAGE 26 ===
+28. Bonnet, D., Hirtzlin, T., Majumdar, A., Dalgaty, T., Esmanhotto, E., Meli, V., Castellani, N.,
+Martin, S., Nodin, J.-F., Bourgeois, G. et al. Bringing uncertainty quantification to the extreme-edge
+with memristor-based bayesian neural networks. Nat. Commun. 14, 7530 (2023).
+29. Lin, Y., Zhang, Q., Gao, B., Tang, J., Yao, P., Li, C., Huang, S., Liu, Z., Zhou, Y., Liu, Y.
+et al. Uncertainty quantification via a memristor bayesian deep neural network for risk-sensitive
+reinforcement learning. Nat. Mach. Intell. 1–10 (2023).
+30. Lin, Y., Gao, B., Tang, J., Zhang, Q., Qian, H. & Wu, H. Deep bayesian active learning using
+in-memory computing hardware. Nat. Comput. Sci. 5, 27–36 (2025).
+31. Khan, M. E. & Rue, H. The bayesian learning rule. J. Mach. Learn. Res. 24, 1–46 (2023).
+32. Hinton, G. & van Camp, D. Keeping the Neural Networks Simple by Minimizing the Description
+Length of the Weights. In Proceedings of the sixth annual conference on Computational learning
+theory - COLT 93 (ACM Press, 1993).
+33. Blei, D. M., Kucukelbir, A. & McAuliffe, J. D. Variational inference: A review for statisticians. J.
+Am. statistical Assoc. 112, 859–877 (2017).
+34. Friston, K., Mattout, J., Trujillo-Barreto, N., Ashburner, J. & Penny, W. Variational free energy
+and the laplace approximation. Neuroimage 34, 220–234 (2007).
+35. Neal, R. M. & Hinton, G. E. A view of the em algorithm that justifies incremental, sparse, and
+other variants. In Learning in graphical models, 355–368 (Springer, 1998).
+36. Wenzel, F., Roth, K., Veeling, B. S., Świątkowski, J., Tran, L., Mandt, S., Snoek, J., Salimans, T.,
+Jenatton, R. & Nowozin, S. How good is the bayes posterior in deep neural networks really? In III,
+H. D. & Singh, A. (eds.) Proceedings of the 37th International Conference on Machine Learning,
+10248–10259 (PMLR, 2020).
+37. Shannon, C. E. A mathematical theory of communication. The Bell system technical journal 27,
+379–423 (1948).
+38. Animals
+detection
+images
+dataset.
+https://www.kaggle.com/datasets/antoreepjana/
+animals-detection-images-dataset (2023). [Online; accessed Day-Month-Year].
+26/26

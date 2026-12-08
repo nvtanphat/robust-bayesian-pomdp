@@ -1,0 +1,1774 @@
+=== PAGE 1 ===
+Amortized Simulation-Based Inference in Generalized
+Bayes via Neural Posterior Estimation
+Shiyi Sun 1 Geoff K. Nicholls 1 Jeong Eun Lee 2
+Abstract
+Generalized Bayesian Inference (GBI) tempers a
+loss with a temperature β > 0 to mitigate overcon-
+fidence and improve robustness under model mis-
+specification, but existing GBI methods typically
+rely on costly MCMC or SDE-based samplers and
+must be re-run for each new dataset and each β-
+value. We give the first fully amortized variational
+approximation for the specific case of the tem-
+pered posterior family pβ(θ |x) ∝π(θ)p(x|θ)β
+by training a single (x, β)-conditioned neural pos-
+terior estimator qϕ(θ | x, β) that enables sam-
+pling in a single forward pass, without simulator
+calls or inference-time MCMC. We introduce two
+complementary training routes: (i) synthesizes
+off-manifold samples (θ, x) ∼π(θ)p(x | θ)β
+and (ii) reweights a fixed base dataset π(θ)p(x |
+θ) using self-normalized importance sampling
+(SNIS), where we show that the SNIS-weighted
+objective provides a consistent forward-KL fit
+to the tempered posterior with finite weight vari-
+ance. Across four standard simulation-based in-
+ference (SBI) benchmarks—including the chaotic
+Lorenz–96 system—our β-amortized estimator
+achieves competitive posterior approximations, in
+standard two-sample metrics, with non-amortized
+MCMC-based power-posterior samplers over a
+wide range of temperatures. Code is available
+at
+https://github.com/Komorebiww/
+amortized-generalized-bayes.
+1. Introduction
+Simulation-based inference (SBI) (Cranmer et al., 2020) ad-
+dresses Bayesian inference when the likelihood is implicit,
+1Department of Statistics, University of Oxford, Oxford,
+United Kingdom 2Department of Statistics, University of Auck-
+land, Auckland, New Zealand. Correspondence to: Shiyi Sun
+<shiyi.sun@spc.ox.ac.uk>.
+Proceedings of the 43 rd International Conference on Machine
+Learning, Seoul, South Korea. PMLR 306, 2026. Copyright 2026
+by the author(s).
+yet a simulator can generate samples. Given parameters θ,
+one can simulate x ∼p(x | θ) even though the likelihood
+p(x | θ) is intractable (Lueckmann et al., 2021). This set-
+ting is common in scientific and engineering domains where
+complex mechanistic models can produce synthetic data,
+but evaluating or differentiating the likelihood is infeasi-
+ble (Alsing et al., 2019; Lueckmann et al., 2017). Methods
+span from approximate Bayesian computation (ABC) (Beau-
+mont et al., 2002; Marjoram et al., 2003) to neural posterior
+estimation (NPE) (Greenberg et al., 2019; Papamakarios
+& Murray, 2016) and neural likelihood/ratio estimation
+(NLE/NRE) (Papamakarios et al., 2019; Hermans et al.,
+2020; Durkan et al., 2020; Thomas et al., 2022). Many mod-
+ern approaches further employ amortized inference (Green-
+berg et al., 2019; Papamakarios et al., 2019; Durkan et al.,
+2020; Gonçalves et al., 2020; Radev et al., 2020; Elsemüller
+et al., 2024), training neural networks that map simulated
+data directly to posterior or likelihood surrogates. Amortiza-
+tion enables efficient reuse across multiple observations and
+substantially lowers per-dataset inference cost compared
+with classical sampling-based methods (Lueckmann et al.,
+2021), but it typically presumes a well-specified simulator
+and that targeting the exact Bayesian posterior is desirable.
+However, in practice, simulators are imperfect representa-
+tions of reality: model misspecification and measurement
+noise can cause the Bayesian posterior to concentrate on
+pseudo-true regions that need not correspond to meaning-
+ful or stable solutions (Berk, 1966; Kleijn & van der Vaart,
+2006; Grünwald & Van Ommen, 2017). To address such
+issues, generalized Bayesian inference (GBI) (Bissiri et al.,
+2016) updates beliefs using a loss-based surrogate in place
+of the likelihood. This approach can be rigorously justified
+through the lens of optimization-centric variational infer-
+ence (Knoblauch et al., 2022), providing a principled route
+to robustness. Concretely, following (Bissiri et al., 2016),
+we write
+L(θ; xobs) ≡exp{−β l(θ; xobs)},
+where l(θ; xobs) measures the quality of parameter θ relative
+to the observation and β > 0 is a temperature that balances
+data fit against the prior. With a prior π(θ) and simulator-
+defined likelihood p(x | θ), the corresponding generalized
+1
+arXiv:2601.22367v2  [stat.ML]  22 May 2026
+
+=== PAGE 2 ===
+Amortized Generalized Bayesian Inference
+posterior is
+p(θ | xobs) ∝exp{−β l(θ; xobs)} π(θ).
+(1)
+Choosing l(θ; xobs) = −log p(xobs | θ) yields the tempered
+(power) posterior (Friel & Pettitt, 2008; Marinari & Parisi,
+1992), which preserves the likelihood-based structure while
+introducing a tunable robustness via β (down-weighting data
+for β < 1, up-weighting for β > 1). Related robustness
+perspectives include (Holmes & Walker, 2017; Lyddon et al.,
+2019), and practical choices of β can be calibrated to achieve
+nominal frequentist properties (Syring & Martin, 2019).
+While generalized bayes provides a principled route to ro-
+bustness, applying it to simulator-based settings remains
+challenging: evaluating the loss or scoring-rule expecta-
+tions typically requires many simulator queries at inference
+time. Two recent strands address this gap. (i) Scoring-rule
+posteriors: Pacchiardi et al. (2024) replace the likelihood
+by strictly proper scoring rules (e.g., energy and kernel
+scores) to obtain a generalized posterior with consistency
+and outlier-robustness guarantees; inference is performed
+via pseudo-marginal MCMC or stochastic-gradient MCMC
+and is not amortized across observations. (ii) Amortized
+cost estimation (ACE): Gao et al. (2023) train a neural net-
+work to approximate the expected cost used in the GBI
+update, thereby amortizing cost evaluation and avoiding
+simulator calls at test time; samples from the generalized
+posterior are then obtained with MCMC over parameters.
+Both strands reduce reliance on explicit likelihoods but
+still require inference-time sampling over θ, which limits
+throughput when many xobs must be processed or compu-
+tational resources are constrained. This motivates our ap-
+proach of directly amortizing the family of power posteriors
+pβ(θ | x) with NPE.
+Contribution. Building on generalized Bayes, we focus on
+the power posterior
+pβ(θ | x) ∝π(θ) p(x | θ)β,
+(2)
+which interpolates between the prior (β →0) and the stan-
+dard posterior (β = 1). Whereas existing approaches typ-
+ically require inference-time MCMC or SDE/score-based
+samplers to draw from pβ(θ | x), we propose a fully amor-
+tized alternative over both x and β that directly learns
+the family of power posteriors via neural posterior estima-
+tion (NPE). Concretely, we train a β-conditioned estimator
+qϕ(θ | x, β) so that sampling from pβ(θ | x) at test time
+reduces to a single forward pass, without simulator calls or
+any MCMC. After training, users can sweep β to inspect
+posterior stability, posterior-predictive behavior, and ESS
+diagnostics, or plug the amortized sampler into existing β-
+calibration procedures without rerunning inference for each
+temperature.
+We instantiate this idea through two complementary training
+routes:
+• Route A — Tempered-joint synthesis. We build an of-
+fline dataset of (θ, x, β) by approximately sampling from
+the (unnormalized) tempered joint density, pβ(θ, x) ∝
+π(θ) p(x | θ)β. To approximate this joint, we learn the
+joint score ∇(θ,x) log{π(θ)p(x | θ)β} and use short-run
+Langevin dynamics across a temperature schedule to
+synthesize pairs. Training NPE on these pairs lets the
+amortized model directly learn pβ(θ | x).
+• Route B — SNIS-weighted NPE (global per-β normal-
+ization). Draw a base dataset (θi, xi)N
+i=1 ∼π(θ)p(x | θ)
+once and reuse it across temperatures. For any m(x) >
+0, define the tempered joint πβ(θ, x) ∝π(θ) p(x |
+θ)βm(x), whose conditional equals pβ(θ | x). Using
+the base joint as proposal, the self-normalized impor-
+tance weight is
+wβ(θ, x) =
+πβ(θ, x)
+π(θ)p(x | θ) = p(x | θ)β−1m(x).
+We fit a single amortized qϕ(θ
+|
+x, β) by a per-
+temperature SNIS-weighted NPE objective.
+We then minimize the objective
+LSNIS(ϕ) = −
+X
+β∈B
+N
+X
+i=1
+˜wβ,i log qϕ(θi | xi, β).
+where ˜wβ,i ∝wβ(θi, xi). Two practical instantiations
+are: (i) NLE-based with m(x) = 1, plugging a learned
+ˆpη(x | θ) for p(x | θ); (ii) NRE-based with m(x) =
+p(x)1−β, where a classifier ratio ˆrψ(x | θ) ≈p(x |
+θ)/p(x) yields wβ(θ, x) ∝ˆrψ(θ, x) β−1.
+Route B resembles Sequential Neural Variational Inference
+(SNVI) (Glöckler et al., 2022): SNVI makes a variational
+NPE-approximation to a posterior; the likelihood used to
+form the target-posterior is an NLE-approximation made
+using SBI. The NPE is not amortized. We target GBI and
+amortize data and β but similarly have an NPE objective
+targeting an NLE approximation.
+2. Problem Setup
+Following the fully amortized objective introduced above,
+we now formalize the learning problem. Let Θ⊆Rdθ and
+X ⊆Rdx be measurable spaces, π(θ) a prior, and x∼p(· | θ)
+an implicit simulator. For β ∈B, define the power posterior
+in (2) with normalizer Zβ(x) =
+R
+Θ π(θ) p(x | θ)β dθ < ∞.
+Our goal is to learn a single amortized estimator qϕ(θ | x, β)
+that approximates pβ(θ | x) for any β in a prescribed set
+B (a discrete grid or a closed interval). At test time, β is
+user-specified; during training, β ∼p(β) supported on B to
+ensure coverage.
+2
+
+=== PAGE 3 ===
+Amortized Generalized Bayesian Inference
+Temperature constraints.
+As β ↓0, pβ(θ | x) →π(θ);
+at β = 1 we recover standard Bayes; for 0 < β < 1 the like-
+lihood is down-weighted (typically improving robustness
+under misspecification), while β > 1 up-weights the likeli-
+hood and often yields tighter posteriors under well-specified
+simulators. To avoid degeneracy and guarantee Zβ(x) < ∞,
+we restrict β to a bounded domain B = [βmin, βmax] (or
+its grid) with 0 < βmin ≤1 ≤βmax < ∞, chosen for
+numerical stability.
+3. Related work
+Neural estimators for SBI. Modern SBI amortizes either
+the posterior, likelihood, or likelihood ratio from simulated
+pairs (Papamakarios & Murray, 2016; Greenberg et al.,
+2019; Papamakarios et al., 2019; Hermans et al., 2020;
+Durkan et al., 2020; Thomas et al., 2022). These approaches
+enable fast reuse across observations but typically target the
+standard Bayesian posterior (β = 1); recent studies examine
+calibration/robustness under misspecification (Cannon et al.,
+2022).
+Generalized Bayes in SBI. Generalized Bayes replaces
+the likelihood by a loss-based update with a temperature
+β (Bissiri et al., 2016; Holmes & Walker, 2017; Lyddon
+et al., 2019). Within SBI, Gao et al. (2023) amortize the
+expected cost (ACE) and subsequently draw parameter sam-
+ples via MCMC for each data set x0 at test time. Algorithm 1
+provides a brief summary of their procedure. Pacchiardi
+et al. (2024) instead construct scoring-rule posteriors using
+strictly proper scoring rules (e.g., energy or kernel scores)
+and perform pseudo-marginal or SG-MCMC inference, but
+their approach is not amortized at test time. Carmona &
+Nicholls (2022) and Battaglia et al. (2025) amortize GBI
+hyperparameters using conditional normalizing flows and
+reverse-KL (rKL) variational inference, pointing to the diffi-
+culty of amortizing over data in GBI as a reason for relying
+on rKL minimization. In contrast, our work directly amor-
+tizes the family pβ(θ | x) across both observations x and the
+GBI hyperparameter β within the SBI framework, thereby
+avoiding both test-time MCMC and retraining.
+Algorithm 1 Gao et al. (2023): Generalized Bayes via ACE
++ MCMC
+Inputs: prior π(θ), simulator p(x | θ), loss ℓ, temperature
+β.
+1: Learn Cϕ(θ, x) ≈Ex′∼p(·|θ)[ℓ(x′, x)] (x-amortized
+surrogate) by regression on pairs (θ, x) (ACE).
+2: Define log ˜pβ(θ | x0) = log π(θ) −β Cϕ(θ, x0) (un-
+normalized).
+3: Run MCMC targeting ˜pβ(θ | x0) to draw {θ(s)}.
+Score-based synthesis.
+Score-based models learn the
+score ∇log p via denoising score matching (Hyvärinen,
+2005; Vincent, 2011; Song & Ermon, 2019). A closely
+related alternative is to learn a conditional posterior score
+sψ(θ, t; x) ≈∇θ log pt(θ | x) (equivalently, a conditional
+diffusion model in θ given (x, β)), so that score evaluation
+amortizes jointly over observations and inverse tempera-
+tures. However, unlike a one-shot posterior sampler, gener-
+ating samples at test time still requires running an iterative
+reverse-time procedure—e.g., predictor–corrector sampling
+or short-run Langevin dynamics—for each new observation
+x (and each β) (Geffner et al., 2023; Sharrock et al., 2022),
+which can dominate inference latency.
+Route A (Section 4.1) uses a learned joint score over (θ, x)
+purely as an offline generator (short-run Langevin across
+β) to create tempered training pairs, while inference uses a
+standard amortized posterior network. While we implement
+NCSN for concreteness, the route is agnostic to the scor-
+ing paradigm: VE/VP score-SDE frameworks (Song et al.,
+2020) and EDM (Karras et al., 2022) can be dropped in as
+alternatives (replacing the noise scale by a time parameter),
+with predictor–corrector or short-run Langevin samplers
+yielding the same NPE training objective.
+IS-aware/forward-KL objectives. For a fixed temperature
+β, our objective
+Lβ(ϕ) = E(θ,x)∼πβ[−log qϕ(θ | x, β)]
+is a forward-KL (fKL) fit Ex KL
+pβ(θ
+| x) ∥qϕ(θ
+|
+x, β)
+
+—a
+mass-covering
+criterion
+(Minka,
+2005;
+Hernandez-Lobato et al., 2016; Li & Turner, 2016).
+Because πβ(θ, x) ∝π(θ) p(x | θ)β m(x) can’t be sampled
+directly, we estimate Lβ with self-normalized impor-
+tance sampling (SNIS) (Murphy, 2012), using the joint
+π(θ)p(x | θ) as proposal. The resulting weighted MLE,
+bLβ(ϕ) = P
+i ˜wi,β [−log qϕ(θi | xi, β)], has gradients that
+equal the SNIS estimate of the fKL gradient. This connects
+Route B to a long line of work on proposal learning by fKL
+and SNIS, including adaptive/mixture-boosting IS (Cappé
+et al., 2008; Cornuet et al., 2012; Jerfel et al., 2021) and
+the wake/sleep family where the inference network q is
+trained by KL(p∥q) using (re)weighted samples (Hinton
+et al., 1995; Bornschein & Bengio, 2014). In our setting,
+the “proposal” being refined is the conditional qϕ(θ | x, β)
+(e.g., a Mixture Density Network), giving an amortized fKL
+refinement across both x and β.
+4. Amortized Power Posteriors via NPE
+We amortize the family of power posteriors (2) by training a
+single β-conditioned NPE qϕ(θ | x, β), enabling single-pass
+sampling for any (x, β) without simulator calls or inference-
+time MCMC. We realize this via two routes: (A) score-
+assisted synthesis of tempered triplets (θ, x, β); (B) reuse of
+3
+
+=== PAGE 4 ===
+Amortized Generalized Bayesian Inference
+a base joint dataset with per-β self-normalized importance
+weights (NLE/NRE instantiations). Implementation details
+and trade-offs follow.
+4.1. Route A: score-assisted tempered synthesis + NPE
+Algorithm 2 Route A: score-assisted tempered synthesis +
+NPE
+Require: prior π(θ), simulator p(x | θ), annealed noise scales
+σ1 > · · · > σT , base step-size scale ϵη, β-grid G defining
+p(β)
+Ensure: amortized posterior qϕ(θ | x, β)
+1: Phase I: learn joint score sψ (DSM).
+2: for minibatches (θ, x) ∼π(θ)p(x | θ) do
+3:
+sample σ ∈{σt}, ϵ ∼N(0, I); set (˜θ, ˜x) = (θ, x) + σϵ
+4:
+update ψ by minimizing ∥sψ(˜θ, ˜x, σ) + ϵ/σ ∥2 × 1
+σ
+5: end for
+6: Phase II: synthesize tempered pairs (short-run Langevin).
+7: for β ∼p(β) do
+8:
+initialize (θ, x) ∼π(θ)p(x | θ)
+9:
+for j = 1, . . . , T (anneal over noise scales) do
+10:
+ηj ←ϵη σ2
+j /σ2
+T
+ηj is fixed for this noise scale
+11:
+for k = 0, . . . , Kj −1 do
+12:
+gj,k ←β sψ(θ, x, σj) −(β −1) (sπ(θ), 0)
+with sπ = ∇θ log π
+13:
+(θ, x) ←(θ, x) + ηjgj,k + √2ηj ξj,k,
+ξj,k ∼N(0, I)
+14:
+end for
+15:
+end for
+16:
+add (θ, x, β) to dataset D
+17: end for
+18: Phase III: Train NPE.
+19: Minimize min
+ϕ
+E(θ,x,β)∈D
+
+−log qϕ(θ | x, β)
+
+A natural way to train a NPE targeting power posterior (2)
+is to construct a training set of (θ, x, β) triples which is
+distributed as the tempered joint
+˜pβ(θ, x) ∝π(θ) p(x|θ)β
+(3)
+when conditioned on β. If cβ(θ) =
+R
+p(x|θ)β dx then the
+marginal, ˜pβ(θ) ∝π(θ) cβ(θ), is not the prior (except at
+β = 1) and ˜pβ(x|θ) = p(x|θ)β/cβ(θ) has unwanted θ and
+β dependence, but cβ(θ) cancels in the joint ˜pβ(θ)˜pβ(x|θ),
+so MCMC targeting (3) gives pairs (θ, x) with the property
+that θ|x ∼pβ(θ|x) in (2).
+We first learn a joint score sψ(θ, x) ≈∇(θ,x) log p(θ, x)
+using NCSN (Song & Ermon, 2019) on samples from the
+base joint distribution p(θ, x) = π(θ)p(x | θ). We then
+synthesize tempered pairs by running Langevin dynamics
+targeting tempered joint distribution ˜pβ(θ, x):
+(θk+1, xk+1) ←(θk, xk) + η ∇(θ,x) log ˜pβ(θk, xk)
+|
+{z
+}
+use score + prior + β
++
+p
+2η ξk.
+(4)
+with ξk ∼N(0, I) and a step size η chosen according
+to the annealed noise scale. The joint score s(θ, x) =
+∇(θ,x) log p(θ, x) is
+∇(θ,x) log p(θ, x) = ∇(θ,x) log π(θ) + ∇(θ,x) log p(x | θ)
+=
+
+∇θ log π(θ)
+∇x log π(θ)
+
++
+
+∇θ log p(x | θ)
+∇x log p(x | θ)
+
+.
+(5)
+To obtain ∇(θ,x) log ˜pβ(θ, x), we can rewrite it in the
+following way:
+∇(θ,x) log ˜pβ(θ, x) = ∇(θ,x) log π(θ) + β ∇(θ,x) log p(x | θ)
+= β ∇(θ,x) log p(θ, x)
+−(β −1)
+∇θ log π(θ), 0
+
+≈β sψ(θ, x) −(β −1)
+∇θ log π(θ), 0
+
+.
+(6)
+where in the first equality we substitute (3), in the second
+we note ∇x log π(θ) = 0 and apply Bayes’ rule and finally
+sψ(θ, x) ≈s(θ, x) from Algorithm 2.
+Training objective.
+Once a large training set Dβ =
+{(θ, x)} is generated for multiple β values (sampled from
+some p(β)), we fit qϕ as a conditional MLE:
+min
+ϕ
+Eβ∼p(β)E(θ,x)∼Dβ
+h
+−log qϕ(θ | x, β)
+i
+.
+(7)
+The algorithm for Route A is given in Algorithm 2, more
+details about the selection of hyperparameters are in Ap-
+pendix A.1.
+4.2. Route B: Using SNIS to reweight the NPE (no
+scores, no MCMC)
+On the joint space, consider the tempered family
+πβ(θ, x) ∝π(θ) p(x | θ)β m(x),
+m(x) > 0,
+(8)
+for which the conditional is unchanged for any m(x): πβ(θ |
+x) = pβ(θ | x) ∝π(θ) p(x | θ)β. Here m(x) will be used
+to accommodate different likelihood estimators. To amortize
+pβ(θ | x) with a β-conditioned NPE qϕ(θ | x, β), we would
+like to minimize
+Lϕ := E(θ,x)∼πβ
+
+−log qϕ(θ | x, β)
+
+.
+(9)
+Sampling from πβ(θ, x) is not possible, so we use self-
+normalized importance sampling (SNIS) (Murphy, 2012)
+to reweight the base joint p(θ, x) = π(θ)p(x | θ). The
+unnormalized joint importance weight is
+wβ(θ, x) = π(θ) p(x | θ)β m(x)
+π(θ) p(x | θ)
+= p(x | θ)β−1 m(x).
+(10)
+Two practical choices for m(x).
+• m(x) = 1 (NLE-based): wβ(θ, x) = p(x | θ)β−1,
+approximated by ˆpη(x | θ), a conditional likelihood
+trained using an NLE (Papamakarios et al., 2019).
+4
+
+=== PAGE 5 ===
+Amortized Generalized Bayesian Inference
+• m(x) = p(x)1−β (NRE-based): the weights are
+wβ(θ, x) =
+ p(x|θ)
+p(x)
+β−1, which can be acquired from
+a classifier-based likelihood-ratio estimator ˆrψ(x | θ)
+(NRE) via ˆrψ =
+dψ
+1−dψ with equal class priors (Her-
+mans et al., 2020).
+In both cases, we normalize the weights ˜wβ(θ, x) =
+wβ(θ,x)
+P wβ(θ,x). By the self-normalized importance sampling
+identity (Murphy, 2012), the objective is
+Lϕ = E(θ,x)∼p(x,θ)[ wβ(θ, x) (−log qϕ(θ | x, β) ]
+E(θ,x)∼p(x,θ)[ wβ(θ, x) ]
+. (11)
+We estimate (11) with
+bLϕ(β) =
+PN
+i=1 wβ,i
+−log qϕ(θi | xi, β)
+
+PN
+i=1 wβ,i
+=
+N
+X
+i=1
+˜wβ,i
+−log qϕ(θi | xi, β)
+
+,
+(12)
+where ˜wβ,i :=
+wβ,i
+PN
+j=1 wβ,j .
+Minimizing (11) is equivalent to minimizing the fKL from
+the tempered posterior to qϕ, formalized below.
+Proposition 4.1. For any β ∈B,
+arg min
+ϕ
+Lϕ = arg min
+ϕ
+Ex
+h
+KL
+pβ(θ | x) ∥qϕ(θ | x, β)
+i
+.
+The full proof is given in Appendix B.
+In importance sampling, the dispersion of the weights is
+critical. For the NRE-based construction, with weights
+defined in (10), we establish the following.
+Proposition 4.2. The variance of the NRE weights is finite
+for β ∈[1/2, 1]:
+Var[ wβ ] < 1.
+The statement and proof are given in Appendix B. When
+we estimate the loss in (12) the weights are independent
+over i = 1, . . . , n. However we recycle the samples θi and
+xi over different β-values. This doesn’t break the indepen-
+dence assumption needed for Proposition 4.2 as that result
+conditions on a single fixed β.
+Both choices (NLE-based and NRE-based) instantiate the
+same SNVI target πβ(θ | x). We implement both and
+compare their performance on different benchmarks. Al-
+gorithm 3 gives the NRE-based SNIS procedure; the NLE-
+based variant is analogous, replacing the ratio estimator with
+a neural likelihood estimator. The neural architectures are
+given in Appendix A.2.
+Algorithm 3 Route B: SNIS-weighted NPE (NRE-based)
+Require: prior π(θ), simulator p(x | θ), β-grid G, ratio net dψ,
+NPE qϕ
+Ensure: amortized posterior qϕ(θ | x, β)
+1: Base data: draw (θi, xi) ∼π(θ)p(x | θ) and negatives
+(˜θi, ˜xi) ∼π(θ)p(x) for i = 1, . . . , n
+2: Train ratio (NRE-B): minimize Lψ
+=
+1
+n
+P
+i
+
+−
+log dψ(θi, xi) −log(1 −dψ(˜θi, ˜xi))
+
+3: compute si = log ˆrψ(xi | θi) with ˆrψ =
+dψ
+1 −dψ
+4: for β ∈G do {global log-normalizer per temperature}
+5:
+Sβ ←log Pn
+i=1 exp
+(β −1)si
+
+6:
+set ˜wβ,i = exp
+(β −1)si −Sβ
+
+for i = 1, . . . , n
+7: end for
+8: Train NPE (SNIS weights):
+9:
+for β ∈G and mini-batches I ⊂{1, . . . , n}, minimize
+Lϕ =
+n
+|I|
+P
+i∈I ˜wβ,i
+
+−log qϕ(θi | xi, β)
+1
+5. Experiments
+5.1. Benchmark
+We evaluate β-amortized posterior inference by comparing
+samples from a single β-conditioned estimator qϕ(θ | x, β)
+to reference samples from the corresponding power poste-
+rior pβ(θ | x) ∝π(θ)p(x | θ)β.
+Experiments are conducted on four standard SBI bench-
+marks (Lueckmann et al., 2021; Lorenz, 1996) (Gaussian
+Mixture, Two Moons, SLCP, and Lorenz–96), chosen to
+span increasing posterior complexity from low-dimensional
+multimodality to chaotic dynamics. We report sample-based
+two-sample discrepancies (MMD (Gretton et al., 2012) and
+C2ST (Friedman, 2004; Lopez-Paz & Oquab, 2016)) as
+functions of β, and study the effect of simulation budget
+(10k vs. 100k) to quantify both temperature-robustness and
+data-efficiency. We further compare Route A (score-assisted
+tempered-pair synthesis) and Route B (SNIS-weighted NPE
+reweighting) to evaluate approximation fidelity across amor-
+tization budgets and design choices.
+Evaluation protocol.
+For each benchmark, a posterior
+evaluation is conditioned on a single held-out observation
+xobs; a task refers to one such observation together with its
+reference power posterior. The curves in Figure 1 are aver-
+aged over held-out tasks rather than being produced from
+a single favorable observation. The symbol n in the figure
+denotes the simulation budget, i.e., the number of simulator-
+generated training pairs used to fit the amortized estimator,
+not the number of datapoints inside an observation. Al-
+though qϕ(θ | x, β) treats β as an input, we report results
+on a finite evaluation grid of β values so that amortized
+1The mini-batch gradient in Step 9 is an unbiased estimator
+of the full-data weighted objective. A complete proof is given in
+Appendix B.
+5
+
+=== PAGE 6 ===
+Amortized Generalized Bayesian Inference
+Figure 1. Route A/B comparison across benchmarks with a shared legend.
+samples can be compared directly with reference samplers
+at the same temperatures. Full benchmark definitions, refer-
+ence samplers, hyperparameters, and evaluation details are
+provided in Appendix C and Appendix E.
+We do not claim that the amortized methods are uniformly
+best. However, Figure 1 shows that our β-conditioned es-
+timator qϕ(θ | x, β) achieves competitive approximation
+quality to the reference power posteriors pβ(θ | x) without
+inference-time MCMC. The results should be interpreted
+through the two complementary diagnostics: MMD captures
+distributional discrepancies in kernel mean embeddings,
+while C2ST is often more sensitive to small but classifiable
+differences between sample sets. Performance tends to be
+better in regimes where the tempered target remains well
+covered by the training distribution, and it can degrade in
+harder benchmarks or at extreme β values where either the
+importance weights become concentrated or score-based
+synthesis becomes less stable. Route B (SNIS-weighted
+NPE) can be an efficient choice when β is not far from 1
+(especially for β ≤1), where reweighting is comparatively
+stable. Route A (score-assisted synthesis) can be advan-
+tageous when SNIS reweighting becomes unreliable (e.g.,
+ratio/likelihood miscalibration or ESS collapse at small β)
+or when the base joint undercovers tempered regions; it may
+improve support coverage at the cost of additional offline
+compute and potential bias from score error and short-run
+Langevin dynamics. Appendix A.1 includes a step-size ab-
+lation on Gaussian mixture, illustrating the sensitivity of
+Route A synthesis to the Langevin discretization. For addi-
+6
+
+=== PAGE 7 ===
+Amortized Generalized Bayesian Inference
+tional intuition on how β reshapes the posterior geometry,
+see Appendix G (Figs. 6–7).
+Route A appears relatively robust at small β in the Gaus-
+sian mixture and SLCP tests, where the weight variance
+for Route B SNIS methods increases. At β < 1, SNIS-
+weighted NPE approximates a diffuse target using samples
+from a more concentrated base joint, so the Route B curves
+can rise in both C2ST and MMD as β decreases. This inter-
+pretation is supported by the Route B effective-sample-size
+diagnostics in Appendix D, where ESS is highest near β = 1
+and drops as β moves away from the base proposal, espe-
+cially for SLCP and Lorenz–96. The methods generally
+show higher discrepancies on more structured posterior ge-
+ometries and in challenging temperature regimes. Route A
+generates training samples via short-run annealed Langevin
+dynamics, which can help with support exploration but is
+sensitive to score error and multimodal geometry, as seen
+in Two Moons. Overall, the amortized methods are broadly
+comparable to the non-amortized references while making
+posterior queries for many β values substantially cheaper
+after training.
+5.2. Single-Compartment Hodgkin–Huxley
+We evaluate our method on a challenging scientific simula-
+tor, the single-compartment Hodgkin–Huxley (HH) model
+of neuronal voltage dynamics (Teeter et al., 2018; Pospischil
+et al., 2008). This example is not a ground-truth recovery
+benchmark but a first step toward a more realistic, computa-
+tionally expensive, misspecified scientific-simulator setting,
+where amortization is practically useful. Following prior
+work (Gonçalves et al., 2020), the simulator has eight pa-
+rameters and we use seven summary statistics computed
+from the voltage trace as observations. Full HH model de-
+tails (parameter definitions, priors, and summary statistics)
+are provided in Appendix F. We perform inference for real
+electrophysiological recordings from the Allen Cell Types
+Database (Allen Institute for Brain Science, 2016), a setting
+known to be difficult due to model mismatch and experi-
+mental variability(Gao et al., 2023; Tolley et al., 2024).
+We train our β-conditional posterior estimator using
+RouteB_NLE with 10,000 prior-sampled simulations. Fig-
+ure 2 shows the one-dimensional marginal posteriors for
+the eight HH parameters under β ∈{0.1, 1.0, 2.0}. The
+marginals are broadly consistent across β, with only mod-
+est shifts in a subset of parameters (visible changes in the
+tails/peaks for gNa and gK) while others remain nearly un-
+changed (Eleak). Figure 3 provides a posterior predictive
+check on three selected experimental sweeps: simulations
+generated from samples of qϕ(θ | xobs, β) at β = 0.1
+qualitatively reproduce the observed spiking patterns, with
+predicted traces capturing the main spike timing structure
+across the three observations. Overall, these results indi-
+Figure 2. HH parameter marginals under RouteB_NLE for β ∈
+{0.1, 1.0, 2.0} (10K simulations).
+cate that RouteB_NLE trained with 10K simulations yields
+stable posterior marginals across β and produces posterior
+predictive simulations that match key qualitative features of
+the experimental voltage traces.
+6. Route-specific trade-offs and limitations
+Like other amortized inference methods, our approach
+trades substantial offline simulation and training cost for
+fast reuse at test time. When simulations are prohibitively
+expensive or the data-generating process shifts after training,
+per-instance adaptive inference may be more cost-effective
+and robust (Gutmann & Corander, 2016). Thus, our method
+is best viewed as complementary to traditional adaptive
+inference rather than a replacement.
+Route A.
+Route A depends critically on the accuracy and
+stability of the learned joint score. Estimation errors can
+propagate along the annealing path and become amplified
+at large inverse temperatures, where the target posterior is
+more concentrated. In addition, posterior sampling relies
+on short-run Langevin or related MCMC updates, whose
+performance is sensitive to discretization steps, noise sched-
+ules, and the number of iterations. These choices require
+careful tuning and may be unreliable for sharp, multimodal,
+or weakly connected posterior geometries, especially as β
+increases.
+At the same time, Route A offers a useful advantage: by ex-
+7
+
+=== PAGE 8 ===
+Amortized Generalized Bayesian Inference
+Figure 3. Three observations from the Allen Cell Types Database
+and RouteB_NLE predictive samples.
+plicitly simulating from tempered joint distributions, it can
+generate samples that move off the nominal simulator man-
+ifold. Route A performs Langevin updates directly in the
+ambient joint space by targeting the tempered joint pβ(θ, x),
+so the generated pairs are not constrained to remain exact
+forward-simulation pairs, which is what we mean by “off-
+manifold”. This ability is only useful to the extent that
+the learned score extrapolates locally beyond the nominal
+simulator-supported region; it is not an unrestricted guaran-
+tee far off-manifold. The potential benefit of this flexibility
+is precisely in misspecified settings, where the nominal sim-
+ulator may under-cover regions that become relevant under
+the tempered target.
+Route B.
+Route B avoids explicit MCMC and can there-
+fore be faster at deployment time. However, its accuracy
+hinges on the quality and variance of the importance weights
+wβ ∝ˆpη(x | θ) β−1 (NLE-based) and wβ ∝ˆr β−1 (NRE-
+based). Classifier miscalibration or noisy likelihood-ratio
+estimates can lead to high-variance weights and severe ef-
+fective sample size (ESS) collapse, especially when |β −1|
+is large or β →0. In such regimes, posterior estimates
+become unstable despite nominal amortization. Further-
+more, reweighting cannot recover posterior regions that
+are entirely absent from the base joint distribution. If the
+nominal simulator undercovers regions emphasized by the
+tempered posterior, Route B can remain biased even with a
+large sample size. In contrast to Route A, it therefore offers
+limited robustness to severe model misspecification. As a
+variance-control extension, Appendix B.1 gives a defensive
+SNIS proposal that mixes the simulator joint with the prod-
+uct of marginals and proves bounded defensive weights for
+β ∈[0, 1].
+Generalization.
+Both routes require a single conditional
+model qϕ(θ | x, β) to generalize jointly over observa-
+tions and inverse temperatures. Performance can degrade
+for β values outside the trained range B or for rare and
+distribution-shifted observations. Furthermore, NPE inher-
+its sensitivity to neural architecture and training hyperparam-
+eters, and suboptimal choices can lead to underfitting, mode
+dropping, or miscalibration, necessitating careful tuning
+and diagnostic checks (Lueckmann et al., 2021; Hermans
+et al., 2020). In addition, for small β the posterior is prior-
+dominated and inherits sensitivity to prior misspecification,
+consistent with observations in generalized Bayesian updat-
+ing (Bissiri et al., 2016; Lyddon et al., 2019).
+7. Conclusion and future work
+We gave x, β-amortized posterior inference for generalized
+Bayesian inference via power posteriors, learning a single
+conditional model qϕ(θ | x, β) that supports single-pass
+sampling at deployment for user-chosen temperatures. We
+instantiated two complementary training routes: (A) score-
+assisted synthesis of tempered pairs with offline distillation,
+and (B) sampler-free SNIS reweighting that reuses a base
+joint dataset across β. Across standard SBI benchmarks,
+the resulting amortized family closely tracks non-amortized
+tempered targets over a broad temperature range, while
+eliminating simulator calls and inference-time MCMC at
+test time. The remaining challenges are (i) coverage/weight
+stability as |β−1| grows and (ii) offline cost when simulators
+are expensive.
+Future work.
+A promising direction is to make the
+approach adaptive rather than fixed:
+use ESS/weight-
+dispersion to automatically select between Route B (when
+weights are stable) and Route A (when coverage is insuffi-
+cient). Second, more robust reweighting can build on the
+defensive SNIS construction in Appendix B.1, together with
+calibrated ratio/likelihood estimators and sequential impor-
+tance sampling (using qϕ(θ | x, β) as a prior), to control
+heavy-tailed weights beyond the basic Route B regime. Fi-
+nally, extend evaluation to real-world amortization settings
+(many datasets, shifting conditions) and study principled
+temperature selection as a robustness knob under misspeci-
+fication.
+In this paper we have presented theory and methods for
+the power posterior only. This is just one variant of GBI.
+However, our methods extend straightforwardly, at least to
+the distance-based losses considered in (Gao et al., 2023)
+(such as the energy score). Instead of estimating the amor-
+tised score function in Phase I of Route A we estimate the
+amortised loss, exactly as in (Gao et al., 2023), and then in
+Phase II we target the joint distribution on the right side of
+(1) using standard MCMC methods, but using the amortised
+loss estimate from Phase I in place of the exact loss, to get
+the necessary training samples. We then proceed as in Phase
+III of Route A.
+8
+
+=== PAGE 9 ===
+Amortized Generalized Bayesian Inference
+Impact Statement
+This work enables amortized inference for generalized poste-
+riors across tempering values β, reducing the cost of robust-
+ness and sensitivity analyses in simulation-based inference.
+By supporting fast posterior and predictive queries after
+training, it can improve accessibility and lower repeated
+sampling and compute overhead. Risks include misuse of
+amortized approximations without calibration, or misinter-
+preting tempered posteriors as fully Bayesian posteriors
+under misspecification, which may yield misleading uncer-
+tainty. We recommend reporting calibration and posterior-
+predictive diagnostics, monitoring importance-weight sta-
+bility (e.g., ESS), and validating against higher-fidelity sam-
+plers on a small subset when feasible.
+References
+Allen Institute for Brain Science. Allen cell types database,
+2016.
+URL http://celltypes.brain-map.
+org/. Accessed 26-01-2026.
+Alsing, J., Charnock, T., Feeney, S., and Wandelt, B. Fast
+likelihood-free cosmology with neural density estima-
+tors and active learning. Monthly Notices of the Royal
+Astronomical Society, 488(3):4440–4458, 2019.
+Ba, J. L., Kiros, J. R., and Hinton, G. E. Layer normalization.
+arXiv preprint arXiv:1607.06450, 2016.
+Battaglia, L., Carmona, C. U., Haines, R. A., Loake, M. A.,
+Benskin, M., and Nicholls, G. K. Amortising over hyper-
+parameters in generalised bayesian inference, 2025. URL
+https://arxiv.org/abs/2412.16419.
+Beaumont, M. A., Zhang, W., and Balding, D. J. Approxi-
+mate bayesian computation in population genetics. Ge-
+netics, 162(4):2025–2035, 2002.
+Beaumont, M. A., Cornuet, J.-M., Marin, J.-M., and Robert,
+C. P.
+Adaptive approximate bayesian computation.
+Biometrika, 96(4):983–990, 2009.
+Berk, R. H. Limiting behavior of posterior distributions
+when the model is incorrect. The Annals of Mathematical
+Statistics, 37(1):51–58, 1966.
+Bishop,
+C.
+Mixture density networks.
+Work-
+ingPaper 4288,
+Aston University,
+1994.
+Copy-
+right © 1994, Christopher M. Bishop. This work
+is licensed under a Creative Commons Attribution-
+NonCommercial-NoDerivatives 4.0 International License
+(https://creativecommons.org/licenses/by-nc-nd/4.0/).
+Bissiri, P. G., Holmes, C. C., and Walker, S. G. A general
+framework for updating belief distributions. Journal of
+the Royal Statistical Society Series B: Statistical Method-
+ology, 78(5):1103–1130, 2016.
+Bornschein, J. and Bengio, Y.
+Reweighted wake-sleep.
+arXiv preprint arXiv:1406.2751, 2014.
+Cannon, P., Ward, D., and Schmon, S. M. Investigating the
+impact of model misspecification in neural simulation-
+based inference. arXiv preprint arXiv:2209.01845, 2022.
+Cappé, O., Douc, R., Guillin, A., Marin, J.-M., and Robert,
+C. P. Adaptive importance sampling in general mixture
+classes. Statistics and Computing, 18(4):447–459, 2008.
+Carmona, C. U. and Nicholls, G. K. Scalable Semi-Modular
+Inference with Variational Meta-Posteriors, April 2022.
+URL
+https://github.com/chriscarmona/
+modularbayes. arXiv: 2204.00296.
+Cornuet, J.-M., Marin, J.-M., Mira, A., and Robert, C. P.
+Adaptive multiple importance sampling. Scandinavian
+Journal of Statistics, 39(4):798–812, 2012.
+Cranmer, K., Brehmer, J., and Louppe, G. The frontier of
+simulation-based inference. Proceedings of the National
+Academy of Sciences, 117(48):30055–30062, 2020.
+Durkan, C., Murray, I., and Papamakarios, G. On contrastive
+learning for likelihood-free inference. In International
+conference on machine learning, pp. 2771–2781. PMLR,
+2020.
+Elsemüller, L., Olischläger, H., Schmitt, M., Bürkner, P.-C.,
+Koethe, U., and Radev, S. T. Sensitivity-aware amortized
+bayesian inference. Transactions on Machine Learning
+Research, 2024. ISSN 2835-8856. URL https://
+openreview.net/forum?id=Kxtpa9rvM0.
+Friedman, J.
+On multivariate goodness-of-fit and two-
+sample testing. Technical report, SLAC National Ac-
+celerator Laboratory (SLAC), Menlo Park, CA (United
+States), 2004.
+Friel, N. and Pettitt, A. N. Marginal likelihood estimation
+via power posteriors. Journal of the Royal Statistical
+Society Series B: Statistical Methodology, 70(3):589–607,
+2008.
+Gao, R., Deistler, M., and Macke, J. H.
+Generalized
+bayesian inference for scientific simulators via amortized
+cost estimation. Advances in Neural Information Process-
+ing Systems, 36:80191–80219, 2023.
+Geffner, T., Papamakarios, G., and Mnih, A. Compositional
+score modeling for simulation-based inference. In Inter-
+national Conference on Machine Learning, pp. 11098–
+11116. PMLR, 2023.
+Glöckler, M., Deistler, M., and Macke, J. H.
+Varia-
+tional methods for simulation-based inference. In In-
+ternational Conference on Learning Representations,
+9
+
+=== PAGE 10 ===
+Amortized Generalized Bayesian Inference
+2022. URL https://openreview.net/forum?
+id=kZ0UYdhqkNY.
+Gonçalves, P. J., Lueckmann, J.-M., Deistler, M., Nonnen-
+macher, M., Öcal, K., Bassetto, G., Chintaluri, C., Pod-
+laski, W. F., Haddad, S. A., Vogels, T. P., et al. Training
+deep neural density estimators to identify mechanistic
+models of neural dynamics. elife, 9:e56261, 2020.
+Greenberg, D., Nonnenmacher, M., and Macke, J. Auto-
+matic posterior transformation for likelihood-free infer-
+ence. In International conference on machine learning,
+pp. 2404–2414. PMLR, 2019.
+Gretton, A., Borgwardt, K. M., Rasch, M. J., Schölkopf, B.,
+and Smola, A. A kernel two-sample test. The journal of
+machine learning research, 13(1):723–773, 2012.
+Grünwald, P. D. and Van Ommen, T.
+Inconsistency of
+Bayesian inference for Misspecified Linear Models, and
+a Proposal for Repairing It. Bayesian Analysis, 12(4):
+1069–1103, 2017. doi: 10.1214/17-BA1085.
+Gutmann, M. U. and Corander, J. Bayesian optimization
+for likelihood-free inference of simulator-based statistical
+models. Journal of Machine Learning Research, 17(125):
+1–47, 2016.
+He, K., Zhang, X., Ren, S., and Sun, J. Deep residual learn-
+ing for image recognition. In Proceedings of the IEEE
+conference on computer vision and pattern recognition,
+pp. 770–778, 2016.
+Hermans, J., Begy, V., and Louppe, G. Likelihood-free
+mcmc with amortized approximate ratio estimators. In
+International conference on machine learning, pp. 4239–
+4248. PMLR, 2020.
+Hernandez-Lobato, J., Li, Y., Rowland, M., Bui, T.,
+Hernández-Lobato, D., and Turner, R. Black-box alpha
+divergence minimization. In International conference on
+machine learning, pp. 1511–1520. PMLR, 2016.
+Hinton, G. E., Dayan, P., Frey, B. J., and Neal, R. M. The"
+wake-sleep" algorithm for unsupervised neural networks.
+Science, 268(5214):1158–1161, 1995.
+Ho, J., Jain, A., and Abbeel, P. Denoising diffusion proba-
+bilistic models. Advances in neural information process-
+ing systems, 33:6840–6851, 2020.
+Holmes, C. C. and Walker, S. G. Assigning a value to a
+power likelihood in a general bayesian model. Biometrika,
+104(2):497–503, 2017.
+Hyvärinen, A. Estimation of non-normalized statistical
+models by score matching. Journal of Machine Learning
+Research, 6(24):695–709, 2005. URL http://jmlr.
+org/papers/v6/hyvarinen05a.html.
+Jerfel, G., Wang, S., Wong-Fannjiang, C., Heller, K. A.,
+Ma, Y., and Jordan, M. I. Variational refinement for
+importance sampling using the forward kullback-leibler
+divergence. In Uncertainty in Artificial Intelligence, pp.
+1819–1829. PMLR, 2021.
+Karras, T., Aittala, M., Aila, T., and Laine, S. Elucidating
+the design space of diffusion-based generative models.
+Advances in neural information processing systems, 35:
+26565–26577, 2022.
+Kleijn, B. and van der Vaart, A.
+Misspecification in
+infinite-dimensional bayesian statistics.
+The Annals
+of Statistics, 34(2):837–877, 2006.
+doi:
+10.1214/
+009053606000000029. URL https://doi.org/10.
+1214/009053606000000029.
+Knoblauch, J., Jewson, J., and Damoulas, T.
+An
+optimization-centric view on bayes’ rule: Reviewing and
+generalizing variational inference. Journal of Machine
+Learning Research, 23(132):1–109, 2022.
+Li, Y. and Turner, R. E. Rényi divergence variational infer-
+ence. Advances in neural information processing systems,
+29, 2016.
+Lopez-Paz, D. and Oquab, M. Revisiting classifier two-
+sample tests. arXiv preprint arXiv:1610.06545, 2016.
+Lorenz, E. N.
+Predictability: A problem partly solved.
+In Proc. Seminar on predictability, volume 1, pp. 1–18.
+Reading, 1996.
+Lueckmann, J.-M., Goncalves, P. J., Bassetto, G., Öcal, K.,
+Nonnenmacher, M., and Macke, J. H. Flexible statistical
+inference for mechanistic models of neural dynamics.
+Advances in neural information processing systems, 30,
+2017.
+Lueckmann, J.-M., Boelts, J., Greenberg, D., Goncalves, P.,
+and Macke, J. Benchmarking simulation-based inference.
+In International conference on artificial intelligence and
+statistics, pp. 343–351. PMLR, 2021.
+Lyddon, S. P., Holmes, C. C., and Walker, S. G. Gen-
+eral bayesian updating and the loss-likelihood bootstrap.
+Biometrika, 106(2):465–478, 2019.
+Marinari, E. and Parisi, G. Simulated tempering: a new
+monte carlo scheme.
+Europhysics letters, 19(6):451,
+1992.
+Marjoram, P., Molitor, J., Plagnol, V., and Tavaré, S. Markov
+chain monte carlo without likelihoods. Proceedings of
+the National Academy of Sciences, 100(26):15324–15328,
+2003.
+10
+
+=== PAGE 11 ===
+Amortized Generalized Bayesian Inference
+Minka, T. Divergence measures and message passing. Tech-
+nical report, Microsoft Research, Tech. Rep. MSR-TR-
+2005-173, 2005.
+Murphy, K. P. Machine learning: a probabilistic perspective.
+MIT press, 2012.
+Nichol, A. Q. and Dhariwal, P. Improved denoising diffu-
+sion probabilistic models. In International conference on
+machine learning, pp. 8162–8171. PMLR, 2021.
+Pacchiardi, L., Khoo, S., and Dutta, R. Generalized bayesian
+likelihood-free inference. Electronic Journal of Statistics,
+18(2):3628–3686, 2024.
+Papamakarios, G. and Murray, I. Fast ε-free inference of
+simulation models with bayesian conditional density es-
+timation. Advances in neural information processing
+systems, 29, 2016.
+Papamakarios, G., Sterratt, D., and Murray, I. Sequen-
+tial neural likelihood: Fast likelihood-free inference with
+autoregressive flows. In The 22nd international confer-
+ence on artificial intelligence and statistics, pp. 837–848.
+PMLR, 2019.
+Papamakarios, G., Nalisnick, E., Rezende, D. J., Mohamed,
+S., and Lakshminarayanan, B. Normalizing flows for
+probabilistic modeling and inference. Journal of Machine
+Learning Research, 22(57):1–64, 2021.
+Pospischil, M., Toledo-Rodriguez, M., Monier, C., Pi-
+wkowska, Z., Bal, T., Frégnac, Y., Markram, H., and
+Destexhe, A. Minimal hodgkin–huxley type models for
+different classes of cortical and thalamic neurons. Biolog-
+ical cybernetics, 99(4):427–441, 2008.
+Radev, S. T., Mertens, U. K., Voss, A., Ardizzone, L., and
+Köthe, U. Bayesflow: Learning complex stochastic mod-
+els with invertible neural networks. IEEE transactions on
+neural networks and learning systems, 33(4):1452–1466,
+2020.
+Sharrock, L., Simons, J., Liu, S., and Beaumont, M. Sequen-
+tial neural score estimation: Likelihood-free inference
+with conditional score based diffusion models. arXiv
+preprint arXiv:2210.04872, 2022.
+Simola, U., Cisewski-Kehe, J., Gutmann, M. U., and Coran-
+der, J. Adaptive approximate bayesian computation toler-
+ance selection. Bayesian analysis, 16(2):397–423, 2021.
+Sisson, S. A., Fan, Y., and Tanaka, M. M. Sequential monte
+carlo without likelihoods. Proceedings of the National
+Academy of Sciences, 104(6):1760–1765, 2007.
+Song, Y. and Ermon, S. Generative modeling by estimating
+gradients of the data distribution. Advances in neural
+information processing systems, 32, 2019.
+Song, Y., Sohl-Dickstein, J., Kingma, D. P., Kumar, A., Er-
+mon, S., and Poole, B. Score-based generative modeling
+through stochastic differential equations. arXiv preprint
+arXiv:2011.13456, 2020.
+Syring, N. and Martin, R. Calibrating general posterior
+credible regions. Biometrika, 106(2):479–486, 2019.
+Teeter, C., Iyer, R., Menon, V., Gouwens, N., Feng, D.,
+Berg, J., Szafer, A., Cain, N., Zeng, H., Hawrylycz, M.,
+et al. Generalized leaky integrate-and-fire models classify
+multiple neuron types. Nature communications, 9(1):709,
+2018.
+Thomas, O., Dutta, R., Corander, J., Kaski, S., and Gut-
+mann, M. U. Likelihood-free inference by ratio estima-
+tion. Bayesian Analysis, 17(1):1–31, 2022.
+Tolley, N., Rodrigues, P. L., Gramfort, A., and Jones, S. R.
+Methods and considerations for estimating parameters
+in biophysically detailed neural models with simulation
+based inference. PLOS Computational Biology, 20(2):
+e1011108, 2024.
+Toni, T., Welch, D., Strelkowa, N., Ipsen, A., and Stumpf,
+M. P. Approximate bayesian computation scheme for
+parameter inference and model selection in dynamical
+systems. Journal of the Royal Society Interface, 6(31):
+187–202, 2009.
+Vincent, P. A connection between score matching and de-
+noising autoencoders. Neural computation, 23(7):1661–
+1674, 2011.
+11
+
+=== PAGE 12 ===
+Amortized Generalized Bayesian Inference
+Appendix
+A. Neural architectures
+All methods that use score modeling follow Noise Conditional Score Networks (NCSN) (Song & Ermon, 2019) on noisy
+pairs and Langevin-type sampling for tempered joints (Vincent, 2011; ?; Song & Ermon, 2019).
+A.1. Score-assisted route (Route A)
+The implementation details of the three phases of Algorithm 2 follow.
+Phase I : Score network sψ(θ, x, σ) We first fix the noise scales σ1 > · · · > σT used for denoising score matching and
+for the annealed sampler in Phase II, together with the number of Langevin steps {Kj}T
+j=1 and the base step-size scale
+ϵη. The score network concatenates [eθ, ex, eσ] and maps the result through a residual MLP to produce a joint score.
+• Parameter embedding eθ - Input is θ. MLP (width 128) with 3 residual blocks and LayerNorm after each block.
+• Data embedding ex -Input is x. MLP (width 128) with 3 residual blocks and LayerNorm after each block.
+• Noise-scale embedding eσ - Input is log σ. 2-layer MLP (width 128) similar to time/noise embeddings used in
+diffusion models (Ho et al., 2020; Nichol & Dhariwal, 2021).
+Phase II : Synthesize tempered pairs We initialize each chain from the base joint (θ, x) ∼π(θ)p(x | θ) and run annealed
+short-run Langevin dynamics using the same noise scales {σj}T
+j=1 fixed in Phase I. The sampler loops over the noise
+scales from large to small. At scale σj, we set
+ηj = ϵη
+σ2
+j
+σ2
+T
+,
+and keep this step size fixed for all Kj Langevin steps at that scale. Each step uses the tempered score β sψ(θ, x, σj) −
+(β −1)(sπ(θ), 0) before moving to the next noise scale. The base step-size scale ϵη controls the overall discretization:
+overly large values can introduce discretization bias or unstable moves, whereas overly small values can leave the
+short-run chain poorly mixed. We tune ϵη on a held-out diagnostic sweep and then use the resulting {ηj} schedule
+across the corresponding Route A synthesis runs.
+Phase III : Posterior estimator For each temperature, we train an SNPE posterior qϕ(θ | x, β) using sbi with
+density_estimator=’nsf’ or ’mdn’ (Greenberg et al., 2019; Bishop, 1994).
+Settings:
+batch 128,
+stop_after_epochs=50, validation fraction 0.1.
+Step-size ablation.
+Because Route A relies on discretized short-run Langevin dynamics, the synthesis quality depends
+on the Langevin step-size schedule. We therefore ablate the base step-size scale ϵη on the Gaussian mixture benchmark
+at β = 0.9, using C2ST against the reference power posterior as the evaluation metric. Figure 4 shows a non-monotone
+dependence: large step sizes lead to poor agreement due to discretization error, while very small step sizes also degrade
+performance because the chains move too slowly within the fixed short-run budget. In this sweep, the lowest C2ST occurs at
+an intermediate step-size scale.
+Architectural notes. All MLPs use residual connections (He et al., 2016) and LayerNorm (Ba et al., 2016). The design
+mirrors diffusion/score-modeling practice for conditioning on noise variables (Ho et al., 2020; Nichol & Dhariwal, 2021).
+A.2. SNIS-weighted route (Route B)
+(i) NLE: learn a neural likelihood ˆpη(x | θ) (Papamakarios et al., 2019); choose m(x) = 1 so the SNIS weight is
+wβ(θ, x) ∝ˆpη(x | θ)β−1.
+(ii) NRE: learn a classifier dψ(θ, x) that discriminates joint vs. product-of-marginals (Hermans et al., 2020; Durkan et al.,
+2020; Thomas et al., 2022); set ˆrψ =
+dψ
+1−dψ and use m(x) = p(x)1−β, giving wβ(θ, x) ∝ˆrψ(x | θ) β−1.
+Inference. For an observation xobs and temperature β, form the context [z(xobs), β] (with z an identity or learned summary)
+and draw samples from qϕ(θ | xobs, β) in a single forward pass—no simulator or MCMC.
+Notes. MDNs work well for low-dimensional multi-modal posteriors; in higher dimensions use flow-based qϕ (e.g.,
+MAF/NSF) or other conditional estimators (Papamakarios et al., 2021).
+12
+
+=== PAGE 13 ===
+Amortized Generalized Bayesian Inference
+Figure 4. Route A step-size ablation on Gaussian mixture. C2ST between synthesized Route A samples and the reference power
+posterior at β = 0.9 for different Langevin step-size scales. Lower C2ST indicates closer agreement. The curve shows an intermediate
+optimum, with both overly aggressive and overly conservative Langevin updates producing worse samples.
+B. Proof of proposition
+Setup.
+Let Θ ⊆Rdθ and X ⊆Rdx be measurable spaces. Define the base joint distribution with density p(θ, x) =
+π(θ)p(x | θ). For β > 0,the tempered joint (unnormalized) is defined as ˜pβ(θ, x) = π(θ)p(x | θ)βm(x), where m(x) > 0
+for any x ∈X. And its x-marginal ˜pβ(x) =
+R
+π(θ)p(x | θ)β dθ m(x)
+Therefore, the conditional distribution can be written as
+pβ(θ | x) = ˜pβ(θ, x)
+˜pβ(x)
+=
+π(θ)p(x | θ)β
+R
+π(θ)p(x | θ)β dθ ∝π(θ)p(x | θ)β.
+(13)
+which is usually the definition of the power posterior
+pβ(θ | x) = π(θ)p(x | θ)β
+˜pβ(x)
+.
+(14)
+Define the weights as:
+wβ(θ, x) = p(x | θ)β−1m(x), m(x) > 0
+(15)
+We train qϕ(θ | x, β) by weighted conditional MLE on samples from p(x, θ):
+L(ϕ) = E(θ,x)∼p(θ,x)
+
+˜wβ(θ, x) · (−log qϕ(θ | x, β))
+
+,
+˜wβ(θ, x) ∝wβ(θ, x).
+(16)
+Lemma B.1. For any measurable g : Θ × X →R,
+Z
+g(θ, x) p(θ, x) p(x | θ)β−1 m(x) dθ dx =
+Z
+g(θ, x) ˜pβ(θ, x) dθ dx
+(17)
+=
+Z  Z
+g(θ, x) pβ(θ | x) dθ
+!
+˜pβ(x)dx.
+(18)
+13
+
+=== PAGE 14 ===
+Amortized Generalized Bayesian Inference
+Proof.
+Z
+g(θ, x) p(θ, x) p(x | θ)β−1 m(x) dθ dx =
+Z
+g(θ, x) π(θ) p(x | θ)β m(x) dθ dx
+(19)
+=
+Z
+g(θ, x) ˜pβ(θ, x) dθ dx
+(20)
+where we used the decomposition of the base joint distribution and the definition of the tempered joint distribution, which
+proves (17). For (18), write ˜pβ(θ, x) = pβ(θ | x) ˜pβ(x) and apply Fubini/Tonelli to exchange the order of integration:
+Z
+g(θ, x) ˜pβ(θ, x) dθ dx =
+Z Z
+g(θ, x) pβ(θ | x) dθ
+
+˜pβ(x) dx
+Proposition 4.1: Assume ρβ(x) > 0 for pβ-almost all x and that the model class for qϕ(· | x, β) contains pβ(· | x). Then
+the population minimizers of (16) satisfy, for pβ-almost all x,
+arg min
+ϕ
+L(ϕ) = arg min
+ϕ
+Z
+ρβ(x) KL
+pβ(· | x) ∥qϕ(· | x, β)
+
+dx.
+(21)
+Proof. By Lemma 1, up to a positive constant the objective equals
+L(ϕ) ∝
+Z Z −log qϕ(θ | x, β)
+
+pβ(θ | x) dθ
+
+˜pβ(x) dx
+(22)
+=
+Z 
+H
+pβ(· | x)
+
++ KL
+pβ(· | x) ∥qϕ(· | x, β)
+
+˜pβ(x) dx
+(23)
+=
+Z
+H
+pβ(· | x)
+
+˜pβ(x) dx +
+Z
+KL
+pβ(· | x) ∥qϕ(· | x, β)
+
+˜pβ(x) dx.
+(24)
+Here H(·) is the conditional entropy, independent of ϕ. Since ρβ(x) > 0, the integral is minimized iff KL
+pβ(· | x) ∥qϕ(· |
+x, β)
+
+= 0 for pβ-a.e. x. This happens exactly when qϕ(· | x, β) = pβ(· | x) almost everywhere.
+Then we have
+arg min
+ϕ
+L(ϕ) = arg min
+ϕ
+Z
+ρβ(x) KL
+pβ(· | x) ∥qϕ(· | x, β)
+
+dx.
+(25)
+Proposition 4.2. For β ∈[ 1
+2, 1], with the NRE self-normalized IS weight
+wβ(θ, x) = p(x | θ)β−1 p(x) 1−β.
+Then
+E(θ,x)∼π(θ)p(x|θ)[w2
+β] =
+Z
+Θ
+Z
+X
+π(θ) p(x | θ) 2β−1 p(x) 2−2β dx dθ ≤1.
+In particular, the SNIS estimator based on joint distribution p(θ, x) and wβ has finite variance.
+Proof. Fix β ∈[ 1
+2, 1].For β = 1
+2 we have
+Z
+X
+p(x | θ) 0 p(x) 1 dx =
+Z
+X
+p(x) dx = 1,
+hence Ep(θ,x)[w2
+1
+2
+] = 1.
+14
+
+=== PAGE 15 ===
+Amortized Generalized Bayesian Inference
+For 1
+2 < β < 1, set
+u =
+1
+2β −1,
+v =
+1
+2 −2β ,
+1
+u + 1
+v = 1,
+u, v > 1.
+By Hölder’s inequality,
+Z
+X
+p(x | θ) 2β−1p(x) 2−2β dx =
+Z
+X
+p(x | θ)
+1/up(x)
+1/vdx ≤
+Z
+p(x | θ)dx
+1/uZ
+p(x) dx
+1/v
+= 1.
+Integrating the above bound against π(θ) dθ yields Ep(θ,x)[w2
+β] ≤1. Finite variance follows since V ar[wβ] = Ep(θ,x)[w2
+β]−
+Ep(θ,x)[wβ]2 < Ep(θ,x)[w2
+β] < ∞.
+B.1. Defensive SNIS for Route B
+The finite-variance guarantee in Proposition 4.2 applies to the original NRE-based Route B weights when β ∈[1/2, 1]. A
+natural extension is to use a defensive proposal on the joint space, mixing the simulator joint with the product of marginals:
+pλ(θ, x) = (1 −λ) π(θ)p(x | θ) + λ π(θ)p(x),
+λ ∈(0, 1).
+Samples from pλ are obtained by drawing a Bernoulli variable: with probability 1 −λ sample (θ, x) ∼π(θ)p(x | θ), and
+with probability λ sample θ ∼π(θ) and x ∼p(x) independently. The latter is available in SBI by simulating θ′ ∼π(θ′),
+x ∼p(x | θ′), and discarding θ′.
+For the NRE-based target
+˜pβ(θ, x) = π(θ)p(x | θ)βp(x)1−β,
+write the likelihood ratio as
+r(θ, x) = p(x | θ)
+p(x) .
+Then
+˜pβ(θ, x) = π(θ)p(x)r(θ, x)β,
+pλ(θ, x) = π(θ)p(x){(1 −λ)r(θ, x) + λ}.
+The defensive importance weight is therefore
+wβ,λ(θ, x) ∝˜pβ(θ, x)
+pλ(θ, x) =
+r(θ, x)β
+(1 −λ)r(θ, x) + λ.
+(26)
+With a trained NRE ratio ˆrψ(θ, x), we compute these weights in the log domain:
+log ˆwβ,λ,i = β log ˆrψ(θi, xi) −log
+(1 −λ)ˆrψ(θi, xi) + λ
+
+,
+and use global per-temperature normalizers
+Sβ,λ = log
+N
+X
+i=1
+exp(log ˆwβ,λ,i),
+˜w(λ)
+β,i = exp(log ˆwβ,λ,i −Sβ,λ).
+As λ ↓0, the proposal reduces to the simulator joint and (26) recovers the original NRE weight wβ(θ, x) ∝r(θ, x)β−1.
+Proposition B.2. Let r(θ, x) = p(x | θ)/p(x), fix λ ∈(0, 1) and β ∈[0, 1], and define
+Wβ,λ(r) =
+rβ
+(1 −λ)r + λ,
+r > 0.
+Under the defensive proposal pλ, the unnormalized defensive SNIS weight wβ,λ(θ, x) = Wβ,λ(r(θ, x)) is bounded.
+Consequently,
+Varpλ
+
+wβ,λ(θ, x)
+
+< ∞.
+15
+
+=== PAGE 16 ===
+Amortized Generalized Bayesian Inference
+Proof. For β = 0,
+W0,λ(r) =
+1
+(1 −λ)r + λ ≤1
+λ.
+For β = 1,
+W1,λ(r) =
+r
+(1 −λ)r + λ ≤
+1
+1 −λ.
+It remains to consider β ∈(0, 1). Let
+F(r) = log Wβ,λ(r) = β log r −log((1 −λ)r + λ).
+Then
+F ′(r) = β
+r −
+1 −λ
+(1 −λ)r + λ = (β −1)(1 −λ)r + βλ
+r((1 −λ)r + λ)
+.
+Thus F increases on
+0, βλ/((1 −β)(1 −λ))
+
+and decreases afterwards. The maximum occurs at
+r⋆=
+βλ
+(1 −β)(1 −λ).
+Evaluating Wβ,λ at r⋆gives the finite bound
+Wβ,λ(r) ≤ββ(1 −β)1−β
+λ1−β(1 −λ)β =: Cβ,λ < ∞.
+Combining the three cases, wβ,λ is bounded for all β ∈[0, 1] by some finite constant C′
+β,λ. Hence
+Epλ[w2
+β,λ] ≤(C′
+β,λ)2 < ∞,
+and the variance is finite.
+Remark B.3. For β > 1, Wβ,λ(r) ∼rβ−1/(1 −λ) as r →∞, so boundedness no longer holds. Finite variance then
+requires additional moment conditions on the likelihood ratio under pλ.
+Proposition B.4. Fix a temperature β and let {ℓi(ϕ)}N
+i=1 be differentiable per-sample losses with
+ℓi(ϕ) = −log qϕ(θi | xi, β),
+Define the globally and locally normalized SNIS weights
+˜wG
+β,i =
+wβ,i
+PN
+j=1 wβ,j
+,
+˜wL
+β,i =
+wβ,i
+P
+j∈I wβ,j
+.
+Let I ⊂{1, . . . , N} be a mini-batch of size |I| = b. Define the global and local estimators
+bLG
+I (ϕ) = N
+b
+X
+i∈I
+˜wG
+β,i ℓi(ϕ),
+bLL
+I(ϕ) = N
+b
+X
+i∈I
+˜wL
+β,i ℓi(ϕ)
+Then
+EI
+h
+bLG
+I (ϕ)
+i
+=
+N
+X
+i=1
+˜wG
+β,i ℓi(ϕ),
+EI
+h
+bLL
+I(ϕ)
+i
+̸=
+N
+X
+i=1
+˜wG
+β,i ℓi(ϕ)
+Proof. For each i, let 1{i ∈I} be the inclusion indicator. If I is a uniform size-b subset (with or without replacement),
+then P(i ∈I) = b/N. By linearity of expectation and of the gradient operator,
+EI
+h
+bLG
+I (ϕ)
+i
+= N
+b
+N
+X
+i=1
+˜wG
+β,i EI[1{i ∈I}] ℓi(ϕ) =
+N
+X
+i=1
+˜wG
+β,i ℓi(ϕ).
+16
+
+=== PAGE 17 ===
+Amortized Generalized Bayesian Inference
+In contrast,
+EI
+h
+bL(L)
+I (ϕ)
+i
+=
+N
+X
+i=1
+αi ℓi(ϕ),
+with
+αi := N
+b EI
+"
+wβ,i 1{i ∈I}
+P
+j∈I wβ,j
+#
+.
+To be unbiased for all losses {ℓi}, we would need αi = ˜wG
+β,i for every i. However, this fails in general. A simple
+counterexample is b = 1: then P
+j∈I wβ,j = wβ,I for the unique index I ∈{1, . . . , N}, and
+αi = N EI
+wβ,i 1{i = I}
+wβ,I
+
+= N 1
+N · 1 = 1,
+so
+EI
+h
+bL(L)
+I (ϕ)
+i
+=
+N
+X
+i=1
+ℓi(ϕ),
+whereas bLϕ(β) = PN
+i=1 ˜wG
+β,i ℓi(ϕ) with P
+i ˜wG
+β,i = 1 and ˜wG
+β,i ̸= 1 unless all wβ,i are equal. Hence, the locally normalized
+estimator is biased whenever the weights are non-constant.
+C. Benchmark simulators and settings
+C.1. Two Moons
+Prior
+U(−1, 1)
+Simulator
+x | θ =
+r cos α + 0.25
+r sin α
+
++
+−|θ1 + θ2|/
+√
+2
+(−θ1 + θ2)/
+√
+2
+
+, α ∼U
+−π
+2 , π
+2
+
+, r ∼N(0.1, 0.012)
+Dimensionality
+θ ∈R2, x ∈R2
+References
+(Greenberg et al., 2019; Lueckmann et al., 2021)
+C.2. Gaussian Mixture
+Prior
+U(−1, 1)
+Simulator
+x | θ ∼1
+2 N(θ, I2) +
+1
+2 N(θ, 0.01 I2)
+Dimensionality
+θ ∈R2, x ∈R2
+References
+(Lueckmann et al., 2021; Sisson et al., 2007; Beaumont et al., 2009; Toni et al., 2009; Simola et al.,
+2021)
+C.3. SLCP
+Prior
+U(−3, 3)
+Simulator
+x | θ = (x1, . . . , x4), xi ∼N(mθ, Sθ),
+mθ =
+θ1
+θ2
+
+,
+Sθ =
+ s2
+1
+ρs1s2
+ρs1s2
+s2
+2
+
+,
+s1 = θ2
+3, s2 = θ2
+4, ρ = tanh θ5.
+Dimensionality
+θ ∈R5,
+x ∈R8
+References
+(Lueckmann et al., 2021; Papamakarios et al., 2019; Greenberg et al., 2019; Hermans et al., 2020;
+Durkan et al., 2020)
+17
+
+=== PAGE 18 ===
+Amortized Generalized Bayesian Inference
+C.4. Lorenz–96
+Prior
+b0 ∼U[1.4, 2.2],
+b1 ∼U[0.1, 1.0],
+σe ∼U[1.5, 2.5]
+Simulator
+x | θ = (x0, . . . , xT ), xt ∈RK, obtained by integrating
+dxk
+dt = −xk−1(xk−2 −xk+1) −xk + 10 −
+b0 + b1xk + σeηk(t)
+
+,
+ηk(t) ∼N(0, 1),
+for k = 1, . . . , K, with cyclic indices.
+Dimensionality
+θ ∈R3,
+x ∈R(T +1)×K
+Fixed parameters
+State dimension K = 8;
+time step ∆t = 3/40;
+trajectory length T = 20.
+Initial condition x0 = 1K (all ones).
+References
+(Lorenz, 1996)
+D. Route B effective sample size diagnostics
+For Route B, we monitor the normalized effective sample size (nESS) of the SNIS weights across temperatures. For each
+benchmark, method, and β, nESS is computed separately for each held-out task using K = 2000 importance samples, and
+we report the mean and interquartile range over 30 independent tasks. The diagnostic measures weight degeneracy rather
+than posterior accuracy, but it is useful for identifying regimes where simple reweighting is expected to be unstable.
+E. Ground-truth power posteriors.
+For each benchmark and temperature β ∈{0.1, 0.3, 0.5, 0.7, 0.9, 1.0, 1.1, 1.3, 1.5}, we generate high-quality samples from
+the power posterior pβ(θ | x) ∝π(θ) p(x | θ)β as follows.
+Two Moons. We use a tempered random-walk Metropolis–Hastings kernel inside the uniform prior box. Proposals
+are reflected at the box boundaries, and we apply a small support-projection step to ensure the simulator’s valid sector
+(implemented via the condition vx > 0 in our likelihood). During burn-in we adapt the per-chain step sizes with a Robbins–
+Monro schedule to target an acceptance rate of 0.3. We run two chains initialized on opposite sides of the fold, burn in for
+10,000 iterations, thin by 2, and then keep 5,000 states per chain, yielding 10,000 power posterior draws for each β. All
+computations use double precision.
+Gaussian Mixture. We employ an independent rejection sampler that is exact for any β > 0. The proposal is a β-
+scaled Gaussian-mixture envelope P2
+i=1 ˜wi(β) N(θ; x, Σi/β) with Σ1 = I and Σ2 = 0.01 I, and weights ˜wi(β) ∝
+(0.5)max(β,1)Kβ(Σi) (constant factors cancel in the acceptance ratio). A candidate outside the prior box is rejected;
+otherwise it is accepted with probability proportional to
+
+0.5 N(θ; x, I) + 0.5 N(θ; x, 0.01I)
+β/Gβ(θ), where Gβ denotes
+the envelope density. This yields 10,000 i.i.d. draws per temperature.
+SLCP. We use a parallel–tempering random–walk Metropolis–Hastings sampler on the 5-dimensional box prior θ ∼
+U([−3, 3]5). For each target temperature β we construct a geometric ladder of R = 200 inverse temperatures between
+βmin = 0.01 and β, ordered from hot to cold. Each replica runs a Gaussian random–walk within the prior box; proposals
+outside the box are rejected. The per–coordinate proposal scale at temperature βr is set to 0.2/√βr and is further adapted
+during burn–in via a Robbins–Monro schedule to target an average acceptance rate of 0.25. Between swap attempts,
+each chain performs 5 local MH updates, and every two iterations we attempt swaps between neighboring temperatures
+using an even–odd scheme. The temperature ladder is initialized by drawing 2048 prior samples and selecting the R
+highest–likelihood points as starting states. We run 15 000 iterations in total, discard the first 5 000 as burn–in, and then
+retain every cold–chain state, yielding 10 000 draws from the power posterior pβ(θ | x) for each β.
+Lorenz–96. For the Lorenz–96 task we run a single–chain random–walk Metropolis–Hastings sampler on the 3-dimensional
+box prior b0 ∼U[1.4, 2.2], b1 ∼U[0.1, 1.0], σe ∼U[1.5, 2.5]. Likelihoods are evaluated via precomputed sufficient statis-
+tics of the discretized Gaussian transition model, so that each evaluation is O(1) in the number of particles. For each β we
+initialize the chain by drawing 1500 prior samples, computing their likelihoods, and starting from the maximum–likelihood
+point. Proposals are Gaussian random–walks with independent components scaled to one sixth of the corresponding prior
+18
+
+=== PAGE 19 ===
+Amortized Generalized Bayesian Inference
+Figure 5. Route B effective-sample-size diagnostics. Mean normalized ESS (nESS) for NLE- and NRE-based Route B weights across
+β on the four benchmarks, with shaded regions denoting the 25–75th percentiles over 30 held-out tasks. The simulation budget is
+ntrain = 10,000 and each nESS estimate uses K = 2000 importance samples. ESS is highest near β = 1, where the base joint proposal
+is closely matched to the target, and decreases as β moves away from this regime, especially for SLCP and Lorenz–96.
+width; they are reflected at the box boundaries to enforce the prior support. During a tuning phase of 6 000 iterations we
+adapt a single global step factor using a Robbins–Monro scheme to target an acceptance rate of 0.3, with the acceptance
+probability based on the power posterior pβ(θ | x) ∝π(θ) p(x | θ)β (the uniform prior cancels within the box). After
+tuning, we fix the step size and run 10 000 further MH iterations, collecting all states as reference draws from the power
+posterior for the given β.
+F. Hodgkin–Huxley model
+We follow the single-compartment Hodgkin–Huxley (HH) model used in prior SBI work (Gonçalves et al., 2020; Pospischil
+et al., 2008). The model describes the membrane potential dynamics of a neuron under a fixed current injection protocol via
+standard conductance-based equations with voltage-dependent gating variables.
+Parameters.
+The simulator involves eight unknown parameters, θ = (gNa, gK, gM, gleak, −VT , −Eleak, tmax, σ) ∈R8,
+where gNa, gK, gM, and gleak are maximal conductances for sodium, delayed-rectifier potassium, slow voltage-dependent
+potassium (M-type), and leak channels, respectively; −VT denotes an effective spiking threshold parameter; −Eleak is
+the leak reversal potential; tmax controls the time scale of the stimulus (or the recording window) in the benchmark
+19
+
+=== PAGE 20 ===
+Amortized Generalized Bayesian Inference
+implementation; and σ denotes the observation noise level. (All parameter bounds and priors are taken from the benchmark
+specification.)
+Observations and summary statistics.
+Given θ, the simulator produces a membrane-voltage trace v(t), which we map to
+a 7-dimensional vector of summary statistics x ∈R7. Specifically, we use the spike count, the mean resting potential, the
+standard deviation of the resting potential, and the first four central moments of the voltage trace (mean, standard deviation,
+skewness, and kurtosis), following (Gonçalves et al., 2020). These summary statistics constitute the observation used by all
+inference methods in the HH experiments.
+20
+
+=== PAGE 21 ===
+Amortized Generalized Bayesian Inference
+G. Additional visualizations: effect of β on the posterior
+To build intuition for how the power posterior changes with the tempering parameter β, we visualize samples from (i) a
+reference sampler and (ii) our two amortized routes on two toy problems (Gaussian mixture and two moons). In all panels,
+rows correspond to different β values, and columns compare the reference power posterior with Route A and Route B. As β
+decreases, the posterior becomes flatter and closer to the prior; as β increases, it concentrates around data-fitting regions.
+Figure 6. Gaussian mixture. Qualitative effect of the power posterior across different β values. Rows correspond to β ∈{0.1, 0.7, 1.5}
+and columns show samples from the reference power posterior (left), Route A (middle), and Route B (NRE-SNIS; right).
+21
+
+=== PAGE 22 ===
+Amortized Generalized Bayesian Inference
+Figure 7. Two moons. Qualitative effect of the power posterior across different β values. Rows correspond to β ∈{0.1, 0.7, 1.5} and
+columns show samples from the reference power posterior (left), Route A (middle), and Route B (NRE-SNIS; right).
+22

@@ -1,0 +1,4243 @@
+=== PAGE 1 ===
+Robust Bayesian Optimization via Tempered
+Posteriors
+Jiguang Li∗
+Booth School of Business, University of Chicago
+Hengrui Luo†
+Department of Statistics, Rice University
+and
+Computational Research Division, Lawrence Berkeley National Laboratory
+Abstract
+Bayesian optimization (BO) iteratively fits a Gaussian process (GP) surrogate to
+accumulated evaluations and selects new queries via an acquisition function. Under
+local misspecification, this feedback loop can produce overconfidence precisely in the
+region guiding subsequent decisions. We develop a tempered GP-based BO frame-
+work that raises the likelihood to a power α ∈(0, 1]. For a generalized family of
+improvement acquisitions indexed by g, including probability of improvement (PI,
+g = 0) and expected improvement (EI, g = 1), we derive finite-time cumulative re-
+gret bounds with adaptively learned kernel hyperparameters. The analysis shows that
+tempering reduces the noise-driven confidence and information-gain contributions to
+regret, while a deterministic RKHS term prevents arbitrarily aggressive tempering
+from being uniformly beneficial. It also clarifies the role of the acquisition function:
+positive-order g-EI rules preserve the usual information-gain regret behavior, whereas
+zero-jitter PI is more exploitative and admits a weaker worst-case guarantee.
+Motivated by our theoretic findings, we propose a prequential procedure for se-
+lecting α online: it decreases α when realized prediction errors exceed model-implied
+uncertainty and returns α toward one as calibration improves.
+Empirical results
+demonstrate that tempering provides a practical yet theoretically grounded tool for
+stabilizing BO surrogates under localized sampling.
+Keywords: Model misspecification; Regret analysis; Online Calibration; generalized ex-
+pected improvement; Nonparametric Regression.
+∗Email: jiguang@chicagobooth.edu. Jiguang Li is a 4th-year doctoral student in Econometrics and
+Statistics at the Booth School of Business of the University of Chicago. The author would like to thank
+Sean O’Hagan and Veronika Rockova for their valuable inputs for the manuscript.
+†Corresponding Author. Email: hl180@rice.edu
+1
+arXiv:2601.07094v2  [stat.ME]  1 Aug 2026
+
+=== PAGE 2 ===
+Inputs
+X ⊂Rp,
+budget T
+GP (m, kθ),
+noise σ2
+Schedule αt ∈(0, 1]
+Classical: αt=1
+Tempered: inflate
+noise to σ2/αt
+g-EI acquisition
+µ+
+t,αt = maxx µt,αt(x)
+v = µ+
+t,αt −µt,αt
+σt,αt
+gEI = σg
+t,αt τg(v)
+t ≥T?
+Recommend
+xs corresponding
+to best observed ys
+Initialize
+Choose {xs}t0
+s=1 ⊂X
+Observe
+ys = f(xs)+ϵs
+Dt0, set t ←t0
+Tempered
+GP posterior
+Λt(αt) = Kt + σ2
+αtI
+µt,αt = m +
+k⊤
+t Λt(αt)−1(y1:t −mt)
+σ2
+t,αt = k(x, x) −
+k⊤
+t Λt(αt)−1kt
+Select next x
+xt+1 ∈
+arg maxx gEI(g)
+t,αt(x)
+Evaluate
+yt+1 =
+f(xt+1) + ϵt+1
+Update
+Dt+1 = Dt ∪
+{(xt+1, yt+1)}
+t ←t+1
+YES
+NO
+Figure 1: Schematic procedure of BO with possible tempered posterior. The tempered
+posterior part is indicated by blue boxes, setting αt ≡1 in these blue boxes reduces to the
+regular BO.
+1
+Introduction
+1.1
+Basic concepts and BO pipeline
+Bayesian optimization (BO) aims to identify a global maximizer of an unknown black-
+box function f defined on a compact search domain X (Garnett, 2023). The algorithm
+proceeds by sequentially querying an input location xt ∈X and observing a noisy response
+yt = f(xt) + εt from the truth f(·) ∈R with noise εt ∼N(0, σ2). The datum collected up
+to time t is denoted by Dt = {(xs, ys)}t
+s=1 and the procedure stops until time T. Based
+on the datum, we may build a surrogate model summarizes Dt and delivers a predictive
+mean µt(·; θ) and a predictive standard deviation σt(·; θ), where θ usually denotes model
+hyperparameters estimated from Dt.
+In this work, the surrogate may be a linear model or a Gaussian process (GP) regression.
+When the algorithm proceeds, the next location xt+1 is selected by maximizing an acquisi-
+tion function A that balances exploration with exploitation and is measurable with respect
+to Dt. The choice of the next location comes from the rule xt+1 = arg maxx∈X A(x | Dt),
+where A is any acquisition computed from the current surrogate.
+Figure 1 presents a
+schematic view of the pipeline where we allow the surrogate update step to employ a
+tempered posterior, in which the likelihood is raised to a fractional power α ∈(0, 1] (Bhat-
+tacharya et al., 2019). When αt ≡1, this procedure is identical to the usual BO pipeline
+(Garnett, 2023).
+2
+
+=== PAGE 3 ===
+1.2
+Related literature
+The foundations of BO trace back to early work on expected improvement and related
+strategies that use GP surrogates to guide adaptive evaluation (Gramacy, 2020; Moˇckus,
+1974). Our work focuses on the generalized expected improvement (g-EI) acquisition func-
+tions that contain probability of improvement (PI) and classical expected improvement (EI)
+as special cases(Schonlau et al., 1998). These criteria provide a convenient unifying frame-
+work for studying how sensitivity to improvement magnitude influences the exploration-
+exploitation tradeoff. We note that subsequent development in BO also introduced alter-
+native acquisition principles, including knowledge gradient policies and information based
+criteria (Frazier et al., 2009; Srinivas et al., 2012). Parallel to this line of work, a substantial
+BO theory has established cumulative regret guarantees for various acquisition functions,
+with GP-UCB (Srinivas et al., 2012) serving as a canonical example and motivating many
+subsequent refinements (Jaiswal et al., 2023; Wang and de Freitas, 2014).
+A central theme of this paper is the robustness of BO updating under model misspecifi-
+cation. One widely studied strategy replaces the usual Bayesian posterior with a likelihood
+tempered update,
+pα(θ | D) ∝p(θ)p(D|θ)α,
+α ∈(0, 1],
+(1)
+which downweights the information contributed by each observation. The same construc-
+tion appears under several names across communities. In the robust Bayesian asymptotics
+literature it is commonly referred to as a tempered (or fractional) posterior (Alquier and
+Ridgway, 2020; Bhattacharya et al., 2019; Pitas and Arbel, 2024; Yang et al., 2020), whereas
+in computational Bayes and marginal-likelihood estimation it is often called a power pos-
+terior and used for thermodynamic integration and related evidence estimators (Friel and
+Pettitt, 2008; Watanabe, 2013). Throughout, we use the term tempered posterior to em-
+phasize the role of α as a temperature/learning-rate parameter.
+This perspective connects directly to generalized Bayes, which replaces the log-likelihood
+with a loss and introduces a learning-rate parameter that controls the update magnitude
+(Bissiri et al., 2016; Knoblauch et al., 2022; Lyddon et al., 2019; Syring and Martin, 2019).
+Growing Bayes-PAC theory clarifies why tempering helps under misspecification, from mis-
+specified Bernstein-von Mises guarantees to concentration results for tempered posteriors
+and their variational approximations (Alquier and Ridgway, 2020; Kleijn and van der Vaart,
+2012; Yang et al., 2020). Practical schemes for choosing or adapting the temperature in-
+clude SafeBayes and related extensions (de Heide et al., 2020; Gr¨unwald, 2012; Gr¨unwald
+and Van Ommen, 2017), and following works explored exact conditioning with coarsened
+or divergence based updates, delivering robustness to small departures from the model
+(Ghosh and Basu, 2016; Miller and Dunson, 2019).
+3
+
+=== PAGE 4 ===
+In terms of BO, to the best of our knowledge, we develop the first tempered-posterior re-
+gret analysis for improvement-based GP Bayesian optimization, together with a BO-specific
+prequential temperature schedule. A related line of work adapts exploration-exploitation
+behavior by modifying the acquisition rule itself (Golovin et al., 2017; Srinivas et al., 2009).
+Classic extensions include noisy and augmented variants of expected improvement that in-
+troduce exploration margins or corrections for observation noise (Hu et al., 2025; Huang
+et al., 2006; Letham et al., 2019). Other approaches adaptively combine multiple acquisi-
+tions (Brochu et al., 2010; Shahriari et al., 2014), develop GP updates for observation cor-
+ruption (Ezzerg et al., 2026), or adjust internal weighting parameters within improvement-
+based rules to rebalance exploration over time (Benjamins and Lindauer, 2023; Qin et al.,
+2017).
+Recent work revisits acquisition design from a variational-inference perspective,
+proposing hybrid acquisition rules (Cheng et al., 2025). These methods regulate explo-
+ration through acquisition-level tuning or model combination, whereas our approach op-
+erates at the surrogate-update level via likelihood tempering, providing a complementary
+and broadly applicable mechanism for robustly alleviating posterior overconfidence.
+1.3
+Contributions and Organization
+Despite these developments illustrated in Section 1.2, existing regret analyses for BO typ-
+ically assume the standard Bayesian update (α = 1), while the robust Bayes literature
+largely studies tempering outside sequential decision problems.
+The present paper ad-
+dresses this gap by analyzing BO under tempered surrogates and deriving regret bounds
+that make the roles of tempering and the choice of acquisition functions within the gener-
+alized improvement family explicit.
+Building on these strands, we study BO with tempered surrogate updates and char-
+acterize how tempering affects improvement-based acquisition functions. Our contribu-
+tions are threefold. First, we embed likelihood tempering into Bayesian GP surrogates
+and demonstrate how it can stabilize predictive uncertainty and sequential optimization
+under localized model misspecification. Second, for the generalized improvement family
+indexed by g, we derive an analytic representation of the tempered acquisition and estab-
+lish finite-time cumulative regret bounds for fixed-α, confidence-rescaled g-EI. Our analysis
+accommodates predictable, time-varying kernel hyperparameters through a uniform self-
+normalized confidence argument and an explicit kernel-domination condition. The resulting
+bounds distinguish the effects of tempering and the improvement order through the tem-
+pered information gain and acquisition-specific constants. Third, we propose a tuning-light
+prequential schedule for choosing αt and prove its calibration limit under explicit martin-
+gale and noise-estimation conditions. The adaptive schedule is an empirical extension; a
+finite-time regret theorem for adaptive αt remains open.
+In the rest of the paper, Section 2.1 motivates robustness through the tempered posterior
+4
+
+=== PAGE 5 ===
+and Section 2.2 provides a concrete toy illustration. Section 3 develops GP surrogates, gives
+a closed form for the generalized expected improvement, and provides regret bounds as our
+main theoretic investigation of the tempered posterior in BO setting. Section 4 describes
+algorithmic design choices, including a tuning-light schedule for adaptively choosing α.
+Section 5 reports experimental results on benchmark functions, followed by a concluding
+discussion in Section 6.
+Appendix D provides a complementary analysis for tempered
+Bayesian linear surrogates. Additional proofs, implementation details, and experimental
+results are collected in the remaining appendices.
+2
+Motivations
+2.1
+Misspecification and Regret Guarantees
+The BO pipeline above highlights a tension between statistical modeling and sequential
+decision-making. Since BO produces an adaptive design (Srinivas et al., 2009) and often
+concentrate evaluations near the current incumbent, the surrogate can become predictively
+overconfident in the sense that its model-implied predictive uncertainty understates realized
+errors precisely in the region that drives acquisition decisions.
+The miscalibration we target is primarily uncertainty misspecification rather than global
+correctness of the surrogate class. It can arise from kernel mismatch (e.g., incorrect smooth-
+ness/lengthscale or stationarity imposed on a nonstationary function), noise misspecifica-
+tion (e.g., underestimating σ2, heteroskedasticity, or heavy-tailed errors), and repeated
+local refitting on a highly nonuniform design.
+A standard Bayesian device to alleviate
+misspecification is the tempered posterior (Bhattacharya et al., 2019), which raises the
+likelihood to a power α ∈(0, 1] and thereby downweights the information contributed by
+the observations. For Gaussian noise GP regression, this is equivalent to inflating the effec-
+tive noise variance from σ2 to σ2/α, preventing the posterior from collapsing too quickly.
+Thus, tempering acts directly at the surrogate update step that produces the predictive
+mean and variance used by the acquisition.
+Although tempering may mitigate predictive overconfidence, its implications for se-
+quential optimization are not immediate. In particular, it is unclear how the additional
+regularization affects cumulative regret or how it interacts with the acquisition function. At
+the same time, the choice of acquisition function plays a central role in BO and can directly
+influence regret. For instance, PI is more exploitative and can be effective once a promis-
+ing region has been identified, whereas EI offers a more balanced exploration-exploitation
+trade-off. To study this interaction between acquisition-level and surrogate-level adaptive-
+ness systematically, we work with widely used generalized EI (g-EI) family (Schonlau et al.,
+5
+
+=== PAGE 6 ===
+1998):
+αEI(f)
+θ,g,α (x | Dt) = E
+hmax{0, f(x) −µ+
+t,α(θ)}
+g  Dt
+i
+,
+g ∈R≥0,
+α ∈(0, 1],
+(2)
+where µ+
+t,α(θ) := maxx∈X µt,α(x; θ). For g = 0 we use the indicator convention (z+)0 :=
+1{z > 0}, so the acquisition is a probability of improvement. Practically, we sometimes
+replace the threshold by µ+
+t,α(θ) + ξ with jitter ξ > 0. The algorithm selects the next query
+point by computing xt+1 = arg maxx∈X αEI(f)
+θ,g,α (x|Dt).
+In the standard posterior setting
+(α = 1), equation (2) reduces to zero-jitter PI when g = 0, and it recovers classical EI
+when g = 1.
+Because the threshold is the posterior-mean maximum, zero-jitter PI is
+exactly posterior-mean greedy: every posterior-mean maximizer attains PI 1/2, and no
+other point attains a larger value. Positive jitter removes this degeneracy. Larger g values
+place greater weight on the magnitude of improvement. In this formulation, α and g play
+distinct and complementary roles: α controls how aggressively the surrogate trusts the data,
+while g controls how the acquisition maps posterior uncertainty into exploration incentives.
+This family of acquisition functions (2) is moment-based and is distinct from entropy-based
+acquisition functions studied in Cheng et al. (2025).
+Existing BO regret analyses typically assume a standard Bayesian posterior update
+(α = 1) and do not directly apply to a tempered surrogate, since the predictive variances
+and the associated information-gain quantities are altered. Motivated by this theoretical
+gap, we analyze generalized improvement under a tempered GP predictive distribution and
+derive regret bounds that make the respective roles of α and g explicit. The analysis clarifies
+when tempering reduces the noise-driven component of the guarantee, while also identifying
+the deterministic regularization trade-off that prevents arbitrarily aggressive tempering
+from being uniformly beneficial.
+We further propose a simple prequential schedule for
+selecting α in a plug-in GP BO implementation as a novel methodology inspired by our
+theoretical result.
+2.2
+A Toy Illustration
+To provide an intuitive illustration of why likelihood tempering can matter in BO, we
+consider a simple one-dimensional example designed to highlight a common failure mode of
+PI: when the surrogate becomes overconfident early, PI can concentrate on a single basin
+and under-explore competing regions.
+Figure 2 visualizes the following oscillatory black-box function, whose symmetric global
+maximizers are approximately x = 0.4032 and x = 0.5968, with maximum value approxi-
+6
+
+=== PAGE 7 ===
+mately 0.9294:
+f(x) = −2 cos(8 |4x −2|)
+|4x −2|2 + 2 ,
+x ∈[0, 1],
+(3)
+observed with Gaussian noise of standard deviation 0.05. We fit a GP surrogate with a
+Mat´ern covariance (smoothness fixed to ν = 2) and estimate the remaining hyperparame-
+ters, including a white-noise term by marginal likelihood (with multiple restarts). We run
+PI with jitter ξ = 0.01 under three tempering levels α ∈{0.1, 0.5, 1.0}, where α = 1 is the
+usual posterior. Each choice of α starts from the same five initial points and then repeatedly
+selects xt+1 by maximizing PI under the corresponding tempered predictive distribution.
+The key mechanism is that tempering reduces the effective influence of each observation
+in the surrogate update. Since PI depends on standardized improvement, an underesti-
+mated predictive variance can make PI sharply peaked around the current incumbent and
+discourage exploration elsewhere; tempering counteracts this by maintaining non-negligible
+uncertainty away from the incumbent and keeping alternative regions competitive.
+This behavior is visible in Figure 2. By iteration 10, the tempered run with α = 0.1
+has already sampled the region around the global peak and attains a best observed value
+near 0.968, while the α ∈{0.5, 1.0} trajectories remain around 0.819 and 0.817. The corre-
+sponding PI curves show that smaller α produces broader, less brittle acquisition profiles,
+whereas larger α yields more concentrated peaks that can reinforce repeated sampling in
+the same basin.
+This example illustrates that tempering can restore exploration to PI
+when the surrogate becomes locally overconfident under adaptive sampling. Additional toy
+variants are reported in Appendix A.
+The example uses positive-jitter PI and is therefore illustrative rather than directly
+covered by the zero-jitter PI theorem in the next section. Our theory in Section 3 instead
+quantifies the fixed-α trade-off for confidence-rescaled improvement acquisitions. The ex-
+ample also motivates the practical question of choosing α in a sequential BO loop, which
+we address in Section 4 with a prequential information-matching schedule.
+3
+Bayesian GP Surrogates
+In practice, the predominant approach in BO is to start by fitting a standard GP regression
+on the current data collection x1:t and use it as a surrogate for the unknown function f
+(Gramacy, 2020):
+f(x1:t)|θ ∼N(m(x1:t), Kθ(x1:t, x1:t)),
+where m(.) is the mean function, and θ parameterizes the covariance kernel, with
+
+Kθ(x1:t, x1:t)
+
+ij = kθ(xi, xj). Without loss of generality, we consider a zero-mean function
+prior, and the covariance kernel is parametrized by a p-dimensional length-scale vector θ
+7
+
+=== PAGE 8 ===
+Figure 2: Tempered probability of improvement in one dimension. Each row shows iteration
+t ∈{5, 10, 15}. The left panels show the true function in (3) as a dashed curve and the
+posterior mean for each α ∈{0.1, 0.5, 1.0} as a solid curve. Bigger dots are the current
+candidates, smaller dots are the selected historical candidates. The table reports the best
+observed value of y so far for each α. Right panels plot the probability of improvement
+curves with their maximizers marked. The surrogate uses a Mat`ern kernel with ν = 2 and
+a white noise term, observations have standard deviation 0.05, five shared random initial
+points are used at iteration 0.
+estimated by maximum likelihood estimates (MLE). We focus on covariance kernels from
+the Mat´ern family, with smoothness parameter κ > 0. Let r2 = (x−x′)⊤diag(θ2)−1(x−x′).
+The Mat´ern–5/2 kernel and the squared-exponential kernel, which arises as a limiting case
+of the Mat´ern family under the conventional scaling, are given by
+kθ
+SE(x, x′) = exp
+−1
+2r2
+,
+kθ
+5/2(x, x′) = exp(−
+√
+5 r)
+
+1 +
+√
+5 r + 5
+3r2
+.
+3.1
+Tempered Posteriors
+Consider the case where we update the GP surrogate model using the tempered posterior
+with α > 0. After t steps with dataset Dt = {(xs, ys)}t
+s=1, we define x1:t := [x1, · · · , xt],
+8
+
+=== PAGE 9 ===
+y1:t := [y1, · · · , yt], Kθ
+t := [kθ(x, x′)]x,x′∈x1:t, and f := [f(x1), · · · , f(xt)]. For a nonsingular
+Kθ
+t (with the usual Gaussian-conditioning extension when Kθ
+t is singular), the tempered
+posterior can be derived as
+pα(f|Dt) ∝p(f)(p(y1:t|f))α
+∝exp
+
+−1
+2f T(Kθ
+t )−1f
+
+× exp
+(
+−1
+2(y1:t −f)T
+σ2
+α I
+−1
+(y1:t −f)
+)
+∼N(µt,α, Σt,α),
+where µt,α = Kθ
+t
+
+Kθ
+t + σ2
+α I
+−1
+y1:t, Σt,α = Kθ
+t −Kθ
+t
+
+Kθ
+t + σ2
+α It
+−1
+Kθ
+t .
+To evalu-
+ate an arbitrary point x ∈X using the updated surrogate model, we define kθ
+t (x) =
+[kθ(x1, x), · · · , kθ(xt, x)]T, and obtain
+µt,α(x; θ) = kθ
+t (x)T
+
+Kθ
+t + σ2
+α It
+−1
+y1:t,
+kθ
+t,α(x, x′) = kθ(x, x′) −kθ
+t (x)T
+
+Kθ
+t + σ2
+α It
+−1
+kθ
+t (x′),
+σ2
+t,α(x; θ) = kθ
+t,α(x, x).
+3.2
+The g-EI Acquisition Function
+Our regret analysis covers the entire g-EI family for g ≥0, which includes both probability
+of improvement (g = 0) and classical expected improvement (g = 1). Under the α-tempered
+GP posterior, the latent objective at any fixed x has the predictive distribution f(x) |
+Dt, α, θ ∼N
+µt,α(x; θ), σ2
+t,α(x; θ)
+
+, and we measure improvement relative to the current
+posterior-mean maximizer µ+
+t,α(θ) = maxx∈X µt,α(x; θ). The following proposition gives a
+convenient analytic representation of the g-EI family defined in (2).:
+Proposition 3.1. For α ∈(0, 1] and g ≥0, Let vα =
+µ+
+t,α(θ)−µt,α(x;θ)
+σt,α(x;θ)
+. The g-EI family
+defined in (2) can be rewritten as:
+αEI(f)
+θ,g,α (x | Dt) = σg
+t,α(x; θ) τg
+vα
+
+,
+τg(v) :=
+Z ∞
+v
+(u −v)g ϕ(u) du.
+(4)
+If g ∈N≥0, this representation reduces to the finite sum:
+αEI(f)
+θ,g,α (x | Dt) = σg
+t,α(x; θ)
+g
+X
+k=0
+(−1)k
+g
+k
+
+vk
+α Tg−k
+vα
+
+,
+9
+
+=== PAGE 10 ===
+where T0(v) = Φ(−v), T1(v) = ϕ(v), and for m > 1, Tm(v) = vm−1ϕ(v) + (m −1)Tm−2(v).
+Following Wang and de Freitas (2014), we introduce a positive, round-dependent pa-
+rameter νt that controls exploration by rescaling the posterior standard deviation within
+the acquisition function. Equivalently, the acquisition is evaluated using the same poste-
+rior mean and the rescaled standard deviation νtσt,α(x; θ). Combining this rescaling with
+Proposition 3.1, we obtain
+αEI(f)
+θ,g,α (x | Dt) = νg
+t σg
+t,α(x; θ)τg
+vα
+νt
+
+.
+(5)
+Here, vα is defined in Proposition 3.1, and τg is defined in (4). For integer g, the finite-sum
+representation in Proposition 3.1 may be used.
+3.3
+Regret Analysis of Tempered GP Surrogate
+Our regret analysis uses the tempered analogue of the maximum information gain. For
+t ≥1, define
+γθ
+t,α :=
+sup
+(x1,...,xt)∈X t
+1
+2 log
+It + ασ−2Kθ
+t (x1:t)
+ .
+When α = 1, this reduces to the standard maximum information gain that appears through-
+out the BO and GP-bandit regret literature (Garnett, 2023; Srinivas et al., 2012). Our
+analysis uses a self-normalized concentration argument for predictable sequential designs.
+Under Assumption 1, Proposition 3.2 establishes a high-probability confidence event for
+the tempered GP surrogate that holds uniformly over time, design points, and admissible
+kernel hyperparameters. Proofs of the results in this subsection are deferred to Appendix F.
+Assumption 1 (Uniform hyperparameter regularity). The design is predictable: xt is
+Ft−1-measurable, and yt = f(xt) + εt, where εt is conditionally σ-subGaussian given Ft−1.
+The learned hyperparameters satisfy θt ∈Θ and are Ft−1-measurable, where Θ ⊂Rp is
+compact. The kernels are normalized so that kθ(x, x) = 1 for all x ∈X and θ ∈Θ. Define
+BΘ := supθ∈Θ ∥f∥Hθ(X) < ∞, and γΘ
+t,α := supθ∈Θ γθ
+t,α.
+Assume also a uniform posterior-variance domination condition: there exist a refer-
+ence hyperparameter θ0 ∈Θ and a constant Cvar < ∞such that, for every n ≥0, every
+predictable design x1:n, every x ∈X, every θ ∈Θ, and every α ∈(0, 1],
+σ2
+n,α(x; θ) ≤Cvar σ2
+n,α(x; θ0).
+For ordered length-scale Mat´ern families, this condition can be verified by a kernel-specific
+comparison argument.
+For every finite horizon T and every ρ ∈(0, 1), there exist deterministic envelopes
+Lµ
+t−1,α(ρ) and Lσ
+t−1,α(ρ) and an event ELip
+T,ρ with probability at least 1−ρ on which µt−1,α(·; θ)
+10
+
+=== PAGE 11 ===
+and σt−1,α(·; θ) are uniformly Lipschitz in θ: for all 1 ≤t ≤T, x ∈X, and θ, θ′ ∈Θ,
+|µt−1,α(x; θ) −µt−1,α(x; θ′)| ≤Lµ
+t−1,α(ρ)∥θ −θ′∥,
+|σt−1,α(x; θ) −σt−1,α(x; θ′)| ≤Lσ
+t−1,α(ρ)∥θ −θ′∥.
+Proposition 3.2 (Uniform confidence for tempered GP surrogates). Suppose Assumption
+1 holds. Fix T ≥1, δ ∈(0, 1), and α ∈(0, 1]. Then there exists a deterministic sequence
+of confidence radii {ΦΘ
+t,α}T
+t=1, chosen before observing the data, such that, with probability
+at least 1 −δ, simultaneously for all 1 ≤t ≤T, all x ∈X, and all θ ∈Θ,
+|µt−1,α(x; θ) −f(x)| ≤ΦΘ
+t,ασt−1,α(x; θ).
+Our regret bounds require the acquisition rescaling parameter νt to be of the same order
+as the confidence radius, as formalized in Assumption 2. Similar confidence-scale rescalings
+have appeared in earlier EI regret analyses Wang and de Freitas (2014), but our proof below
+uses the self-normalized confidence event in Proposition 3.2.
+Assumption 2 (Acquisition rescaling). Let ΦΘ
+t,α be the confidence radius from Proposi-
+tion 3.2.
+There exist constants 0 < cν ≤Cν < ∞, such that cνΦΘ
+t,α ≤νt ≤CνΦΘ
+t,α
+uniformly over 1 ≤t ≤T.
+We now state the main cumulative regret bound for tempered positive-order g-EI.
+Theorem 3.3 (Regret bound for tempered g-EI). Fix g > 0, α ∈(0, 1], T ≥1, and
+δ ∈(0, 1). Suppose Assumptions 1 and 2 hold. Let ΦΘ,max
+T,α
+:= max1≤t≤T ΦΘ
+t,α and Dg,ν :=
+sup0≤z≤1/cν
+1/cν−z
+τg(z)1/g . Then, with probability at least 1 −δ,
+RT = O
+
+ΦΘ,max
+T,α
+κT,α,g
+s
+γΘ
+T,αT
+log(1 + ασ−2)
+
+,
+where the hidden constant may depend on Cvar but not on T, and
+κT,α,g := 1+Dg,νCνC1/g
+(g) +Cντ −1
+g
+"
+C(g)
+
+σ2
+α(T −1) + σ2
+g/2#
+,
+C(g) := 2g/2Γ((g + 1)/2)
+2√π
+.
+Corollary 3.4 (Order of the regret bound). Under the conditions of Theorem 3.3, assume
+in addition that, for the fixed α and δ, there exist constants CL, qL < ∞such that for every
+T ≥1,
+max
+1≤t≤T
+
+Lµ
+t−1,α(δ/2) + Lσ
+t−1,α(δ/2)
+	
+≤CLT qL.
+11
+
+=== PAGE 12 ===
+Then, with probability at least 1 −δ,
+RT = O
+
+
+
+BΘ +
+q
+α
+γΘ
+T,α + p log T + log(1/δ)
+
+κT,α,g
+s
+γΘ
+T,αT
+log(1 + ασ−2)
+
+.
+Corollary 3.4 clarifies that tempering improves the stochastic and information-gain com-
+ponents of the bound, but excessive tempering can be limited by the deterministic RKHS
+term. To see this, let AT,α := γΘ
+T,α + p log T + log(1/δ) and ℓα := log(1 + ασ−2), so that the
+bound can be rewritten as κT,α,g
+√
+T
+hq
+AT,α¯γΘ
+T,α
+α
+ℓα + BΘ
+q
+¯γΘ
+T,α/ℓα
+i
+. The first term is the
+stochastic component. Since the terms κT,α,g, AT,α, ¯γΘ
+T,α, and α/ℓα are all nondecreasing
+in α, this component improves with tempering (smaller α). This supports the use of tem-
+pering when posterior overconfidence and stochastic prediction error dominate the regret.
+However, our result does not imply that excessive tempering (α ↓0) is uniformly better,
+due to the existence of the second deterministic RKHS term BΘ
+q
+¯γΘ
+T,α/ℓα. It follows that
+tempering is beneficial when stochastic uncertainty is the dominant part of the regret.
+The dependence on g is governed by two opposing terms in κT,α,g. In Appendix F.8,
+we show that Dg,νC1/g
+(g) is nonincreasing in g and diverges as g ↓0. In contrast, the τ −1
+g (.)
+term is nondecreasing in g and diverges as g →∞. These opposing limits imply that
+the acquisition-specific factor is minimized in an interior positive-g regime, although the
+minimizing value depends on the problem parameters. The classical EI choice g = 1 is
+therefore a natural interior benchmark, but the theorem does not identify it as universally
+optimal. We next analyze the g = 0 case separately.
+Theorem 3.5 (Regret bound for probability of improvement). Fix g = 0, α ∈(0, 1],
+T ≥1, and δ ∈(0, 1). Suppose Assumption 1 holds. Then, with probability at least 1 −δ,
+RT = O
+
+ΦΘ,max
+T,α
+κT,α,0
+s
+γΘ
+T,αT
+log(1 + ασ−2)
+
+,
+where
+κT,α,0 = 1 +
+r
+α(T −1) + σ2
+σ2
+.
+Theorem 3.5 concerns zero-jitter PI, which is posterior-mean greedy and therefore con-
+tains no direct posterior-variance exploration incentive. The result carries an additional
+order-
+√
+T factor in κT,α,0, which gives a weaker worst-case guarantee than the positive-order
+g-EI bound. This supports the standard caution that PI can be overly exploitative, but
+only as an upper-bound separation; it does not prove that PI is uniformly poor in practical
+finite-sample settings. However, the result does not analyze the positive-jitter PI used in
+Figure 2, nor does it by itself imply monotone improvement as α decreases.
+12
+
+=== PAGE 13 ===
+When α = 1 and g = 1, Theorem 3.3 has the standard information-gain structure
+familiar from GP bandit analysis: a confidence width multiplied by √TγT, together with
+an EI-specific inverse-τ1 factor arising from the improvement acquisition. This comparison
+is most natural with the information-gain regret analyses of GP-UCB and kernelized bandit
+algorithms (Chowdhury and Gopalan, 2017; Srinivas et al., 2012; Vakili et al., 2021), rather
+than with classical noiseless EI convergence theory.
+The latter typically studies fixed-
+prior, noiseless expected improvement and simple-regret-type convergence behavior (Bull,
+2011). Recent noisy EI analyses emphasize that cumulative regret depends delicately on
+the choice of incumbent (Wang et al., 2025). Our result is complementary: it provides a
+self-normalized, frequentist RKHS guarantee for tempered, confidence-rescaled g-EI with
+adaptively learned kernel hyperparameters. Algorithmically, the special case α = 1, g = 1,
+and νt = 1 reduces to unscaled EI. The regret theorem covers this unscaled rule when the
+choice νt = 1 also satisfies Assumption 2.
+Our theoretical results give tempering a finite-sample calibration interpretation in adap-
+tive surrogate optimization. Reducing α does more than inflate the posterior variance: it
+strengthens kernel-ridge regularization, and systematically reduces the noise-driven confi-
+dence component. However, aggressive tempering can leave the deterministic RKHS reg-
+ularization component dominant. Our results also connect with generalized-Bayes moti-
+vations for using a learning rate below one under misspecification, with frequentist-style
+regret guarantees for adaptive experimental design. The fixed-α, confidence-rescaled anal-
+ysis intentionally isolates this mechanism; extending the finite-time regret theory to the
+data-dependent tempering schedule developed in Section 4 remains open.
+4
+Tempering Schedule Design
+Our regret bounds in Section 3 show that, for a fixed acquisition parameter g and fixed
+confidence-rescaling constants, reducing α weakly tightens the noise-driven confidence com-
+ponent of the bound. The deterministic RKHS component, however, prevents a uniform
+ordering of the full regret bound over α. This trade-off motivates calibrating the tempering
+level rather than choosing α as small as possible. In practice, when researchers have access
+to a large external dataset Dn, existing methods may be used to estimate an appropriate
+tempering level ˆα (e.g., Holmes and Walker (2017); Miller and Dunson (2019)), see Wu and
+Martin (2023) for a comprehensive review of how to choose α. However, in many Bayesian
+optimization settings, such calibration dataset is unavailable, and picking the “optimal”
+α remains challenging. We hence develop an adaptive strategy for choosing α based on
+information-matching principle: the tempering level is chosen so that the prior expected
+information gain from a single observation under a possibly misspecified model matches
+the gain one would obtain if the model were correct. Our idea of designing a tempering
+13
+
+=== PAGE 14 ===
+schedule follows Holmes and Walker (2017), who propose to choose α such that
+α =
+R
+f(x; θ0)∆(x)dx
+R
+f0(x)∆(x)dx
+ 1
+2
+,
+(6)
+where f0(x) is the true data density, f(x; θ0) is the pseudo true model that minimizes the
+KL divergence to f0(x), and ∆(x) is the Fisher-divergence information between a posterior
+update from its prior, with likelihood f(x; θ). Our adaptation of this principle leads to a
+simple, tuning-free, and computationally efficient procedure for choosing α online.
+Fix a design point x ∈X and write the local parameter of interest as θ = f(x), under
+the working observation model, we have y|θ ∼N(θ, σ2). Following Holmes and Walker
+(2017), we quantify the information of a single update at x as
+∆t(x; y) := Eθ∼N(µt−1,1(x),σ2
+t−1,1(x))
+" ∂
+∂θ log p(y|θ)
+2#
+= E
+"(y −θ)
+σ2
+2#
+= (y −µt−1,1(x))2 + σ2
+t−1,1(x)
+σ4
+.
+Note that we have used (µt−1,1(x), σ2
+t−1,1(x)) to denote the regular untempered GP
+predictive mean and variance given Dt−1. Under a likelihood power α, the score is multiplied
+by α and the squared score by α2. Consequently, the one-step information measure under
+tempering is ∆t,α(x; y) = α2∆t(x; y).
+We now take expectations of ∆t(x; y) with respect to two different distributions for
+y|x. When our GP model is correctly specified, we have y|x ∼N(θ0(x), σ2), where θ0(x)
+represents the true signal value at x. It follows
+Emodel[∆t(x; Y ) | x] = σ2
+t−1,1(x) + σ2 + (θ0(x) −µt−1,1(x))2
+σ4
+.
+When our model is misspecified, we let y|x ∼f0(.|x) with mean m0(x), variance v0(x).
+Then we have
+E0[∆t(x; Y ) | x] = σ2
+t−1,1(x) + v0(x) + (m0(x) −µt−1,1(x))2
+σ4
+= σ2
+t−1,1(x) + MSEt(x)
+σ4
+,
+where MSEt(x) := E0[(Y −µt−1,1(x))2 | x].
+Following Holmes and Walker (2017), we choose a local tempering level αt(x) so that the
+tempered information under the true world matches the information under the as-if-correct
+model world so that αt(x)2 E0[∆t(x; Y ) | x] = Emodel[∆t(x; Y ) | x] . Therefore,
+α2
+t(x) = Emodel[∆t(x; Y ) | x]
+E0[∆t(x; Y ) | x]
+=
+σ2
+t−1,1(x) + σ2 + (θ0(x) −µt−1,1(x))2
+σ2
+t−1,1(x) + v0(x) + (m0(x) −µt−1,1(x))2.
+(7)
+14
+
+=== PAGE 15 ===
+Under correct specification, (m0(x), v0(x)) = (θ0(x), σ2), and (7) gives αt(x) = 1.
+For implementation, it is impractical to specify different α values at each x and we
+need to aggregate across visited points xt and use prequential quantities in the schedule.
+Although (m0(x), v0(x)) is unknown, observe that by the standard bias-variance trade-off
+formula, MSE(x) := E[(y −µt−1,1(x))2|x] = v0(x) + (m0(x) −µt−1,1(x))2. Based on Dt, we
+compute the following prequential estimator of the global tempering weight at time t:
+bαt = min
+
+
+
+v
+u
+u
+t
+1
+t
+Pt
+s=1
+
+σ2
+s−1,1(xs) + bσ2
+t
+	
+1
+t
+Pt
+s=1
+
+σ2
+s−1,1(xs) + [
+MSEs
+	,
+1
+
+
+,
+[
+MSEs :=
+ys −µs−1,1(xs)
+2,
+(8)
+where bσ2
+t denotes a global estimate of the observation-noise variance available at time t.
+This estimator depends only on prequential quantities (µs−1,1(xs), σ2
+s−1,1(xs)) and adopts
+a conservative information-matching approximation by setting the model-side bias term
+θ0(xs) −µt−1,1(xs)
+2 to zero in the as-if-correct world. In practice, (8) is easy to compute:
+after observing yt, we compute bαt from Dt and use it to construct the tempered surrogate
+and select xt+1. This typically yields bαT ≤1 early in BO, since [
+MSEt reflects both noise
+and misspecification; as posterior uncertainty contracts under correct specification and
+with a consistent bσ2
+t , the ratio drifts toward 1. We present our entire BO framework with
+scheduled tempered posterior in Algorithm 3 of Appendix E.
+Our proposed tempering schedule in (8) is highly general and remains coherent even
+when applied to acquisition functions beyond the g-EI family. We conclude this section with
+Proposition 4.1, which establishes that the proposed tempering schedule is well-behaved
+asymptotically. In the well-specified regime, the schedule satisfies bαt
+p−→1 under the stated
+conditions, indicating no tempering is needed. In contrast, when the model is misspecified,
+we have bαt converging to a limit smaller than 1, reflecting the reduced information that
+each observation contributes relative to the misspecified surrogate.
+Proposition 4.1 (Limits of the Adaptive Schedule). Let {Fs}s≥0 be the filtration generated
+by the BO history, and assume ys = f(xs) + εs, where
+E[εs | Fs−1] = 0,
+E[ε2
+s | Fs−1] = σ2 > 0,
+E[ε4
+s | Fs−1] ≤M4 < ∞
+almost surely. Define PVt := t−1 Pt
+s=1 σ2
+s−1,1(xs), MSEt := t−1 Pt
+s=1
+ys −µs−1,1(xs)
+2, and
+es := µs−1,1(xs) −f(xs). Assume that es is Fs−1-measurable and |es| ≤E < ∞almost
+surely for all s, that bσ2
+t
+p−→σ2, and that PVt
+p−→PV∞for some finite constant PV∞≥0.
+Then
+i) Well-specified: if t−1 Pt
+s=1 e2
+s
+p−→0, then bαt
+p−→1.
+15
+
+=== PAGE 16 ===
+ii) Misspecified: if t−1 Pt
+s=1 e2
+s
+p−→b2 for some 0 < b2 < ∞, then
+bαt
+p−→
+s
+PV∞+ σ2
+PV∞+ σ2 + b2 < 1.
+5
+Experiments
+5.1
+Simulation study on benchmark optimization functions
+We evaluate the effects of α and g on a suite of challenging benchmark optimization func-
+tions (Surjanovic and Bingham, 2013). The function suite contains 47 distinct functions
+exhibiting multiple local minima and diverse geometries. For functions without a fixed
+intrinsic dimension, we consider dimension p ∈{5, 10}; functions with a native dimension
+are used as is. This yields 61 distinct function-dimension instances in total.
+For each of the 61 benchmark instances, we run 5 independent Bayesian optimization
+trials (different random seeds) for every configuration of (α, g), with α ∈{1, Tempered}
+and g ∈{0, 1, 2}. The GP posterior is adaptively tempered as described in Section 4. For a
+p-dimensional objective function, we initialize with n0 = max{5, 2p} observations and run
+the optimization for T = 10p additional evaluations.1 We consider a challenging high-noise
+regime σ = 2. The corresponding low-noise results are reported in Appendix H.
+To assess robustness, we consider three additional noise settings beyond simple Gaussian
+noise ϵ ∼N(0, σ2), all normalized to have marginal standard deviation σ:
+(a) Gaussian mixture noise: ϵ ∼(1 −π)N(0, eσ2) + πN
+0, (ceσ)2
+, where π = 0.1, c = 5,
+and eσ =
+σ
+√
+(1−π)+πc2 so that marginal standard deviation remains σ;
+(b) Heteroscedastic noise: We allow the observations to be noisier near the optimum x⋆:
+ϵ(x) ∼N
+
+0, σ2λ(x)
+Z
+
+,
+λ(x) = 1 + ρ exp
+
+−∥x −x⋆∥2
+κp
+
+,
+where ρ = 1
+4, κ = 4, and the normalizing constant Z is estimated via Monte Carlo.
+(c) Heavy-tailed Student’s t-noise: ϵ = σ
+q
+ν−2
+ν Tν, with ν = 4.
+For each noise model, we conduct 61 × 5 × 2 × 3 = 1,830 distinct BO runs. The Gaussian
+experiment is closest to the theorem assumptions. We note that the Student-t experiment
+is deliberately outside the conditional sub-Gaussian setting, and the adaptive bαt regime is
+not directly covered by the fixed-α regret theorem.
+1We scale the evaluation budget linearly with dimension to compare the methods in a limited-evaluation
+regime. Substantially larger budgets for low-dimensional functions tend to produce ceiling effects, as many
+methods eventually locate a global maximizer eventually.
+16
+
+=== PAGE 17 ===
+Table 1 summarizes pairwise comparisons of final simple regret. For each noise model
+and each value of g, final simple regret is averaged over the five random seeds for each
+benchmark instance. The wins column gives the number of strict lower-regret outcomes for
+tempering versus α = 1, while the non-tie win rate conditions on instances where the two
+methods differ. Since exact ties can happen, the strict wins need not sum to 61. The final
+two columns report paired improvements in average rank, oriented so that positive values
+favor tempering. The formal definitions of these metrics are given in Table 1.
+Tempering is favored in most regimes. Across the twelve noise-g settings, it obtains
+more strict wins than α = 1 in nine settings and ties in one. The strongest gains occur at
+g = 1: tempering wins 39–17 under Gaussian noise and 36–18 under heteroscedastic noise,
+with one-sided paired Wilcoxon tests giving p = 0.005 and p = 0.013 respectively. The
+Gaussian-mixture setting is also consistently favorable, with tempering winning all three
+values of g and achieving non-tie win rates between 58.3% and 62.7%.
+The dependence on g suggests that tempering is most effective in the intermediate
+regime represented by g = 1.
+In the low-noise experiments reported in Appendix H,
+tempering is especially helpful for g = 0, where PI is highly exploitative and therefore
+vulnerable to premature posterior concentration. In the high-noise setting considered here,
+noisy comparisons with the incumbent may reduce the benefit of variance inflation for PI.
+At the other extreme, g = 2 places greater weight on large improvements and already
+induces stronger exploration in many instances, leaving less room for tempering to alter
+the acquisition landscape. The strongest and most stable improvements therefore occur at
+g = 1, which balances the probability and magnitude of improvement. Across noise models,
+tempering is most consistently favorable under Gaussian and Gaussian-mixture noise; the
+heteroscedastic results depend more strongly on g, while the Student-t results are mixed.
+This pattern is consistent with tempering as a correction for posterior overconfidence rather
+than as a substitute for a robust heavy-tailed likelihood.
+To conclude the simulation study, Figure 3 visualizes the regret trajectories for six
+benchmark instances under Gaussian noise, with g ∈{0, 1}. Each panel reports the median
+simple regret across the five random seeds, together with the interquartile range. The plots
+make clear that the gains from tempering are not merely terminal effects: in several cases,
+the tempered posterior drives regret down earlier and continues to attain lower regret
+throughout the search. This behavior is consistent with the interpretation that tempering
+can moderate posterior overconfidence, delay premature commitment to locally attractive
+regions, and preserve exploration during the early stages of optimization.
+5.2
+Real data: materials optimization
+We use the Fe–Ga–Pd materials-optimization dataset originally introduced by Long et al.
+(2007) and later adopted in the Bayesian active learning literature (Kusne et al., 2020).
+17
+
+=== PAGE 18 ===
+Table 1: Pairwise regret comparison of tempering against the untempered baseline α = 1.
+Noise
+g
+Wins: Temp. vs. α = 1
+Non-tie win rate
+∆rank
+Gaussian
+0
+31–25
+55.4%
++0.10
+1
+39–17
+69.6%
++0.36
+2
+28–28
+50.0%
++0.00
+Gaussian mixture
+0
+35–25
+58.3%
++0.16
+1
+37–22
+62.7%
++0.25
+2
+34–24
+58.6%
++0.16
+Heteroscedastic
+0
+25–33
+43.1%
+−0.13
+1
+36–18
+66.7%
++0.30
+2
+31–26
+54.4%
++0.08
+Student-t
+0
+31–26
+54.4%
++0.08
+1
+28–31
+47.5%
+−0.05
+2
+31–27
+53.4%
++0.07
+Notes: Entries compare the final simple regret over five seeds for each of the 61 benchmark
+instances. “Wins: Temp. vs. α = 1” reports the numbers of strict lower-regret outcomes for
+the two methods, excluding ties. The non-tie win rate is the fraction of non-tied comparisons
+won by tempering. ∆rank is the average rank of α = 1 minus the average rank of tempering,
+so positive values favor tempering.
+Each sample corresponds to a ternary alloy characterized by its composition fractions of
+iron (Fe), gallium (Ga), and palladium (Pd), which together satisfy the simplex constraint
+Fe + Ga + Pd = 1,
+Fe, Ga, Pd ≥0. The response variable is the remanent magnetiza-
+tion, measured as the output voltage of a scanning SQUID (Superconducting Quantum
+Interference Device) microscope (Long et al., 2007). Our objective is to identify the alloy
+composition that maximizes the SQUID voltage, corresponding to the highest remanent
+magnetization. Compositions with strong magnetic responses are of interest for applica-
+tions in actuators and sensors. Because experimental evaluation of new compositions is
+both costly and time-consuming, Bayesian optimization provides a natural and efficient
+framework for this search.
+Given the simplex constraint, we reparameterize the domain in two dimensions by
+(Fe, Ga), with Pd = 1 −Fe −Ga. For offline benchmarking, we fit a GP model with a
+Mat´ern-5/2 kernel to all 278 available measurements and treat its posterior mean function
+as the ground-truth black-box objective for subsequent experimentation.
+To systematically examine the effects of posterior tempering accross different acquisi-
+tion functions, we evaluate each method over real values of g ∈{0, 0.5, 1, 1.5, 2}.
+2 In
+additional to the g-EI family, we also include the Max-value Entropy Search (MES) ac-
+quisition function, which can be viewed as a variational approximation to MES (Cheng
+et al., 2025). We consider the standard GP posterior (α = 1). and the tempered posterior
+2Because non-integer values of g do not have easy to compute closed form solutions, we did not consider
+real-valued g case in the large-scale simulation study in Section 5.1.
+18
+
+=== PAGE 19 ===
+0
+20
+40
+Iteration
+10
+1
+10
+2
+Best Simple Regret
+26.61
+10.46
+rastrigin (p=5, g=1)
+0
+50
+100
+Iteration
+10
+1
+10
+2
+10
+3
+Best Simple Regret
+56.91
+27.77
+rotated_hyper_ellipsoid (p=10, g=1)
+0
+10
+Iteration
+10
+2
+2 × 10
+2
+3 × 10
+2
+4 × 10
+2
+6 × 10
+2
+Best Simple Regret
+539.13
+394.00
+eggholder (p=2, g=1)
+0
+50
+100
+Iteration
+10
+0
+10
+1
+10
+2
+Best Simple Regret
+3.60
+1.81
+sum_squares (p=10, g=1)
+0
+10
+Iteration
+10
+1
+Best Simple Regret
+0.64
+0.26
+camel6 (p=2, g=0)
+0
+50
+100
+Iteration
+10
+3
+10
+4
+Best Simple Regret
+1419.46
+594.10
+rotated_hyper_ellipsoid (p=10, g=0)
+Iteration vs Best Simple Regret (Gaussian noise)
+= 1
+Tempered
+Figure 3: Effects of Tempering on Selected benchmarks, regret magnitude is shown on log
+scales.
+Notes. Ribbons are the 25-75% interquartile range across seeds at each iteration. Note that for a
+p-dimensional function, we conducted 10p evaluations.
+described in Section 4. For each combination of α and acquisition function, we conduced
+10 independent random seeds of simulations, each with different initial sample size of 5.
+Table 2 compares the average best-observed SQUID voltages under different acquisition
+functions and tempering level α. Tempering yields only marginal gains for MES, suggest-
+ing that when the acquisition function is already highly exploratory, additional variance
+tempering provides limited benefit. In contrast, tempering substantially improve the per-
+formance for the g = 0 case, consistent with findings in Appendix H.1 that tempered
+posteriors enhance probability-improvement behavior by promoting benign exploration.
+Notable gains are also observed for g ∈{0.5, 1, 1.5}, indicating that tempering remains
+advantageous when the acquisition balances exploration and exploitation. However, for
+g = 2, tempering provides no improvement, reinforcing the pattern that excessive explo-
+ration diminishes the utility of posterior tempering.
+6
+Discussion
+We study Bayesian optimization with tempered posterior surrogates and generalized ex-
+pected improvement acquisition functions, where the likelihood power α ∈(0, 1] regulates
+19
+
+=== PAGE 20 ===
+Table 2: Bayesian optimization performance by Acquisition Function and α. Entries are
+average best observed SQUID voltage across all 10 independent seeds at iterations 5-30.
+Acquisition g
+α
+iter5
+iter10
+iter15
+iter20
+iter25
+iter30
+MES
+1
+5.24
+5.54
+5.69
+5.91
+6.29
+6.54
+Tempered
+5.05
+5.16
+5.55
+6.02
+6.02
+6.11
+0.0
+1
+5.07
+5.22
+5.34
+5.34
+5.39
+5.39
+Tempered
+4.99
+5.51
+5.99
+5.99
+6.26
+6.26
+0.5
+1
+5.44
+6.09
+6.14
+6.65
+6.83
+6.83
+Tempered
+5.43
+5.98
+7.00
+7.02
+7.02
+7.05
+1.0
+1
+5.29
+5.44
+5.71
+5.79
+6.01
+6.21
+Tempered
+5.20
+5.20
+5.85
+6.86
+7.19
+7.26
+1.5
+1
+5.13
+5.40
+5.57
+5.68
+5.68
+5.81
+Tempered
+5.13
+5.40
+5.94
+6.05
+6.05
+6.05
+2.0
+1
+5.75
+6.40
+6.40
+6.69
+7.28
+7.44
+Tempered
+5.51
+5.72
+5.77
+6.71
+6.71
+6.77
+how strongly each new evaluation updates the surrogate and the exponent g interpolates
+between probability of improvement and classic expected improvement. For a fixed α, and a
+confidence-rescaled acquisition, our regret analysis makes the dependence on (α, g) explicit
+through information-gain quantities and exhibits a trade-off rather than a uniform benefit
+from tempering. Separately, we propose a sequential tuning-light schedule for choosing αt
+and prove its calibration limit under the conditions of Proposition 4.1. Empirically, we
+show that tempering tends to stabilize improvement-based BO in regimes where the sur-
+rogate can become overconfident under localized sampling, with the largest gains typically
+observed for not overly exploratory settings (e.g., PI and EI).
+Our theoretical development focuses on generalized improvement-based acquisitions
+(the g-EI family) together with GP surrogates. There are are several potential extensions
+of our work. First, it would be of interest to understand whether likelihood tempering
+yields analogous benefits for other acquisition functions, such as knowledge gradient (Fra-
+zier et al., 2009) and entropy-based criteria (e.g., maximum-entropy search). Second, it
+remains open to derive regret guarantees for tempered updates when the surrogate de-
+parts from GP regression and scalar outputs, including tree-based (Boyne et al., 2025;
+Luo et al., 2024; O’Hagan et al., 2024), neural-network surrogates (Srinivas et al., 2009)
+and tensor-functional outputs (Luo et al., 2026). Third, while our analysis treats (α, g) as
+fixed, developing methods that learn joint schedules (αt, gt) based on the current design
+with finite-time guarantees would strengthen the connection between acquisition-level ex-
+ploration and surrogate-level tempering trade-offs, even in BOI settings described in (Wang
+et al., 2025). More broadly, the perspective of tempering as an online learning-rate mecha-
+nism may extend beyond BO to other sequential decision problems, including reinforcement
+20
+
+=== PAGE 21 ===
+learning (Sutton and Barto, 2018), dynamic treatment regimes (Murphy, 2003), and adap-
+tive experimental design and testing (Li et al., 2026; Rainforth et al., 2024; Srinivas et al.,
+2009). Finally, it would be valuable to understand how tempering interacts with recent ad-
+vances targeting challenging BO regimes, such as in high-dimensional domains, nonsmooth
+or nonstationary objectives, and mixed discrete-continuous search spaces, where comple-
+mentary tools and benchmarks are actively being developed (Cho et al., 2025; Luo et al.,
+2022, 2024; Noack et al., 2025; Risser et al., 2024).
+Disclosure statement
+HL was supported by U.S. Department of Energy under Contract DE-AC02-05CH11231
+and U.S. National Science Foundation NSF-DMS 2412403. Data and code have been made
+available at the following URL: https://github.com/JiguangLi/Bayesian-Optimizat
+ion-via-Tempered-Posterior.
+References
+Pierre Alquier and James Ridgway.
+Concentration of tempered posteriors and of their
+variational approximations. The Annals of Statistics, 48(3):1475–1497, 2020. doi: 10.1
+214/19-AOS1855.
+Caroline Benjamins and Marius Lindauer. Self-adjusting weighted expected improvement
+for bayesian optimization. In Proc. MLSys (PMLR Volume 224), 2023.
+Anirban Bhattacharya, Debdeep Pati, and Yun Yang. Bayesian fractional posteriors. The
+Annals of Statistics, 47(1):39–66, 2019. doi: 10.1214/18-AOS1712.
+Pier Giovanni Bissiri, Chris C Holmes, and Stephen G Walker. A general framework for
+updating belief distributions. Journal of the Royal Statistical Society: Series B, 78(5):
+1103–1130, 2016. doi: 10.1111/rssb.12158.
+Toby Boyne, Jose Pablo Folch, Robert M Lee, Behrang Shafei, and Ruth Misener. Bark: A
+fully bayesian tree kernel for black-box optimization. arXiv preprint arXiv:2503.05574,
+2025.
+Eric Brochu, Matthew W. Hoffman, and Nando de Freitas. Portfolio allocation for bayesian
+optimization. In UAI, 2010.
+Adam D Bull. Convergence rates of efficient global optimization algorithms. Journal of
+Machine Learning Research, 12(10), 2011.
+21
+
+=== PAGE 22 ===
+Nuojin Cheng, Leonard Papenmeier, Stephen Becker, and Luigi Nardi. A unified framework
+for entropy search and expected improvement in bayesian optimization. arXiv preprint
+arXiv:2501.18756, 2025.
+Younghyun Cho, James Demmel, Micha l Derezi´nski, Haoyun Li, Hengrui Luo, Michael
+Mahoney, and Riley Murray. Surrogate-based autotuning for randomized sketching al-
+gorithms in regression problems. SIAM Journal on Matrix Analysis and Applications,
+46(2):1247–1279, 2025.
+Sayak Ray Chowdhury and Aditya Gopalan.
+On kernelized multi-armed bandits.
+In
+Proceedings of the 34th International Conference on Machine Learning - Volume 70,
+ICML’17, page 844–853. JMLR.org, 2017.
+Rianne de Heide, Alisa Kirichenko, Nishant A. Mehta, and Peter D. Gr¨unwald.
+Safe-
+bayesian generalized linear regression.
+In Proceedings of the 23rd International Con-
+ference on Artificial Intelligence and Statistics, volume 108 of Proceedings of Machine
+Learning Research, pages 1791–1801. PMLR, 2020.
+Abdelhamid Ezzerg, Ilija Bogunovic, and Jeremias Knoblauch. Robust bayesian optimisa-
+tion with unbounded corruptions, 2026. URL https://arxiv.org/abs/2511.15315.
+Peter Frazier, Warren Powell, and Savas Dayanik. The knowledge-gradient policy for cor-
+related normal beliefs. INFORMS journal on Computing, 21(4):599–613, 2009.
+Nial Friel and Antony N. Pettitt. Marginal likelihood estimation via power posteriors.
+Journal of the Royal Statistical Society: Series B, 70(3):589–607, 2008. doi: 10.1111/j.
+1467-9868.2007.00650.x.
+Roman Garnett. Bayesian Optimization. Cambridge University Press, 2023.
+Abhik Ghosh and Ayanendranath Basu. Robust bayes estimation using the density power
+divergence. Annals of the Institute of Statistical Mathematics, 68(2):413–437, 2016. doi:
+10.1007/s10463-014-0499-0.
+Daniel Golovin, Benjamin Solnik, Subhodeep Moitra, Greg Kochanski, John Karro, and
+David Sculley. Google vizier: A service for black-box optimization. In Proceedings of the
+23rd ACM SIGKDD international conference on knowledge discovery and data mining,
+pages 1487–1495, 2017.
+Robert B Gramacy. Surrogates: Gaussian process modeling, design, and optimization for
+the applied sciences. Chapman and Hall/CRC, 2020.
+22
+
+=== PAGE 23 ===
+Peter Gr¨unwald. The safe bayesian: learning the learning rate via the mixability gap. In
+Algorithmic Learning Theory, volume 7568 of Lecture Notes in Computer Science, pages
+169–183. Springer, 2012. doi: 10.1007/978-3-642-34106-9 16.
+Peter D. Gr¨unwald and Thijs Van Ommen. Inconsistency of bayesian inference for misspec-
+ified linear models, and a proposal for repairing it. Bayesian Analysis, 12(4):1069–1103,
+2017. doi: 10.1214/17-BA1091.
+Chris C Holmes and Stephen G Walker. Assigning a value to a power likelihood in a general
+bayesian model. Biometrika, 104(2):497–503, 2017.
+Shouri Hu, Haowei Wang, Zhongxiang Dai, Bryan Kian Hsiang Low, and Szu Hui Ng.
+Adjusted expected improvement for cumulative regret minimization in noisy bayesian
+optimization. Journal of Machine Learning Research, 26(46):1–33, 2025.
+D. Huang, T. T. Allen, W. I. Notz, and R. A. Miller. Sequential kriging optimization
+using multiple-fidelity evaluations. Structural and Multidisciplinary Optimization, 32(5):
+369–382, 2006.
+Prateek Jaiswal, Debdeep Pati, Anirban Bhattacharya, and Bani K Mallick.
+General-
+ized regret analysis of thompson sampling using fractional posteriors. arXiv preprint
+arXiv:2309.06349, 2023.
+B. J. K. Kleijn and A. W. van der Vaart. The bernstein–von mises theorem under mis-
+specification. Electronic Journal of Statistics, 6:354–381, 2012. doi: 10.1214/12-EJS675.
+Jeremias Knoblauch, James Jewson, and Theodoros Damoulas. An optimization-centric
+view on bayes’ rule: Variational bayes and beyond. Journal of Machine Learning Re-
+search, 23(132):1–109, 2022.
+A. G. Kusne, H. Yu, C. Wu, H. Zhang, J. Hattrick-Simpers, B. DeCost, S. Sarker, C. Oses,
+S. Curtarolo, I. Takeuchi, et al. On-the-fly closed-loop materials discovery via Bayesian
+active learning. Nature Communications, 11(1):5966, 2020. doi: 10.1038/s41467-020-1
+9597-w. URL https://doi.org/10.1038/s41467-020-19597-w.
+Benjamin Letham, Brian Karrer, Guilherme Ottoni, and Eytan Bakshy.
+Constrained
+bayesian optimization with noisy experiments. Bayesian Analysis, 14(2):495–519, 2019.
+Jiguang Li, Robert Gibbons, and Veronika Rockova. Deep computerized adaptive testing.
+Psychometrika, page 1–22, 2026. doi: 10.1017/psy.2026.10106.
+23
+
+=== PAGE 24 ===
+C. J. Long, J. Hattrick-Simpers, M. Murakami, R. C. Srivastava, I. Takeuchi, V. L. Karen,
+and X. Li. Rapid structural mapping of ternary metallic alloy systems using the combi-
+natorial approach and cluster analysis. Review of Scientific Instruments, 78(7):072217,
+July 2007. doi: 10.1063/1.2755487. URL https://doi.org/10.1063/1.2755487.
+Hengrui Luo, Giovanni Nattino, and Matthew T Pratola. Sparse additive gaussian process
+regression. Journal of Machine Learning Research, 23(61):1–34, 2022.
+Hengrui Luo, Younghyun Cho, James W Demmel, Xiaoye S Li, and Yang Liu. Hybrid
+parameter search and dynamic model selection for mixed-variable bayesian optimization.
+Journal of Computational and Graphical Statistics, 33(3):855–868, 2024.
+Hengrui Luo, Akira Horiguchi, and Li Ma. Efficient decision trees for tensor regressions.
+Journal of Computational and Graphical Statistics, 35(2):840–853, 2026. doi: 10.1080/
+10618600.2025.2572325.
+Simon P Lyddon, Chris C Holmes, and Stephen G Walker. General bayesian updating and
+the loss-likelihood bootstrap. Biometrika, 106(2):465–478, 2019. doi: 10.1093/biomet/a
+sz006.
+Jeffrey W. Miller and David B. Dunson. Robust bayesian inference via coarsening. Journal
+of the American Statistical Association, 114(527):1113–1125, 2019. doi: 10.1080/016214
+59.2018.1469995.
+Jonas Moˇckus. On bayesian methods for seeking the extremum. In IFIP Technical Con-
+ference on Optimization Techniques, pages 400–404. Springer, 1974.
+S. A. Murphy. Optimal dynamic treatment regimes. Journal of the Royal Statistical Society
+Series B: Statistical Methodology, 65(2):331–355, 04 2003. ISSN 1369-7412. doi: 10.111
+1/1467-9868.00389. URL https://doi.org/10.1111/1467-9868.00389.
+Marcus M Noack, Mark D Risser, Hengrui Luo, Vardaan Tekriwal, and Ronald J Pan-
+dolfi. gp2scale: A class of compactly-supported non-stationary kernels and distributed
+computing for exact gaussian processes on 10 million data points.
+arXiv preprint
+arXiv:2512.06143, 2025.
+Sean O’Hagan, Jungeum Kim, and Veronika Rockova. Tree bandits for generative bayes,
+2024. URL https://arxiv.org/abs/2404.10436.
+Konstantinos Pitas and Julyan Arbel. The fine print on tempered posteriors. In Asian
+Conference on Machine Learning, pages 1087–1102. PMLR, 2024.
+Chongli Qin, Daniel Russo, and Benjamin Van Roy. Improving the expected improvement
+algorithm. In NeurIPS, 2017.
+24
+
+=== PAGE 25 ===
+Tom Rainforth, Adam Foster, Desi R. Ivanova, and Freddie Bickford Smith.
+Modern
+Bayesian Experimental Design. Statistical Science, 39(1):100 – 114, 2024. doi: 10.1214/
+23-STS915. URL https://doi.org/10.1214/23-STS915.
+Mark D Risser, Marcus M Noack, Hengrui Luo, and Ronald Pandolfi. Compactly-supported
+nonstationary kernels for computing exact gaussian processes on big data. arXiv preprint
+arXiv:2411.05869, 2024.
+Matthias Schonlau, William J Welch, and Donald R Jones. Global versus local search in
+constrained optimization of computer models. Lecture notes-monograph series, pages
+11–25, 1998.
+Bobak Shahriari, Ziyu Wang, Matthew W. Hoffman, Alexandre Bouchard-Cˆot´e, and Nando
+de Freitas. An entropy search portfolio for bayesian optimization. arXiv:1406.4625, 2014.
+Niranjan Srinivas, Andreas Krause, Sham M Kakade, and Matthias Seeger.
+Gaussian
+process optimization in the bandit setting: No regret and experimental design. arXiv
+preprint arXiv:0912.3995, 2009.
+Niranjan Srinivas, Andreas Krause, Sham M Kakade, and Matthias W Seeger. Information-
+theoretic regret bounds for gaussian process optimization in the bandit setting. IEEE
+transactions on information theory, 58(5):3250–3265, 2012.
+S. Surjanovic and D. Bingham. Virtual library of simulation experiments: Test functions
+and datasets. Retrieved October 25, 2025, from http://www.sfu.ca/~ssurjano, 2013.
+Richard S. Sutton and Andrew G. Barto. Reinforcement Learning: An Introduction. The
+MIT Press, second edition, 2018. URL http://incompleteideas.net/book/the-boo
+k-2nd.html.
+Nicholas Syring and Ryan Martin.
+Calibrating generalized posterior credible regions.
+Biometrika, 106(2):479–486, 2019. doi: 10.1093/biomet/asz007.
+Sattar Vakili, Kia Khezeli, and Victor Picheny. On information gain and regret bounds in
+gaussian process bandits. In Arindam Banerjee and Kenji Fukumizu, editors, Proceedings
+of the 24th International Conference on Artificial Intelligence and Statistics, volume
+130 of Proceedings of Machine Learning Research, pages 82–90. PMLR, 2021.
+URL
+https://proceedings.mlr.press/v130/vakili21a.html.
+Jingyi Wang, Haowei Wang, Szu Hui Ng, and Cosmin G Petra. Bayesian optimization
+with expected improvement: No regret and the choice of incumbent. arXiv preprint
+arXiv:2508.15674, 2025.
+25
+
+=== PAGE 26 ===
+Ziyu Wang and Nando de Freitas.
+Theoretical analysis of bayesian optimisation with
+unknown gaussian process hyper-parameters, 2014. URL https://arxiv.org/abs/14
+06.7758.
+Sumio Watanabe. A widely applicable bayesian information criterion. Journal of Machine
+Learning Research, 14:867–897, 2013.
+Pei-Shien Wu and Ryan Martin. A comparison of learning rate selection methods in gen-
+eralized bayesian inference. Bayesian Analysis, 18(1):105–132, 2023.
+Yun Yang, Debdeep Pati, and Anirban Bhattacharya. α-variational inference with statisti-
+cal guarantees. The Annals of Statistics, 48(2):886–905, 2020. doi: 10.1214/19-AOS1827.
+26
+
+=== PAGE 27 ===
+SUPPLEMENTARY MATERIALS
+A
+Additional Motivation Results
+α
+df = 1
+df = 2
+df = 5
+df = 10
+df = 20
+df = 100
+0.1
+0.9963
+0.9875
+0.9856
+0.9857
+0.9857
+0.9857
+0.5
+0.9848
+0.7644
+0.7687
+0.7608
+0.7631
+0.7631
+1.0
+0.9665
+0.7737
+0.9842
+0.9846
+0.9848
+0.9850
+Table 3: Best observed y from PI runs for each (α, df). Maximum per column is bold.
+α
+df = 1
+df = 2
+df = 5
+df = 10
+df = 20
+df = 100
+0.1
+0.9787
+0.9844
+0.9919
+0.9909
+0.9904
+0.9899
+0.5
+1.3515
+0.9901
+1.0000
+0.9957
+0.9940
+0.9925
+1.0
+0.9875
+0.9852
+0.9883
+0.9879
+0.9879
+0.9878
+Table 4: Best observed y from EI runs for each (α, df). Maximum per column is bold.
+Figure 2 in the main text presents a controlled one dimensional example in which three
+values of the tempering parameter α ∈{0.1, 0.5, 1.0} are used with probability of improve-
+ment. The figure shows that when the surrogate is fit with a tempered posterior with small
+α, the posterior variance is effectively enlarged and the probability of improvement curve
+places mass in regions that have not yet been explored. As a result the policy that uses
+α = 0.1 is able to locate a point with noticeably larger observed value than the policies that
+keep α = 0.5 or α = 1.0. We interpret this as evidence that tempering can counter posterior
+over confidence and can restore exploratory moves when the acquisition is otherwise very
+exploitative.
+In BO, model misspecification and the reuse of surrogate fits across iterations can make
+the GP posterior too sharp. A natural question is therefore whether the effect persists once
+we move away from the convenient Gaussian noise. The additional experiment keeps (3),
+the same acquisition, but it replaces the Gaussian noise by Student t noise with several
+degrees of freedom α.
+Table 3 reports the best value of the observed response that each of the three tempered
+policies attains, across degrees of freedom equal to 1, 2, 5, 10, 20, 100. For every column the
+largest value is obtained by α = 0.1. The advantage is most pronounced for degrees of free-
+dom equal to 1 and 2, which correspond to the heaviest tails and therefore to the strongest
+mismatch. For larger degrees of freedom, the values for α = 0.1 and α = 1.0 become close,
+which is expected because the Student t noise approaches a Gaussian distribution and the
+original example already showed that the untempered policy can perform reasonably in
+that case.
+27
+
+=== PAGE 28 ===
+Table 4 reports the analogous experiment for expected improvement. In that case the
+maximum in each column is obtained for α = 0.5. This agrees with the broader empirical
+conclusions of the paper, where it is noted that acquisitions that are already more balanced
+between exploitation and exploration benefit from a moderate amount of tempering but do
+not require the very small values of α that were effective for probability of improvement.
+This set of additional experiment shows that the main effect described in the text is
+acquisition dependent. For the strongly exploitative rule the smallest α is best, and for
+the more balanced rule an intermediate α is preferable.
+This is in harmony with the
+interpretation in the main text that tempered posteriors act as a control on the effective
+confidence of the surrogate.
+B
+Connection to Stochastic Gradient Descent
+This subsection presents an exact per iteration equality that links the α tempered Gaussian
+process update of the posterior mean with a single preconditioned stochastic gradient step
+on a one point loss. The statement holds for Gaussian observation noise and is conditional
+on the kernel fitted at the previous iteration, which is the convention adopted in sequential
+GP regression.
+Consider an unknown target f ⋆and noisy observations yt
+=
+f ⋆(xt) + εt with
+εt ∼N(0, σ2).
+Let the prior be f ∼GP(0, k) and after t −1 steps write the poste-
+rior as GP(µt−1, kt−1). For a candidate input location x denote the predictive variance
+by vt−1(x) := kt−1(x, x) and the cross covariance by ct−1(x, xt) := kt−1(x, xt). At step t
+temper the likelihood by a factor αt > 0. Since the likelihood is Gaussian, tempering is
+equivalent to replacing the noise variance by σ2/αt. The standard conditioning formula
+then yields the one point update of the mean
+µt(x) = µt−1(x) +
+ct−1(x, xt)
+vt−1(xt) + σ2/αt
+(yt −µt−1(xt)) .
+(9)
+It is convenient to factor the gain as a scalar times a direction,
+ct−1(x, xt)
+vt−1(xt) + σ2/αt
+= ηt(αt) ct−1(x, xt),
+ηt(αt) =
+αt
+σ2 + αt vt−1(xt).
+(10)
+Substituting (10) into (9) gives the compact form
+µt = µt−1 + ηt(αt) (yt −µt−1(xt)) ct−1(·, xt).
+(11)
+28
+
+=== PAGE 29 ===
+Now consider a functional optimization view at step t based on the one point objective
+Jt(g) =
+αt
+2σ2 (yt −g(xt))2 + 1
+2 ∥g −µt−1∥2
+Hkt−1,
+(12)
+where Hkt−1 is the reproducing kernel Hilbert space associated with kt−1. The negative log
+of the tempered posterior is equal to Jt up to an additive constant, so the minimizer of (12)
+coincides with the tempered posterior mean. By the representer theorem the minimizer
+has the form g = µt−1 + β ct−1(·, xt). Differentiation with respect to β and evaluation at
+zero derivative give
+β⋆=
+αt
+σ2 + αtvt−1(xt) (yt −µt−1(xt)) = ηt(αt) (yt −µt−1(xt)) .
+(13)
+Substituting g = µt−1+β⋆ct−1(·, xt) leads exactly to the update in (11). Hence the tempered
+Gaussian update with g-EI equals a single preconditioned stochastic gradient step with
+direction ct−1(·, xt) and learning rate ηt(αt) applied to the loss (12).
+We summarize the per iteration correspondence for a fixed datum (xt, yt) for the mean
+function µt:
+tempered update with parameter αt
+⇐⇒
+(14)
+stochastic gradient step with learning rate ηt(αt) =
+αt
+σ2 + αtvt−1(xt).
+(15)
+When αt is small the step is conservative and the mean update is close to the previous
+iterate, while large αt values produce aggressive updates that are limited by the local
+variance vt−1(xt).
+This identity is an equality of model updates that applies once the location xt and
+the observation yt are given, and shares a very similar form of robust tempering (Holmes
+and Walker, 2017). If a stochastic gradient method is supplied with the same sequence of
+data pairs then (11) ensures that the two procedures produce the same mean path at the
+granularity of single iterations.
+29
+
+=== PAGE 30 ===
+C
+Linear Surrogate BO Algorithm
+Algorithm 1 Tempered-EI Bayesian Optimization (Linear Surrogate)
+Require: Compact domain X ⊂Rp; feature map ψ : X →Rd with ∥ψ(x)∥2 ≤L; prior
+precision λ > 0; noise std. σ > 0;
+budget T ∈N; initial design {(xs, ys)}t0
+s=1 (possibly t0 = 0); tempering policy
+αt ∈(0, 1]
+Ensure: Sequence {xt}T
+t=1 and incumbent bx∗∈arg maxx∈X µT,αT (x)
+1: t ←t0; Dt ←{(xs, ys)}t
+s=1; Xt ←[ψ(x1), . . . , ψ(xt)]⊤; y1:t ←(y1, . . . , yt)⊤
+2: while t < T do
+3:
+Pick tempering αt+1 ∈(0, 1] via a policy (e.g. fixed α, or TemperSchedule)
+4:
+Posterior update w.r.t. αt+1 (Alg. 4): compute
+Vt+1,α = λId + αt+1
+σ2 XT
+t Xt,
+Σt+1,α = V −1
+t+1,α,
+µt+1,α = Σt+1,α
+αt+1
+σ2 XT
+t y1:t.
+5:
+Define predictive mean/variance for any x ∈X:
+µt+1,α(x) = ψ(x)⊤µt+1,α,
+σ2
+t,αt+1(x) = ψ(x)⊤Σt+1,αψ(x).
+6:
+Compute current mean-maximum mt := max
+x∈X µt,αt+1(x)
+(global or over a candidate
+set)
+7:
+Acquisition: define EIt,αt+1(x) via Alg. 5 g = 1; pick
+xt+1 ∈arg max
+x∈X EIt,αt+1(x).
+8:
+Query black-box: yt+1 ←f(xt+1) + ϵt+1 with ϵt+1 ∼N(0, σ2)
+9:
+Augment data: Dt+1 ←Dt ∪{(xt+1, yt+1)}; Xt+1 ←
+
+Xt
+ψ(xt+1)⊤
+
+; y1:t+1 ←(y1:t, yt+1)
+10:
+t ←t + 1
+11: end while
+12: return bx∗∈arg maxx∈X µT,αT (x) (or the best observed yt-incumbent)
+D
+Linear Surrogate for Tempered BO
+Although our main focus is on Gaussian process (GP) surrogates with nonlinear kernels, we
+begin with Bayesian linear regression as a more analytically clean baseline. In this finite-
+dimensional setting, the α-tempered posterior has a closed form and the effect of tempering
+can be traced explicitly through both the posterior mean and variance. The resulting regret
+bound shows that, under correct linear specification, likelihood tempering does not improve
+or jeopardize the leading-order worst-case guarantee for expected improvement (EI). This
+“baseline non-improvement” helps isolate where tempering can matter, motivating the GP
+analysis in Section 3, where kernel mismatch and adaptive localized sampling can induce
+local overconfidence.
+30
+
+=== PAGE 31 ===
+Throughout this section we consider a compact decision set X ⊂Rp and a feature map
+ψ : X →Rd satisfying ∥ψ(x)∥2 ≤L for all x ∈X. We model the latent reward as linear in
+the features, f(x) = ψ(x)⊤θ⋆, where the true parameter θ⋆∈Rd is bounded as ∥θ⋆∥2 ≤Sθ.
+Let Xt = [ψ(x1), . . . , ψ(xt)]⊤∈Rt×d denote the design matrix and y1:t = (y1, . . . , yt)⊤the
+vector of observations. We place a Gaussian prior θ ∼N(0, λ−1Id) with λ > 0 and introduce
+a tempering parameter α ∈(0, 1]. Since y1:t | θ ∼N(Xtθ, σ2It) and θ ∼N(0, λ−1Id), the
+α-tempered posterior according to (1) is
+log pα(θ | Dt) = const −1
+2
+h
+λ∥θ∥2
+2 + α
+σ2∥y1:t −Xtθ∥2
+2
+i
+= const −1
+2
+h
+θTVt,αθ −2 θT α
+σ2XT
+t y1:t
+i
+.
+Completing the square gives θ | Dt, α ∼N
+µt,α, Σt,α
+
+, where
+Vt,α = λId + α
+σ2X⊤
+t Xt,
+Σt,α = V −1
+t,α ,
+µt,α = Σt,α
+α
+σ2X⊤
+t y1:t.
+For any x ∈X the tempered predictive mean and variance of the latent reward are
+µt,α(x; θ) = ψ(x)⊤µt,α, and σ2 = σ2
+t,α(x; θ) = ψ(x)⊤Σt,αψ(x).
+D.1
+Regret Analysis of Tempered Linear Surrogate
+For a maximizer x⋆∈arg maxx∈X f(x), the instantaneous and cumulative regrets are:
+rt = f(x⋆) −f(xt),
+RT =
+T
+X
+t=1
+rt.
+(16)
+In the remaining part of Section D, we focus on expected improvement (g = 1) and write
+µt,α(x) := µt,α(x; θ) and σt,α(x) := σt,α(x; θ) for convenience. We assume that
+Assumption 3. There exists θ⋆∈Rd such that f(x) = ψ(x)⊤θ⋆for all x ∈X and
+∥θ⋆∥2 ≤Sθ for a known constant Sθ > 0.
+Write mt−1 := µ+
+θt−1,α = maxx∈X µt−1,α(x; θ) as the running posterior mean maximum.
+At round t, the tempered predictive distribution follows N
+µt−1,α(x), σ2
+t−1,α(x)
+
+, and the
+expected improvement EIt−1,α(x) := E[(f(x) −mt−1)+ | Dt−1] can be written as
+EIt−1,α(x) = (µt−1,α(x) −mt−1) Φ(zt−1(x)) + σt−1,α(x) ϕ(zt−1(x)),
+zt−1(x) := µt−1,α(x) −mt−1
+σt−1,α(x)
+.
+The EI policy selects any maximizer xt ∈arg maxx∈X EIt−1,α(x)
+31
+
+=== PAGE 32 ===
+Our regret argument uses an EI-UCB alignment condition below: it ensures that, over
+the attainable (µ, σ) pairs at round t, the ordering induced by EI is consistent with the
+linear scalarization µ + κtσ. This is a rather strong technical condition (See Remark 8 of
+Wang et al. (2025)); we impose it only in this warm-up for our intuition and in Section 3 we
+analyze generalized improvement directly and do not rely on such an alignment assumption.
+Assumption 4. There exists κt ≥0 such that for all x1, x2 ∈X,
+µt−1,α(x1) + κt σt−1,α(x1) > µt−1,α(x2) + κt σt−1,α(x2) =⇒EIt−1,α(x1) > EIt−1,α(x2).
+Thus the alignment condition preserves strict score order; no conclusion is required when
+the two linear scores tie.
+Theorem D.1 (EI regret bound (fixed α)). Suppose Assumption 3-4 holds at each round
+t with:
+κt := βt−1(α, δ) =
+√
+λSθ + √α
+s
+logdet Vt−1,α
+det(λId) + 2 log1
+δ .
+Then, with probability at least 1 −δ, for all T ≥1,
+RT ≤2 βT(α, δ)
+s
+cα,λ T · log det VT,α
+det(λId) ,
+cα,λ := 2σ2
+α + L2/λ
+log 2 .
+(17)
+To control the term log det VT,α
+det(λId) in RT of (17), we will need the following Lemma.
+Lemma D.2 (Determinant growth). For all T ≥1,
+log det VT,α
+det(λId) ≤d log
+
+1 + αL2T
+λσ2 d
+
+.
+Corollary D.3. Combining with Lemma D.2,
+RT ≤2 βT(α, δ)
+r
+cα,λ d T log
+
+1 + αL2T
+λσ2 d
+
+,
+where
+βT(α, δ) =
+√
+λSθ + √α
+r
+d log
+
+1 + αL2T
+λσ2 d
+
++ 2 log1
+δ ,
+cα,λ = 2σ2
+α + L2/λ
+log 2 .
+Corollary D.3 makes the α-dependence explicit. The factor √α in βT(α, δ) cancels the
+p
+1/α factor in cα,λ, leaving only a slowly varying logarithmic term. On the other hand,
+32
+
+=== PAGE 33 ===
+The prior component
+√
+λSθ
+s
+(2σ2
+α + L2/λ
+log 2 ) d T log
+
+1 + αL2T
+λσ2 d
+
+typically favors larger α (closer to 1), up to logarithmic factors. Thus, in the correctly
+specified linear model and under Assumption 3-4, tempering is not expected to improve
+worst-case cumulative regret for EI, and may slightly worsen constants.
+This negative result is informative rather than discouraging: it suggests that any the-
+oretical or empirical gains from tempering should be attributed to settings where the sur-
+rogate can become locally overconfident under adaptive design, a phenomenon that is
+substantially more plausible for nonlinear GP kernels. We turn to this regime in Section
+3, where we analyze tempered GP surrogates and generalized improvement acquisitions
+without requiring an EI-UCB alignment condition. We move beyond this linear paramet-
+ric kernel to Mat´ern and squared-exponential kernels, where the induced feature map is
+effectively infinite-dimensional and the interaction between acquisition-level choices and
+surrogate-level tempering, becomes nontrivial.
+33
+
+=== PAGE 34 ===
+Algorithm 2 Tempered-EI Bayesian Optimization (Linear Surrogate)
+Require: Compact domain X ⊂Rp; feature map ψ : X →Rd with ∥ψ(x)∥2 ≤L; prior
+precision λ > 0; noise std. σ > 0;
+budget T ∈N; initial design {(xs, ys)}t0
+s=1 (possibly t0 = 0); tempering policy
+αt ∈(0, 1]
+Ensure: Sequence {xt}T
+t=1 and incumbent bx∗∈arg maxx∈X µT,αT (x)
+1: t ←t0; Dt ←{(xs, ys)}t
+s=1; Xt ←[ψ(x1), . . . , ψ(xt)]⊤; y1:t ←(y1, . . . , yt)⊤
+2: while t < T do
+3:
+Pick tempering αt+1 ∈(0, 1] via a policy (e.g. fixed α, or TemperSchedule)
+4:
+Posterior update w.r.t. αt+1 (Alg. 4): compute
+Vt+1,α = λId + αt+1
+σ2 XT
+t Xt,
+Σt+1,α = V −1
+t+1,α,
+µt+1,α = Σt+1,α
+αt+1
+σ2 XT
+t y1:t.
+5:
+Define predictive mean/variance for any x ∈X:
+µt+1,α(x) = ψ(x)⊤µt+1,α,
+σ2
+t,αt+1(x) = ψ(x)⊤Σt+1,αψ(x).
+6:
+Compute current mean-maximum mt := max
+x∈X µt,αt+1(x)
+(global or over a candidate
+set)
+7:
+Acquisition: define EIt,αt+1(x) via Alg. 5 g = 1; pick
+xt+1 ∈arg max
+x∈X EIt,αt+1(x).
+8:
+Query black-box: yt+1 ←f(xt+1) + ϵt+1 with ϵt+1 ∼N(0, σ2)
+9:
+Augment data: Dt+1 ←Dt ∪{(xt+1, yt+1)}; Xt+1 ←
+
+Xt
+ψ(xt+1)⊤
+
+; y1:t+1 ←(y1:t, yt+1)
+10:
+t ←t + 1
+11: end while
+12: return bx∗∈arg maxx∈X µT,αT (x) (or the best observed yt-incumbent)
+D.2
+Proof of Lemma D.2
+Proof. By Sylvester’s theorem, det VT,α
+det(λId) = det
+Id +
+α
+λσ2XT
+T XT
+
+= Qd
+j=1(1+ηj), where ηj ≥0
+are eigenvalues of
+α
+λσ2XT
+T XT and P
+j ηj =
+α
+λσ2 tr(XT
+T XT) ≤αL2T
+λσ2 . Concavity of log(1 + x)
+and Jensen give the bound.
+D.3
+UCB Argument
+Due to Assumption 3, it suffices to study the regret bound of upper confidence bound
+acquisition by Lemma D.5. Define the filtration Ft := σ(x1, ϵ1, . . . , xt, ϵt), the standardized
+noise
+ξt := ϵt/σ ∼N(0, 1) i.i.d.,
+34
+
+=== PAGE 35 ===
+and the rescaled features zt :=
+√α
+σ ψ(xt) ∈Rd. Let Zt = [z1, . . . , zt]⊤and
+Wt :=
+t
+X
+i=1
+zi ξi = ZT
+t ξ1:t ∈Rd,
+Vt,α = λId + ZT
+t Zt.
+We begin by introducing two auxilliary lemmas:
+Lemma D.4 (Coordinate-wise monotonicity of EI). Let EI(µ, σ; m) = (µ −m)Φ(µ−m
+σ ) +
+σϕ(µ−m
+σ ). For all µ ∈R, σ > 0,
+∂
+∂µEI(µ, σ; m) = Φ
+µ −m
+σ
+
+≥0,
+∂
+∂σEI(µ, σ; m) = ϕ
+µ −m
+σ
+
+≥0.
+Proof. Differentiate the closed form using
+∂
+∂µ(µ−m) = 1,
+∂
+∂µ
+ µ−m
+σ
+
+= 1
+σ,
+∂
+∂σ
+ µ−m
+σ
+
+= −µ−m
+σ2 ,
+Φ′ = ϕ and ϕ′ = −zϕ.
+For example, if the set {(µt−1,α(x), σt−1,α(x)) : x ∈X} inside {µ ≤mt−1} lies on a
+nonincreasing curve h(.) such that σ = h(µ), then by Lemma D.4 the order induced by
+any increasing function of (µ, σ) (such as EI or µ + κσ with κ ≥0) is the same along that
+curve.
+Lemma D.5 (Argmax equivalence under alignment). If Assumption 4 holds, then every
+EI maximizer is also a maximizer of the linear score
+sct−1,κt(x) := µt−1,α(x) + κt σt−1,α(x).
+Proof. Let xt ∈arg max EIt−1,α. If some x satisfies sct−1,κt(x) > sct−1,κt(xt) with both
+means ≤mt−1, Assumption 4 implies EIt−1,α(x) > EIt−1,α(xt), a contradiction.
+Lemma D.6 (Self-normalized bound). For δ ∈(0, 1), with probability ≥1 −δ, simultane-
+ously for all t ≥0,
+∥Wt∥2
+V −1
+t,α
+≤2 log
+ det(Vt,α)1/2
+det(λId)1/2 δ
+
+.
+Proof. Let At,α := Pt
+i=1 zizT
+i = Vt,α −λId and consider Lt(θ) := exp(θTWt −1
+2∥θ∥2
+At,α). As
+in standard proofs, {Lt(θ)} is a martingale for each fixed θ ∈Rd because conditionally on
+Ft−1, Wt = Wt−1 + ztξt, At,α = At−1,α + ztzT
+t , and E[e(θT zt)ξt−1
+2 (θT zt)2] = 1 for ξt ∼N(0, 1).
+Mix with Θ ∼N(0, λ−1Id) (independent) to obtain a nonnegative martingale
+Mt := det(λId)1/2
+det(Vt,α)1/2 exp
+
+1
+2∥Wt∥2
+V −1
+t,α
+
+,
+35
+
+=== PAGE 36 ===
+with EMt = 1. Ville’s inequality gives
+P
+
+∃t :
+1
+2∥Wt∥2
+V −1
+t,α ≥log det(Vt,α)1/2
+det(λId)1/2 δ
+
+≤δ,
+which is the claim.
+Lemma D.7 (Uniform linear α-confidence). With probability ≥1 −δ, for all t ≥0 and
+x ∈X,
+|f(x) −µt,α(x)| ≤βt(α, δ) σt,α(x),
+βt(α, δ) :=
+√
+λ Sθ + √α
+s
+log det Vt,α
+det(λId) + 2 log1
+δ .
+Proof. From µt,α −θ⋆= Σt,α
+α
+σ2X⊤
+t ϵ1:t −λΣt,αθ⋆,
+f(x) −µt,α(x) = ψ(x)⊤λΣt,αθ⋆
+|
+{z
+}
+A
+−ψ(x)⊤Σt,α
+α
+σ2X⊤
+t ϵ1:t
+|
+{z
+}
+B
+.
+We first apply Cauchy-Schwarz to A in the ∥.∥Σt,α norm. Since θTΣt,αθ ≤θT(λ−1Id)θ, this
+yields
+A ≤∥ψ(x)∥Σt,α∥λθ∗∥Σt,α ≤σt,α(x)
+√
+λ∥θ∗∥2 ≤σt,α(x)
+√
+λSθ.
+We again apply Cauchy-Schwarz to B in the ∥.∥Σt,α norm. This yields
+B ≤∥ψ(x)∥Σt,α∥√αWt∥Σt,α ≤σt,α(x)√α∥Wt∥V −1
+t,α .
+Apply Lemma D.6 onto part B and multiply by σ/√α will yield this bound.
+D.4
+Proof of the Theorem D.1
+Lemma D.8. Let ut := ψ(xt)TV −1
+t−1,αψ(xt). Then
+det Vt,α
+det Vt−1,α
+= 1 + α
+σ2 ut,
+log det VT,α
+det(λId) =
+T
+X
+t=1
+log
+
+1 + α
+σ2 ut
+
+.
+Proof. This is the matrix determinant lemma: det(A+ab⊤) = det(A) (1+bTA−1a), applied
+to A = Vt−1,α and a = b = √α ψ(xt)/σ.
+Lemma D.9 (Accumulated posterior variance). Let ut := ψ(xt)TV −1
+t−1,αψ(xt), then With
+zt :=
+α
+σ2ut ≥0,
+T
+X
+t=1
+ut ≤
+2σ2
+α + L2/λ
+log 2
+
+log det VT,α
+det(λId).
+36
+
+=== PAGE 37 ===
+Proof. Split indices into S = {t :
+zt ≤1} and L = {t :
+zt > 1}.
+If zt ≤1, then
+zt ≤2 log(1 + zt), hence ut = σ2
+α zt ≤2σ2
+α log(1 + zt). If zt > 1, then log(1 + zt) ≥log 2 and
+ut ≤ψ(xt)⊤(λId)−1ψ(xt) ≤L2/λ, so P
+t∈L ut ≤L2/λ
+log 2
+P
+t∈L log(1 + zt). Sum both parts and
+use Lemma D.8 to yield the result.
+Proof. Working on the 1−δ event of |f(x)−µt,α(x)| ≤βt(α, δ) σt,α(x), (See Lemma D.7),
+for each t and all x,
+f(x) ≤µt−1,α(x) + κt σt−1,α(x),
+f(x) ≥µt−1,α(x) −κt σt−1,α(x).
+Thus
+rt = f(x⋆) −f(xt) ≤
+
+µt−1,α(x⋆) + κtσt−1,α(x⋆)
+
+−
+
+µt−1,α(xt) −κtσt−1,α(xt)
+
+.
+By Lemma D.5, the EI maximizer xt maximizes sct−1,κt, hence µt−1,α(x⋆) + κtσt−1,α(x⋆) ≤
+µt−1,α(xt)+κtσt−1,α(xt), and therefore rt ≤2κt σt−1,α(xt) ≤2βT(α, δ) σt−1,α(xt) since βt−1 ≤
+βT. Sum over t, use Cauchy-Schwarz and Lemma D.9 to yield the result.
+E
+GP Surrogate BO Algorithm
+Special cases: g=0 gives probability of improvement Φ(−v); g=1 recovers classical EI:
+gEI(1) = σ
+ϕ(v) −v Φ(−v)
+
+.
+37
+
+=== PAGE 38 ===
+Algorithm 3 BO-αGP-gEI: Bayesian Optimization via α-Tempered GP Posterior and
+Generalized EI
+Require: Domain X ⊂Rp; GP prior (m, kθ); noise variance σ2 > 0 (or estimator); budget
+T.
+Require: Generalized-EI order g ∈{0, 1, 2, . . . } (fixed), or a scheduler gSchedule re-
+turning gt.
+Require: Tempering scheduler TemperSchedule returning αt ∈(0, 1] (e.g., fixed or
+data-driven); acquisition rescaling νt > 0; optional jitter ξt ≥0.
+Require: (Optional) hyperparameter learning routine FitHyperparams (e.g., marginal
+likelihood).
+1: Initialize design {x1, . . . , xt0} ⊂X (space-filling or random); evaluate ys = f(xs) + ϵs,
+s = 1, . . . , t0.
+2: Set t ←t0; Dt ←{(xs, ys)}t
+s=1.
+3: for t = t0, t0+1, . . . , T−1 do
+4:
+αt ←TemperSchedule(Dt)
+▷αt ∈(0, 1]; e.g., αt ≡1
+5:
+(θ, m) ←FitHyperparams(Dt)
+▷Optional re-fit kernel/mean
+6:
+(µt,αt, σt,αt) ←TemperedPosteriorGP(Dt, m, kθ, σ2, αt)
+7:
+µ+
+t,αt ←maxx∈X µt,αt(x)
+▷Global maximization or dense grid
+8:
+gt ←gSchedule(t, Dt) or gt ←g
+▷Fixed or adaptive g
+9:
+Define acquisition
+at(x) ←gEI
+µt,αt(x), νtσt,αt(x), µ+
+t,αt + ξt, gt
+
+.
+10:
+xt+1 ←arg maxx∈X at(x)
+▷Global maximization of g-EI
+11:
+Query black-box: yt+1 ←f(xt+1) + ϵt+1, with ϵt+1 ∼N(0, σ2)
+12:
+Augment data: Dt+1 ←Dt ∪{(xt+1, yt+1)}
+13: end for
+14: return xrec ∈arg maxs∈{1,...,T} µT,αT (xs)
+▷Or best observed ys
+Theory/practice modes. Theorem 3.3 corresponds to fixed αt ≡α, predictable hyperpa-
+rameters θt satisfying Assumption 1, zero jitter, and νt satisfying Assumption 2.
+The
+experiments use νt = 1, adaptive bαt, and optional hyperparameter refitting; these choices
+are not covered by the finite-time theorem.
+For g = 0 and ξt = 0, the acquisition is
+posterior-mean greedy, whereas ξt > 0 gives nondegenerate PI.
+Algorithm 4 TemperedPosteriorGP(Dt, m, kθ, σ2, α)
+Require: Dt = {(xs, ys)}t
+s=1, mean m, kernel kθ, noise σ2, tempering α ∈(0, 1].
+1: Build Kt with (Kt)ij = kθ(xi, xj); set mt = (m(x1), . . . , m(xt))⊤.
+2: Λt(α) ←Kt + σ2
+α It; compute Cholesky L s.t. LL⊤= Λt(α).
+3: For any vector b, implement Λt(α)−1b via solves Lu = b, LTv = u.
+4: return functions
+µt,α(x) = m(x) + kt(x)TΛt(α)−1 (y1:t −mt),
+σ2
+t,α(x) = kθ(x, x) −kt(x)TΛt(α)−1kt(x).
+38
+
+=== PAGE 39 ===
+Algorithm 5 gEI
+µ, eσ, b, g
+
+Require: Predictive mean µ, rescaled std. dev. eσ > 0, threshold b, integer g ≥0.
+1: If eσ = 0 then return 0.
+2: v ←(b −µ)/eσ
+▷Standardized gap (nonnegative when µ ≤µ+)
+3: If g = 0 then return Φ(−v).
+4: If g = 1 then return eσ
+φ(v) −v Φ(−v)
+
+▷Classic EI
+5: Compute τg(v) via TauSeries(v, g) (Alg. 6).
+6: return eσg τg(v).
+Algorithm 6 TauSeries(v, g): compute τg(v) = Pg
+k=0(−1)kg
+k
+
+vkTg−k(v)
+Require: v ∈[0, ∞), integer g ≥0.
+1: Define T0(z) = Φ(−z), T1(z) = φ(z).
+2: for m = 2, 3, . . . , g do
+3:
+Tm(z) ←zm−1φ(z) + (m −1)Tm−2(z)
+▷Define symbolically for current z
+4: end for
+5: τ ←0
+6: for k = 0 to g do
+7:
+τ ←τ + (−1)kg
+k
+
+vk Tg−k(v)
+8: end for
+9: return τ
+Algorithm 7 TemperSchedule(Dt) (examples)
+Require: Data Dt.
+1: Option A (fixed): return αt ←1.
+2: Option B (information-matching): See Section 4 and the update in Equation (8).
+3: Option C (conservatism cap): Choose αt as the largest value in (0, 1] that satisfies
+a given conservatism constraint (e.g., on an optimism slope proxy or credible width).
+(i) For numerical stability, compute Λt(α)−1· via Cholesky solves; add a small jitter if
+needed.
+(ii) For integer g, the finite expansion for τg uses stable building blocks Tm; the recursion
+Tm(z) = zm−1φ(z) + (m −1)Tm−2(z) avoids repeated integration.
+(iii) Choosing g controls exploitation–exploration: g=0 is PI, g=1 is classic EI, larger g
+emphasizes larger improvements.
+F
+Proof of GP Regret Bounds
+F.1
+Proof of Proposition 3.1
+Proof. For the integer case g, the formula closely aligns with (Schonlau et al., 1998), but is
+derived for finding the global maximum. Define u := f(x)−µt,α(x;θ)
+σt,α(x;θ)
+. For general g, note the
+39
+
+=== PAGE 40 ===
+acquisition function can be reformulated as follows:
+αEI(f)
+θ,g
+=
+
+
+
+σg
+t,α(x; θ)(u −v)g
+if u > v
+0
+otherwise.
+Rewriting the acquisition above yields
+αEI(f)
+θ,g,α (x | Dt) = σg
+t,α(x; θ) τg
+vα
+
+,
+τg(v) :=
+Z ∞
+v
+(u −v)g ϕ(u) du.
+(18)
+To show that the function τg(.) has closed-form expression for the integer g, observe
+that the the sole randomness of αEI(f)
+θ,g
+comes from u. Hence we have
+αEI(f)
+θ,g,α = σg
+t,α(x; θ)
+Z ∞
+v
+g
+X
+k=0
+(−1)k
+g
+k
+
+ug−kvkϕ(u)du
+= σg
+t,α(x; θ)
+(
+g
+X
+k=0
+(−1)k
+g
+k
+
+vk
+Z ∞
+v
+ug−kϕ(u)du
+)
+= σg
+t,α(x; θ)
+(
+g
+X
+k=0
+(−1)k
+g
+k
+
+vkTg−k
+)
+,
+where we define Tm :=
+R ∞
+v umϕ(u)du. To show the recursive relationship, note Tm can be
+computed explicitly through integration by part by writing um = um−1u. This shows
+Tm = [−um−1ϕ(u)]∞
+v −
+Z ∞
+v
+(−ϕ(u))(m −1)um−2du = vm−1ϕ(v) + (m −1)Tm−2.
+Additionally, it is easy to compute the base cases
+T0 =
+Z ∞
+v
+ϕ(u)du = 1 −Φ(v) = Φ(−v),
+T1 =
+Z ∞
+v
+uϕ(u)du = [−ϕ(u)]∞
+v = ϕ(v).
+We study the properties of τg(.) for the integer case in Lemma F.1 and the general
+positive real case in Lemma F.2.
+40
+
+=== PAGE 41 ===
+F.2
+Analysis of τg
+Lemma F.1. For g ∈N +, consider the function
+τg(z) :=
+g
+X
+k=0
+(−1)k
+g
+k
+
+zkTg−k(z),
+(19)
+where T0(z) = Φ(−z), T1(z) = ϕ(z), and Tm(z) = zm−1ϕ(z) + (m −1)Tm−2(z) for m > 1.
+The function τg(.) has the following properties:
+1. T ′
+m(z) = −zmϕ(z).
+2. τg(z) is a decreasing function in z for any fixed g ∈N +.
+Proof.
+1. We can see this by induction. To establish the base case, note that Since
+T0(z) = Φ(−z) and T1(z) = ϕ(z), we have T ′
+0(z) = −ϕ(z) and T ′
+1(z) = ϕ′(z) =
+−zϕ(z).
+Suppose this pattern holds for any integer less than k.
+Since Tm(z) =
+zm−1ϕ(z) + (m −1)Tm−2(z), we have
+T ′
+k+1(z) = kzk−1ϕ(z) + zkϕ′(z) + kT ′
+k−1(z)
+= kzk−1ϕ(z) −zk+1ϕ(z) −kzk−1ϕ(z)
+= −zk+1ϕ(z).
+2. By the product rule, we can decompose the derivative of τg into two parts:
+τ ′
+g(z) =
+g
+X
+k=0
+(−1)k
+g
+k
+
+kzk−1Tg−k(z) +
+g
+X
+k=0
+(−1)k
+g
+k
+
+kzkT ′
+g−k(z)
+The first summation can be computed as follows:
+g
+X
+k=0
+(−1)k
+g
+k
+
+kzk−1Tg−k(z) =
+g−1
+X
+k′=0
+(−1)k′+1
+
+g
+k′ + 1
+
+(k′ + 1)zk′Tg−(k′+1)(z)
+=
+g−1
+X
+k′=0
+(−1)k′+1g
+g −1
+k′
+
+zk′Tg−(k′+1)(z)
+= −g
+g−1
+X
+k=0
+(−1)k′g −1
+k′
+
+zk′Tg−(k′+1)(z)
+= −gτg−1(z).
+41
+
+=== PAGE 42 ===
+It is also possible to show the second summation is zero by the first part of the lemma:
+g
+X
+k=0
+(−1)k
+g
+k
+
+kzkT ′
+g−k(z) =
+g
+X
+k=0
+(−1)k
+g
+k
+
+kzk(−zg−kϕ(z))
+= −ϕ(z)zg
+g
+X
+k=0
+g
+X
+k=0
+(−1)k
+g
+k
+
+= −ϕ(z)zg(1 −1)g = 0.
+Hence we have τ ′
+g(z) = −gτg−1(z).
+Since the generalized expected improvement
+αEI(f)
+θ,g
+(x|Dt) is always positive, hence τ ′
+g(z) = −gτg−1(z) < 0.
+Lemma F.2. For g ∈R+, consider the function
+τg(z) :=
+Z ∞
+z
+(u −z)g ϕ(u) du.
+(20)
+The function τg(.) has the following properties:
+(I) τg(z) is a decreasing function in z for any fixed g ≥0.
+(II) For z ≥0, τg(z) ≤2g/2−1Γ((g+1)/2)
+√π
+for any g ≥0.
+Proof.
+(I) Differentiate the integral form (Leibniz + chain rule):
+d
+dzτg(z) = d
+dz
+Z ∞
+z
+(u −z)gϕ(u) du
+(21)
+=
+Z ∞
+z
+∂
+∂z(u −z)gϕ(u) du
+(22)
+= −g
+Z ∞
+z
+(u −z)g−1ϕ(u) du
+(23)
+= −g τg−1(z).
+(24)
+Hence we have
+τ ′
+g(z) = −g τg−1(z)
+(g > 0).
+Note τ0(z) = 1 −Φ(z), which is obviously a decreasing function.
+(II) Since τg(z) is decreasing function in z. It is sufficient to show τg(0) = 2g/2−1Γ((g+1)/2)
+√π
+.
+42
+
+=== PAGE 43 ===
+Following the proof in Proposition 3.1, we have
+τg(0) =
+Z ∞
+0
+ugϕ(u)du =
+1
+√
+2π
+Z ∞
+0
+uge−u2/2du
+=
+1
+√
+2π
+Z ∞
+0
+(2t)
+g
+2e−t
+√
+2
+2
+√
+tdt
+=
+1
+√
+2π2(g−1)/2
+Z ∞
+0
+t(g−1)/2e−tdt
+= 2g/2−1Γ((g + 1)/2)
+√π
+.
+F.3
+Concentration Result of Tempered Posterior
+We derive the concentration result as illustrated in Proposition 3.2. The concentration
+argument by Wang and de Freitas (2014) is based on a Hanson-Wright inequality, which
+is not appropriate in the BO setting, since the design points are chosen adaptively and
+the kernel matrix is dependent on the past noise. Our proof is therefore based on a self-
+normalized concentration argument under predictable sequential designs. A typical self-
+normalized concentration argument assumes the hyperparameter θt is fixed. However, in
+the BO settings, θ is constantly updated from the past data and is random.
+We will
+start by proving a fixed θ confidence event in section F.3.1, and then generalize the self-
+normalization argument to the BO setting in F.3.2.
+F.3.1
+Concentration Result for a fixed θt
+We define and review the following notations: let λα := σ2
+α . For a fixed kernel hyperpa-
+rameter θ, recall that the α-tempered posterior mean and variance are:
+µt,α(x; θ) = kθ
+t (x)⊤Kθ
+t + λαIt
+−1 y1:t,
+σ2
+t,α(x; θ) = kθ(x, x) −kθ
+t (x)⊤Kθ
+t + λαIt
+−1 kθ
+t (x).
+Let ψθ(x) be the feature map of kθ. The realized tempered information gain along a design
+x1:t is given by
+Iθ
+t,α(x1:t) := 1
+2 log
+It + ασ−2Kθ
+t
+ ,
+so that
+Iθ
+t,α(x1:t) ≤γθ
+t,α :=
+max
+A⊂X:|A|=t
+1
+2 log
+It + ασ−2Kθ
+A
+ .
+43
+
+=== PAGE 44 ===
+Lemma F.3 (Self-normalized noise bound). Define
+V θ
+n,α := λαI +
+n
+X
+t=1
+ψθ(xt)ψθ(xt)′,
+Sθ
+n :=
+n
+X
+t=1
+εtψθ(xt).
+(25)
+Assume that xt is Ft−1-measurable and that εt is conditionally σ-subGaussian given Ft−1.
+Then, for every fixed n ≥1 and every δn ∈(0, 1), with probability at least 1 −δn,
+
+
+Sθ
+n
+
+
+
+(V θ
+n,α)−1 ≤σ
+s
+2
+
+Iθ
+n,α(x1:n) + 1 + log 1
+δn
+
+.
+Proof. Let eKθ
+n = λ−1
+α Kθ
+n and define
+eψθ(x) := λ−1/2
+α
+ψθ(x),
+ekθ(x, x′) := λ−1
+α kθ(x, x′) = ασ−2kθ(x, x′),
+eSθ
+n :=
+n
+X
+s=1
+εs eψθ(xs) = λ−1/2
+α
+Sθ
+n,
+eV θ
+n := I +
+n
+X
+s=1
+eψθ(xs) ⊗eψθ(xs) = λ−1
+α V θ
+n,α.
+Observe that
+
+
+
+eSθ
+n
+
+
+
+
+(eV θ
+n )−1 =
+
+
+Sθ
+n
+
+
+
+(V θ
+n,α)−1.
+By the finite-dimensional representation of the RKHS norm in Lemma 1 of Chowdhury
+and Gopalan (2017), we have
+
+
+
+eSθ
+n
+
+
+
+
+2
+(eV θ
+n )−1 = ε⊤
+1:n eKθ
+n
+
+eKθ
+n + In
+−1
+ε1:n.
+We further apply the self-normalized concentration inequality in Theorem 1 of Chowdhury
+and Gopalan (2017) to the scaled kernel ekθ: set ηn :=
+2
+n, then with probability at least
+1 −δn, we have
+ε⊤
+1:n
+
+eKθ
+n + ηnIn
+−1
++ In
+−1
+ε1:n ≤2σ2 log
+r(1 + ηn)In + eKθ
+n
+
+δn
+.
+Given that for every eigenvalue z ≥0 and every ηn > 0,
+z
+z+1 ≤
+z+ηn
+z+ηn+1., we see that
+eKθ
+n
+
+eKθ
+n + In
+−1
+⪯
+
+eKθ
+n + ηnIn
+−1
++ In
+−1
+. It follows that
+
+
+Sθ
+n
+
+
+2
+(V θ
+n,α)−1 =
+
+
+
+eSθ
+n
+
+
+
+
+2
+(eV θ
+n )−1 ≤2σ2 log
+r(1 + ηn)In + eKθ
+n
+
+δn
+.
+The result follows once we simplify the determinant term. Since eKθ
+n = ασ−2Kθ
+n, we
+44
+
+=== PAGE 45 ===
+have
+log
+r(1 + ηn)In + eKθ
+n
+ = 1
+2 log
+(1 + ηn)In + eKθ
+n
+
+= n
+2 log(1 + ηn) + 1
+2 log
+In +
+1
+1 + ηn
+eKθ
+n
+
+≤n
+2 log
+
+1 + 2
+n
+
++ 1
+2 log
+In + eKθ
+n
+
+≤1 + Iθ
+n,α(x1:n).
+The last inequality follows since n
+2 log
+1 + 2
+n
+
+≤1. Therefore,
+
+
+Sθ
+n
+
+
+2
+(V θ
+n,α)−1 ≤2σ2
+
+Iθ
+n,α(x1:n) + 1 + log 1
+δn
+
+,
+and taking square roots gives the claim.
+Theorem F.4 (Posterior concentration for a fixed hyperparameter). Fix θ and assume
+kθ(x, x) ≤1 for all x ∈X. Let {Ft}t≥0 denote the filtration generated by the BO history,
+assume that xt is Ft−1-measurable, and suppose yt = f(xt) + εt, where εt is conditionally
+σ-subGaussian given Ft−1. For every fixed n ≥0 and every η ∈(0, 1), with probability at
+least 1 −η, simultaneously for all x ∈X,
+|µn,α(x; θ) −f(x)| ≤φθ
+n,α(η)σn,α(x; θ),
+where
+φθ
+n,α(η) := ∥f∥Hθ(X) +
+s
+2α
+
+γθ
+n,α + 1 + log 1
+η
+
+.
+Proof. For n = 0, the claim follows from the RKHS Cauchy–Schwarz inequality, since
+µ0,α = 0 and |f(x)| ≤∥f∥Hθ
+p
+kθ(x, x) = ∥f∥Hθσ0,α(x; θ). Hence assume n ≥1. Recall
+the definitions of V θ
+n,α and Sθ
+n as defined in (25). The tempered GP posterior mean can
+be viewed as the kernel ridge regression estimator bf θ
+n,α =
+V θ
+n,α
+−1 Pn
+t=1 ytψθ(xt), such that
+bf θ
+n,α(x) = µn,α(x; θ).
+Using ys = f(xs) + εs, we have the error decomposition
+bf θ
+n,α −f =
+V θ
+n,α
+−1
+n
+X
+t=1
+ytψθ(xt) −f =
+V θ
+n,α
+−1 Sθ
+n −λα
+V θ
+n,α
+−1 f.
+Hence, we have
+45
+
+=== PAGE 46 ===
+|µn,α(x; θ) −f(x)| =
+⟨ψθ(x), µn,α −f⟩Hθ
+ =
+
+D
+ψθ(x), bf θ
+n,α −f
+E
+Hθ
+
+≤
+
+D
+ψθ(x),
+V θ
+n,α
+−1 Sθ
+n
+E
+Hθ
+ + λα
+
+D
+ψθ(x),
+V θ
+n,α
+−1 f
+E
+Hθ
+
+≤
+
+∥Sθ
+n∥(V θ
+n,α)−1 +
+p
+λα∥f∥Hθ(X)
+
+∥ψθ(x)∥(V θ
+n,α)−1,
+where the last inequality is due to Cauchy-schwartz, and the fact that ∥f∥(V θ
+n,α)−1 ≤
+1
+√λα∥f∥Hθ.
+Since the posterior variance can be represented as the feature-space identity σ2
+n,α(x; θ) =
+λα∥ψθ(x)∥2
+(V θ
+n,α)−1, we have
+|µn,α(x; θ) −f(x)| ≤
+
+∥f∥Hθ(X) + λ−1/2
+α
+∥Sθ
+n∥(V θ
+n,α)−1
+
+σn,α(x; θ).
+By Lemma F.3, for any fixed δn ∈(0, 1), with probability at least 1 −δn, we have
+
+
+Sθ
+n
+
+
+
+(V θ
+n,α)−1 ≤σ
+s
+2
+
+Iθ
+n,α(x1:n) + 1 + log 1
+δn
+
+.
+Given that Iθ
+n,α(x1:n) ≤γθ
+n,α, and λ−1/2
+α
+σ = √α, we have
+|µn,α(x; θ) −f(x)| ≤
+"
+∥f∥Hθ(X) +
+s
+2α
+
+γθ
+n,α + 1 + log 1
+δn
+#
+σn,α(x; θ).
+F.3.2
+Proof of Proposition 3.2
+Proof. Fix a finite horizon T ≥1 and δ ∈(0, 1). For each 1 ≤t ≤T, let NΘ(at) be the
+covering number of Θ by balls of radius at. We will show that, with probability at least
+1 −δ, simultaneously for any 1 ≤t ≤T, x ∈X, and θ ∈Θ,
+|µt−1,α(x; θ) −f(x)| ≤ΦΘ
+t,α(at)σt−1,α(x; θ),
+where
+46
+
+=== PAGE 47 ===
+ΦΘ
+t,α(at) := φΘ
+t,α(at) + errΘ
+t,α(at)
+st,α
+,
+φΘ
+t,α(at) := BΘ +
+s
+2α
+
+γΘ
+t−1,α + 1 + log π2t2NΘ(at)
+3δ
+
+,
+errΘ
+t,α(at) := at
+Lµ
+t−1,α(δ/2) + φΘ
+t,α(at)Lσ
+t−1,α(δ/2)
+
+,
+st,α :=
+s
+σ2
+α(t −1) + σ2.
+(26)
+For 1 ≤t ≤T, let Θt be an at-net of Θ with cardinality |Θt| = NΘ(at). With the choice
+of δt,ϑ :=
+3δ
+π2t2NΘ(at), we apply Theorem F.4 with n = t −1 and a fixed ϑ ∈Θt:
+|µt−1,α(x; ϑ) −f(x)| ≤
+"
+∥f∥Hϑ(X) +
+s
+2α
+
+γϑ
+t−1,α + 1 + log 1
+δt,ϑ
+#
+σt−1,α(x; ϑ)
+for all x ∈X.
+Since ∥f∥Hϑ(X) ≤BΘ, γϑ
+t−1,α ≤γΘ
+t−1,α, we have
+|µt−1,α(x; ϑ) −f(x)| ≤φΘ
+t,α(at)σt−1,α(x; ϑ).
+Taking a union bound over all ϑ ∈Θt and 1 ≤t ≤T, the total failure probability is at
+most
+T
+X
+t=1
+NΘ(at)
+3δ
+π2t2NΘ(at) ≤
+∞
+X
+t=1
+3δ
+π2t2 = δ
+2.
+It follows that, with probability at least 1 −δ/2, for any 1 ≤t ≤T, ϑ ∈Θt, and x ∈X,
+we have
+|µt−1,α(x; ϑ) −f(x)| ≤φΘ
+t,α(at)σt−1,α(x; ϑ).
+Intersect this event with ELip
+T,δ/2 from Assumption 1. The intersection has probability at
+least 1 −δ.
+Now fix 1 ≤t ≤T, x ∈X, and an arbitrary θ ∈Θ. Choose ϑt(θ) ∈Θt such that
+∥θ −ϑt(θ)∥≤at On the intersection event,
+|µt−1,α(x; θ) −f(x)| ≤|µt−1,α(x; θ) −µt−1,α(x; ϑt(θ))| + |µt−1,α(x; ϑt(θ)) −f(x)|
+≤Lµ
+t−1,α(δ/2)at + φΘ
+t,α(at)σt−1,α(x; ϑt(θ)).
+Note that the Lipschitz bound for the posterior standard deviation gives σt−1,α(x; ϑt(θ)) ≤
+47
+
+=== PAGE 48 ===
+σt−1,α(x; θ) + Lσ
+t−1,α(δ/2)at. Hence we have
+|µt−1,α(x; θ) −f(x)| ≤φΘ
+t,α(at)σt−1,α(x; θ) + at
+Lµ
+t−1,α(δ/2) + φΘ
+t,α(at)Lσ
+t−1,α(δ/2)
+
+= φΘ
+t,α(at)σt−1,α(x; θ) + errΘ
+t,α(at).
+By the argument in Lemma F.5 (equation (28)), σt−1,α(x; θ) ≥st,α. Hence
+|µt−1,α(x; θ) −f(x)| ≤
+ 
+φΘ
+t,α(at) + errΘ
+t,α(at)
+st,α
+!
+σt−1,α(x; θ).
+F.4
+Auxiliary Lemmas
+Lemma F.5. Let µ+
+θt,α := maxx∈X µt−1,α(x; θt), then
+µ+
+θ,α −µt−1,α(xt) ≤τ −1
+g
+ 
+Γ(g+1
+2 )
+2√π
+
+2σ2
+α(t −1) + σ2
+g/2!
+νσt−1,α(xt; θt)
+(27)
+Proof. We define x+
+t = arg maxx∈X µt−1,α(x; θt). Since αEI(f)
+θ,g,α (xt|Dt−1) ≥αEI(f)
+θ,g,α (x+
+t |Dt−1),
+we have
+νgσg
+t−1,α(xt; θ)τg
+ 
+µ+
+θ,α −µt−1,α(xt)
+νσt−1,α(xt; θ)
+!
+≥νgσg
+t−1,α(x+
+t ; θ)τg(0)
+We start by finding a lower bound for the right hand side of the inequality above. First ob-
+serve that using the same step as in part (III) of Lemma F.2, we have τg(0) = 2g/2−1Γ((g+1)/2)
+√π
+.
+By the same argument as in Lemma 10 of Wang and de Freitas (2014), we have
+σ2
+t−1(x+
+t ; θt) ≥
+σ2
+α(t−1)+σ2, since
+σ2
+t−1,α(x+
+t ; θt) ≥1 −1T(11T + σ2
+α I)−11
+= 1 −
+∥1∥2
+2
+∥1∥2
+2 + σ2/α =
+σ2
+α(t −1) + σ2.
+(28)
+The lower bound above holds since we can bound the posterior variance at x+
+t
+in
+the extreme case where all (t −1) observations are collected at the same point. Since
+σg
+t−1,α(xt; θ) ≤1 is still bounded by the prior variance k(x, x), it follows
+Γ(g+1
+2 )
+2√π
+
+2σ2
+α(t −1) + σ2
+g/2
+≤τg
+µ+
+θ −µt−1(xt)
+νσt−1(xt; θ)
+
+.
+48
+
+=== PAGE 49 ===
+Since τg(.) is a decreasing function by Lemma F.2 and its inverse is well-defined, we must
+have
+µ+
+θ −µt−1,α(xt) ≤τ −1
+g
+ 
+Γ(g+1
+2 )
+2√π
+
+2σ2
+α(t −1) + σ2
+g/2!
+νσt−1(xt; θt).
+F.5
+Proof of Theorem 3.3
+Proof. Define µ+
+θt,α := maxx∈X µt−1,α(x; θt), and xt := arg maxx∈X αEI(f)
+θ,g,α (x|Dt−1). We fur-
+ther define the random variable
+Iθ
+t,g,α(x) =
+
+f(x) −µ+
+θt,α
+
++
+g
+.
+For readability, write Φt := ΦΘ
+t,α(at), Φ∗
+T := ΦΘ,max
+T,α
+= max1≤t≤T ΦΘ
+t,α(as), and
+qt,α,g := τ −1
+g
+"
+C(g)
+
+σ2
+α(t −1) + σ2
+g/2#
+.
+We have the instantaneous regret
+rt = f(x∗) −f(xt) = [f(x∗) −µ+
+θt,α] −[f(xt) −µ+
+θt,α]
+≤Iθ
+t,1,α(x∗) −[f(xt) −µ+
+θt,α].
+We will work on the high-probability event from Proposition 3.2. On this event, simulta-
+neously for all 1 ≤t ≤T and all x ∈X,
+|µt−1,α(x; θt) −f(x)| ≤Φtσt−1,α(x; θt).
+It follows that
+rt ≤Iθt
+t,1,α(x∗) + Φtσt−1,α(xt; θt) + µ+
+θt,α −µt−1,α(xt; θt).
+(29)
+To upper bound Iθt
+t,1,α(x∗), we define zt(x) :=
+µ+
+θt,α−µt−1,α(x;θt)
+νθtσt−1,α(x;θt)
+≥0. By Assumption 2,
+Φt
+νθt ≤
+1
+cν . For fixed g > 0, define Dg,ν := sup0≤z≤1/cν
+1/cν−z
+τg(z)1/g < ∞. On the confidence event,
+49
+
+=== PAGE 50 ===
+we have
+Iθt
+t,1,α(x∗) ≤[µt−1,α(x∗; θt) + Φtσt−1,α(x∗; θt) −µ+
+θt,α]+
+= νθtσt−1,α(x∗; θt)
+ Φt
+νθt
+−zt(x∗)
+
++
+≤νθtσt−1,α(x∗; θt)
+ 1
+cν
+−zt(x∗)
+
++
+≤Dg,ννθtσt−1,α(x∗; θt)τg(zt(x∗))1/g
+= Dg,ν
+
+αEI(f)
+θt,g,α(x∗| Dt−1)
+1/g
+≤Dg,ν
+
+αEI(f)
+θt,g,α(xt | Dt−1)
+1/g
+= Dg,ννθtσt−1,α(xt; θt)τg(zt(xt))1/g.
+Define constant C(g) := 2g/2Γ((g+1)/2)
+2√π
+. By part (III) of Lemma F.2, we have
+Iθt
+t,1,α(x∗) ≤Dg,νC1/g
+(g) νθtσt−1,α(xt; θt).
+To bound (µ+
+θt,α −µt−1,α(xt; θt)), we apply lemma F.5, which yields
+µ+
+θt,α −µt−1,α(xt; θt) ≤qt,α,gνθtσt−1,α(xt; θt).
+(30)
+By combining the inequalities above, we can upper bound the simple regret as follows:
+rt ≤σt−1,α(xt; θt)
+n
+Dg,νC1/g
+(g) νθt + Φt + qt,α,gνθt
+o
+.
+By the argument in Part (II) of Lemma F.2 and the inverse derivative formula, we may
+compute the derivative of τ −1
+g (z) as
+1
+τ ′g(z) = −
+1
+gτg−1(z) ≤0. Hence τ (−1)
+g
+(.) is monotonically
+decreasing from (0, c0), where c0 = τg(0) = C(g). It follows from the definition of qt,a,g that
+qt,a,g ≤qT,a,g for t ≤T. Furthermore, by the assumed scaling of νθt, νθt ≤CνΦt ≤CνΦ∗
+T.
+Hence we have
+rt ≤σt−1,α(xt; θt)
+h
+1 + CνDg,νC1/g
+(g) + CνqT,α,g
+i
+Φ∗
+T.
+Squaring and summing of the instantaneous regret yields:
+T
+X
+t=1
+r2
+t ≤
+h
+1 + CνDg,νC1/g
+(g) + CνqT,α,g
+i2
+(Φ∗
+T)2
+T
+X
+t=1
+σ2
+t−1,α(xt; θt).
+Since Θ is compact, there exits coordinate wise (θL
+j , θU
+j ) such that 0 < θL
+j < θt < θU
+j < ∞.
+50
+
+=== PAGE 51 ===
+By Lemma 8 of Wang and de Freitas (2014),for every θL ≤θt,
+Hθ(X) ⊆HθL(X),
+∥h∥2
+HθL ≤c(θ)∥h∥2
+Hθ,
+c(θ) :=
+qY
+j=1
+θj
+θL
+j
+.
+It follows that σ2
+t,α(x; θ) ≤c(θ)σ2
+t,α(x; θL). Hence, uniformly over Θ, we have
+σ2
+t,α(xt; θt) ≤Cvarσ2
+t,α(xt; θL),
+Cvar :=
+qY
+j=1
+θU
+j
+θL
+j
+.
+Since prior variance is normalized to 1, we have 0 ≤σ2
+t−1,α(xt; θL) ≤1. By concavity of
+x 7→log(1 + ασ−2x), we also have
+log(1 + ασ−2σ2
+t−1,α(xt; θL)) ≥σ2
+t−1,α(xt; θL) log(1 + ασ−2),
+which implies
+σ2
+t−1,α(xt; θL) ≤log(1 + ασ−2σ2
+t−1,α(xt; θL))
+log(1 + ασ−2)
+.
+Given that 1
+2
+PT
+t=1 log
+1 + ασ−2σ2
+t−1,α(xt; θ0)
+
+≤γΘ
+T,α, we can control the accumulated pos-
+terior variances as
+T
+X
+t=1
+σ2
+t−1,α(xt; θt) ≤
+2Cvar
+log(1 + ασ−2)γΘ
+T,α.
+It follows that
+T
+X
+t=1
+r2
+t ≤
+h
+1 + CνDg,νC1/g
+(g) + CνqT,α,g
+i2
+(Φ∗
+T)2
+
+2Cvar
+log(1 + ασ−2)γΘ
+T,α
+
+.
+Finally, by R2
+T ≤T P
+t r2
+t , we have
+RT ≤
+s
+2CvarTγΘ
+T,α
+log(1 + ασ−2)
+h
+1 + CνDg,νC1/g
+(g) + CνqT,α,g
+i
+Φ∗
+T.
+51
+
+=== PAGE 52 ===
+F.6
+Proof of Corollary 3.4
+Proof. By Theorem 3.3, it is sufficient to bound the order of ΦΘ,max
+T,α
+.
+First, we recall
+equation (26) in the proof of Proposition 3.2, where we have:
+ΦΘ
+t,α(at) := φΘ
+t,α(at) + errΘ
+t,α(at)
+st,α
+,
+φΘ
+t,α(at) := BΘ +
+s
+2α
+
+γΘ
+t−1,α + 1 + log π2t2NΘ(at)
+3δ
+
+,
+errΘ
+t,α(at) := at
+Lµ
+t−1,α(δ/2) + φΘ
+t,α(at)Lσ
+t−1,α(δ/2)
+
+,
+st,α :=
+s
+σ2
+α(t −1) + σ2.
+We first show that by properly choosing the radius at, the second term
+errΘ
+t,α(at)
+st,α
+can be
+absorbed into the first. Define φΘ
+t,α := BΘ +
+q
+2α
+1 + log π2t2
+3δ
+
+. Let a0 > 0 be small enough
+that the standard compact-set covering bound below holds, and choose
+at := min
+
+
+a0,
+st,α
+2
+h
+Lσ
+t−1,α(δ/2) + Lµ
+t−1,α(δ/2)/φΘ
+t,α
+i
+
+
+.
+Then
+errΘ
+t,α(at)
+st,αφΘ
+t,α(at) ≤at
+st,α
+ 
+Lσ
+t−1,α(δ/2) + Lµ
+t−1,α(δ/2)
+φΘ
+t,α
+!
+≤1
+2.
+It follows that ΦΘ
+t,α(at) ≤3
+2φΘ
+t,α(at).
+Since Θ ⊂Rp is compact, there exists a constant CΘ < ∞such that NΘ(a) ≤CΘa−p
+for every 0 < a ≤a0. By the additional polynomial-growth condition in Corollary 3.4
+and the bound st,α ≥
+σ
+√
+T+σ2, the displayed choice satisfies, for constants c > 0 and p′ > 0
+independent of t,
+at ≥cT −p′,
+1 ≤t ≤T.
+It follows that log NΘ(at) = O(p log T) uniformly for all 1 ≤t ≤T. Since γΘ
+t−1,α ≤γΘ
+T,α
+and log t ≤log T, the result follows since
+φΘ
+t,α(at) = O
+
+BΘ +
+q
+α
+γΘ
+T,α + p log T + log(1/δ)
+
+.
+52
+
+=== PAGE 53 ===
+F.7
+Proof of Theorem 3.5
+We follow the same notation as in the proof of Theorem 3.3 in Subsection F.5, as the proof
+structure for the g = 0 case is very similar to the general g case.
+First observe that in probability of improvement, we must have
+µ+
+θt,α −µt−1,α(xt; θt) = 0.
+(31)
+To see this, define zt(x) :=
+µ+
+θt,α−µt−1,α(x;θt)
+νθtσt−1,α(x;θt) . Since µ+
+θt,α = maxx∈X µt−1,α(x; θt), we have
+zt(x) ≥0 for all x ∈X. For g = 0,
+αEI(f)
+θ,0,α (x | Dt−1) = τ0(zt(x)) = Φ(−zt(x)).
+Therefore, αEI(f)
+θ,0,α (x | Dt−1) ≤τ0(0) = 1
+2. Let x+
+t ∈arg maxx∈X µt−1,α(x; θt). Then zt(x+
+t ) =
+0, and hence αEI(f)
+θ,0,α (x+
+t | Dt−1) = 1
+2. By acquisition optimality, we must also have αEI(f)
+θ,0,α (xt |
+Dt−1) = 1
+2. Since τ0 is strictly decreasing, this proves the claim in (31).
+Working on the high-probability event from Proposition 3.2, and by the same argument
+of as in the proof of Theorem 3.3 (see (29)), we have
+rt ≤Iθt
+t,1,α(x∗) + Φtσt−1,α(xt; θt) + µ+
+θt,α −µt−1,α(xt; θt) = Iθt
+t,1,α(x∗) + Φtσt−1,α(xt; θt).
+By the confidence event,
+Iθt
+t,1,α(x∗) ≤[µt−1,α(x∗; θt) + Φtσt−1,α(x∗; θt) −µ+
+θt,α]+ ≤Φtσt−1,α(x∗; θt).
+It follows that
+rt ≤Φt {σt−1,α(x∗; θt) + σt−1,α(xt; θt)} .
+Since the kernels are normalized, σt−1,α(x∗; θt) ≤1. By the same argument as in Lemma F.5
+(equation (28)), we have the global posterior variance lower bound σt−1,α(xt; θt) ≥st,α =
+q
+σ2
+α(t−1)+σ2. Hence we have σt−1,α(x∗; θt) ≤s−1
+t,ασt−1,α(xt; θt), which implies
+rt ≤Φt
+1 + s−1
+t,α
+
+σt−1,α(xt; θt).
+Furthermore since s−1
+t,α is increasing in t and Φt ≤Φ∗
+T, we have
+rt ≤Φ∗
+T
+1 + s−1
+T,α
+
+σt−1,α(xt; θt).
+53
+
+=== PAGE 54 ===
+Squaring and summing the simple regret yields
+T
+X
+t=1
+r2
+t ≤(Φ∗
+T)2 1 + s−1
+T,α
+2
+T
+X
+t=1
+σ2
+t−1,α(xt; θt)
+≤(Φ∗
+T)2 1 + s−1
+T,α
+2
+
+2Cvar
+log(1 + ασ−2)γΘ
+T,α
+
+,
+where the last inequality is the same information-gain summation step used in Theorem 3.3.
+The result follows by Cauchy-schwartz, which yields that
+RT ≤
+s
+2CvarTγΘ
+T,α
+log(1 + ασ−2) Φ∗
+T
+1 + s−1
+T,α
+
+.
+F.8
+Regret Monotonicity in g
+Recall that the dependence on g of our regret bound in Theorem 3.3 is emerged through
+κT,α,g := 1+Dg,νCνC1/g
+(g) +Cντ −1
+g
+"
+C(g)
+
+σ2
+α(T −1) + σ2
+g/2#
+,
+C(g) := 2g/2Γ((g + 1)/2)
+2√π
+.
+The following proposition makes such dependence more transparent:
+Proposition F.6 (Dependence on the improvement order). Fix cν > 0, α ∈(0, 1], and
+T > 1. Recall that C(g) = τg(0) = 2g/2Γ((g+1)/2)
+2√π
+, and
+Dg,ν =
+sup
+0≤z≤1/cν
+1/cν −z
+τg(z)1/g .
+Then Dg,νC1/g
+(g) is nonincreasing in g > 0 and diverges as g ↓0. In contrast,
+τ −1
+g
+"
+C(g)
+
+σ2
+α(T −1) + σ2
+g/2#
+is nondecreasing in g > 0 and diverges as g →∞.
+Proof. For g > 0, let Ug be a random variable with density pg(u) = ugϕ(u)
+C(g) , u > 0. Then
+U 2
+g ∼χ2
+g+1 and, for every z ≥0,
+τg(z)
+C(g)
+1/g
+=
+
+
+
+
+
+
+1 −z
+Ug
+
++
+
+
+
+
+
+Lg
+.
+54
+
+=== PAGE 55 ===
+For any 0 < g1 < g2, we have Ug2 ≥Ug1
+τg2(z)
+C(g2)
+1/g2
+=
+
+
+
+
+
+
+1 −z
+Ug2
+
++
+
+
+
+
+
+Lg2
+≥
+
+
+
+
+
+
+1 −z
+Ug1
+
++
+
+
+
+
+
+Lg2
+≥
+
+
+
+
+
+
+1 −z
+Ug1
+
++
+
+
+
+
+
+Lg1
+=
+τg1(z)
+C(g1)
+1/g1
+.
+Hence we have
+n
+τg(z)
+C(g)
+o1/g
+is nondecreasing in g for every fixed z ≥0. To prove divergence
+of Dg,νC1/g
+(g) as g ↓0, fix any z0 ∈(0, 1/cν), and we have
+τg(z0)
+C(g)
+→Φ(−z0)
+1/2
+= 2Φ(−z0) < 1.
+It follows that Dg,νC1/g
+(g) ≥
+1/cν−z0
+{τg(z0)/C(g)}1/g −→∞.
+To show divergence of the second claim: Use the integral form τg(z) =
+R ∞
+0 tgϕ(z +
+t) dt = ϕ(z)
+R ∞
+0 tge−zt−1
+2 t2dt and a Laplace approximation as z →∞, we obtain τg(z) =
+Γ(g + 1)
+√
+2π
+e−z2/2
+z g+1
+1 + O(z−2)
+
+. Let yT = C(g)rg/2 and r =
+σ2
+α(T −1) + σ2, and set −log yT =
+−log C(g) −g
+2 log r = −log C(g) + g
+2 log
+ α(T−1)+σ2
+σ2
+
+. Inverting the asymptotic yields
+τ −1
+g
+C(g)rg/2
+= Θ
+q
+g log
+ α(T−1)+σ2
+σ2
+
+= Θ
+p
+g log T
+
+.
+G
+Proof of Proposition 4.1
+Proof. Define the residual
+rs := ys −µs−1,1(xs) = εs −es.
+Then
+MSEt = 1
+t
+t
+X
+s=1
+ε2
+s + 1
+t
+t
+X
+s=1
+e2
+s −2
+t
+t
+X
+s=1
+εses.
+Let ds := ε2
+s −σ2.
+The sequence {ds} is a martingale-difference sequence and, by the
+conditional fourth-moment assumption,
+E[d2
+s | Fs−1] ≤2M4 + 2σ4.
+55
+
+=== PAGE 56 ===
+Martingale orthogonality therefore gives
+E
+
+
+ 
+1
+t
+t
+X
+s=1
+ds
+!2
+≤2M4 + 2σ4
+t
+−→0,
+so t−1 Pt
+s=1 ε2
+s
+p−→σ2. Likewise, es is Fs−1-measurable and bounded by E, so {εses} is a
+martingale-difference sequence with conditional second moment at most E2σ2. Hence
+1
+t
+t
+X
+s=1
+εses
+p−→0.
+Consequently,
+MSEt = σ2 + 1
+t
+t
+X
+s=1
+e2
+s + op(1).
+In case (i), MSEt
+p−→σ2; in case (ii), MSEt
+p−→σ2 + b2. Since bσ2
+t
+p−→σ2 and PVt
+p−→PV∞, the
+claimed limits follow from the continuous-mapping theorem applied to
+bαt = min
+
+
+
+s
+PVt + bσ2
+t
+PVt + MSEt
+, 1
+
+
+.
+In case (ii), the limiting ratio is strictly below one, so the truncation is asymptotically
+inactive.
+H
+Additional Simulation Results
+H.1
+Lower Noise Setting
+We repeat the same experiment as illustrated in Section 5.1 but with lower σ = 0.01
+Gaussian noise settings. All configurations of the 61 functions, choices of g ∈{0, 1, 2}, and
+choices of α ∈{tempered, 1} remain the same. The exact functional forms can be found
+in (Surjanovic and Bingham, 2013). Given this is the very low noise setting, we focus on
+best observed rather than regret as focused in the main text.
+The main empirical finding in this lower noise setting can be found in Table 5. In
+this lower noise setting, tempering the posterior can substantially improve Bayesian op-
+timization performance in less exploratory settings, particularly when g is small and the
+acquisition function tends to overexploit.
+For g = 0, our adaptive tempering approach yields a substantial and statistically sig-
+nificant improvement (p = 0.041): the tempered posterior wins 38 out of 61 cases, achieves
+a lower average rank, and exhibits much smaller raw and absolute margins. This behavior
+56
+
+=== PAGE 57 ===
+Table 5: Paired comparison of α ∈{1, hw} across 61 functions (seed-averaged) for each g.
+Lower Avg. rank is better; Avg. margin to best closer to 0 (less negative) is better. p-values
+from Wilcoxon paired signed-rank (one-sided, H1: the median of the paired difference is
+larger than 0 (tempereing is better)).
+α
+Wins Strict win rate Avg. rank ↓Avg. margin to best ↑Avg. norm. margin ↑
+Panel A: g = 0
+p = 0.041
+1.0
+23
+37.7%
+1.63
+−30.86
+−0.63
+Tempered
+38
+62.3%
+1.37
+−2.95
+−0.37
+Panel B: g = 1
+p = 0.097
+1.0
+28
+45.9%
+1.55
+−24.25
+−0.54
+Tempered
+33
+54.1%
+1.46
+−11.18
+−0.44
+Panel C: g = 2
+p = 0.932
+1.0
+39
+63.9%
+1.37
+−6.33
+−0.36
+Tempered
+22
+36.1%
+1.63
+−12.12
+−0.62
+Notes: Avg margin to best is
+1
+|F |
+P
+f∈F
+yf,a−maxa′ yf,a′
+(thus ≤0 and larger is better). Avg normalized
+margin (range) uses range normalization:
+1
+|F |
+P
+f
+yf,a−maxa′ yf,a′
+maxa′ yf,a′−mina′ yf,a′+ε ∈[−1, 0].
+not only echos our discussion of Theorem 3.3, but also aligns with our theoretical intu-
+ition: as probability of improvement is known to be overly exploitative (Garnett, 2023),
+tempering the posterior effectively encourages additional principled exploration and tends
+to yields better optimization results.
+Tempering also offers a modest advantage for the g = 1 expected improvement setting,
+leading to higher win rates and better average ranks. Although the effect is only marginally
+significant in our experimentation (p = 0.097), both the raw and normalized margin metrics
+are more stable under the tempered posterior.
+This indicates that in instances where
+the regular posterior outperforms tempering, its advantage tends to be relatively small
+compared to the cases where tempering wins.
+Notably, tempering the posterior significantly deteriorates the situation where g = 2
+based on Panel C of Table 5. A plausible explanation is that g = 2 already promotes
+aggressive exploration, and tempering further inflates posterior uncertainty, inducing ex-
+cessive exploration and thus degrading finite-sample performance. The overly exploration
+behavior can also lead to larger MSE, which induces stronger tempering effect of α based
+on the estimator in equation (8).
+H.2
+Detailed Table for high Noise Setting
+57
+
+=== PAGE 58 ===
+Table 6: Paired comparison of tempering schedule against the untempered baseline α = 1
+g
+α
+Strict Wins
+Strict win rate
+Avg. rank ↓
+Avg. norm. margin ↑
+Panel A: Gaussian noise
+0
+1.0
+25
+41.0%
+1.55
+−0.51
+Tempered
+31
+50.8%
+1.45
+−0.41
+1
+1.0
+17
+27.9%
+1.68
+−0.64
+Tempered
+39
+63.9%
+1.32
+−0.28
+2
+1.0
+28
+45.9%
+1.50
+−0.46
+Tempered
+28
+45.9%
+1.50
+−0.46
+Panel B: Gaussian-mixture noise
+0
+1.0
+25
+41.0%
+1.58
+−0.57
+Tempered
+35
+57.4%
+1.42
+−0.41
+1
+1.0
+22
+36.1%
+1.62
+−0.61
+Tempered
+37
+60.7%
+1.38
+−0.36
+2
+1.0
+24
+39.3%
+1.58
+−0.56
+Tempered
+34
+55.7%
+1.42
+−0.39
+Panel C: Heteroscedastic noise
+0
+1.0
+33
+54.1%
+1.43
+−0.41
+Tempered
+25
+41.0%
+1.57
+−0.54
+1
+1.0
+18
+29.5%
+1.65
+−0.59
+Tempered
+36
+59.0%
+1.35
+−0.30
+2
+1.0
+26
+42.6%
+1.54
+−0.51
+Tempered
+31
+50.8%
+1.46
+−0.43
+Panel D: Student-t noise
+0
+1.0
+26
+42.6%
+1.54
+−0.51
+Tempered
+31
+50.8%
+1.46
+−0.43
+1
+1.0
+31
+50.8%
+1.48
+−0.46
+Tempered
+28
+45.9%
+1.53
+−0.51
+2
+1.0
+27
+44.3%
+1.53
+−0.51
+Tempered
+31
+50.8%
+1.47
+−0.44
+Notes: Strict win rates needs not to sum to 100% because there exist exact ties. Lower Avg.
+rank is better. Avg. normalized margin is computed as
+mina′ Rf,a′−Rf,a
+maxa′ Rf,a′−mina′ Rf,a′+ε, so values are
+non-positive and larger values are better.
+58

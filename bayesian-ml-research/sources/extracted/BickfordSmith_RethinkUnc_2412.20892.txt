@@ -1,0 +1,1561 @@
+=== PAGE 1 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+Freddie Bickford Smith 1 Jannik Kossen 1 Eleanor Trollope 1
+Mark van der Wilk 1 Adam Foster 1 Tom Rainforth 1
+Abstract
+The ideas of aleatoric and epistemic uncertainty
+are widely used to reason about the probabilistic
+predictions of machine-learning models. We iden-
+tify incoherence in existing discussions of these
+ideas and suggest this stems from the aleatoric-
+epistemic view being insufficiently expressive to
+capture all the distinct quantities that researchers
+are interested in. To address this we present a
+decision-theoretic perspective that relates rigor-
+ous notions of uncertainty, predictive performance
+and statistical dispersion in data. This serves to
+support clearer thinking as the field moves for-
+ward. Additionally we provide insights into popu-
+lar information-theoretic quantities, showing they
+can be poor estimators of what they are often pur-
+ported to measure, while also explaining how they
+can still be useful in guiding data acquisition.
+1
+Introduction
+When making decisions under uncertainty, it can be useful
+to reason about where that uncertainty comes from (Osband
+et al, 2023; Wen et al, 2022). Researchers often aim to do
+this by referring to aleatoric (literal meaning: “relating to
+chance”) and epistemic (“relating to knowledge”) uncer-
+tainty, ideas with a long history in the study of probability
+(Hacking, 1975). Aleatoric uncertainty is typically associ-
+ated with statistical dispersion in data (sometimes thought
+of as noise), while epistemic is associated with a model’s in-
+ternal information state (H¨ullermeier & Waegeman, 2021).
+Concerningly given their scale of use, these ideas are not be-
+ing discussed coherently in the literature. The line between
+model-based predictions and data-generating processes is re-
+peatedly blurred (Amini et al, 2020; Ayhan & Berens, 2018;
+Immer et al, 2021; Kapoor et al, 2022; Smith & Gal, 2018;
+van Amersfoort et al, 2020). On top of this, tenuous as-
+1University of Oxford. Correspondence to Freddie Bickford
+Smith <fbickfordsmith@cs.ox.ac.uk>.
+Proceedings of the 42nd International Conference on Machine
+Learning, Vancouver, Canada. PMLR 267, 2025. Copyright 2025
+by the author(s).
+sumptions are made about how uncertainty will decompose
+on unseen data (Seeb¨ock et al, 2019; Wang & Aitchison,
+2021), and misleading connections are drawn between un-
+certainty and predictive accuracy (Orlando et al, 2019; Wang
+et al, 2019). Meanwhile distinct mathematical quantities
+are used to refer to notionally the same concepts: epistemic
+uncertainty, for example, has been variously defined us-
+ing density-based (Mukhoti et al, 2023; Postels et al, 2020),
+information-based (Gal et al, 2017) and variance-based (Gal,
+2016; Kendall & Gal, 2017; McAllister, 2016) quantities.
+We suggest this incoherence arises from the aleatoric-
+epistemic view being too simplistic in the context of ma-
+chine learning. Researchers are looking for concrete notions
+of a model’s predictive uncertainty and how that uncertainty
+might or might not change with more data (associated with a
+decomposition into irreducible and reducible components),
+but also related notions of predictive performance and data
+dispersion. The aleatoric-epistemic view cannot satisfy all
+these needs: many concepts stand to be defined, while the
+view fundamentally only has capacity for two concepts. Yet
+the current state of play is to nevertheless appeal to the
+aleatoric-epistemic view, with different researchers using it
+in different ways. A result of this conceptual overloading
+is to conflate quantities that ought to be recognised as dis-
+tinct. Far from just a matter of semantics, this is having a
+meaningful effect on the field’s progress: methods are being
+designed and evaluated based on shaky foundations.
+To establish a clearer perspective, we draw on powerful
+yet underappreciated ideas from decision theory (Dawid,
+1998; DeGroot, 1962; Neiswanger et al, 2022). Our starting
+point is a final decision of interest with an associated loss
+function. Given this, uncertainty in predictive beliefs can be
+formalised as the subjective expected loss of acting Bayes-
+optimally under those beliefs; this generalises quantities like
+variance and Shannon entropy. From there we show how
+reasoning about new data gives rise to a notion of expected
+uncertainty reduction, which we can use to identify a de-
+composition of uncertainty into irreducible and reducible
+components. Then we clarify the connection between uncer-
+tainty, predictive performance and data dispersion, linking
+to classic decompositions from statistics and information
+theory. Overall this provides a coherent synthesis of key
+quantities that researchers are interested in (Figure 1).
+1
+arXiv:2412.20892v3  [cs.LG]  18 Aug 2025
+
+=== PAGE 2 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+Decision problem
+ℓ: A × Z →R
+Training data
+y1:n ∼ptrain(y1:n|π)
+Predictive model
+pn(z) = p(z; y1:n)
+Bayes-optimal action
+a∗
+n = arg mina∈A Epn(z)[ℓ(a, z)]
+Predictive uncertainty
+h[pn(z)] = Epn(z)[ℓ(a∗
+n, z)]
+Expected uncertainty reduction
+EURtrue
+z
+(π, m) = h[pn(z)] −Eptrain(y+
+1:m|π)[h[pn+m(z)]]
+≈h[pn(z)] −Epn(y+
+1:m|π′)[h[qn+m(z)]]
+Uncertainty quantification
+Proper scoring rule
+s(pn, z) = ℓ(a∗
+n, z)
+Discrepancy function
+d(pn, peval) = Epeval(z)[s(pn, z)] −h[peval(z)]
+Model evaluation
+Learning
+Reasoning
+Figure 1
+Our decision-theoretic view coherently relates machine-learning concepts that have been conflated under the aleatoric-epistemic
+view. We consider taking an action, a ∈A, in light of imperfect knowledge of z ∈Z, with an action’s consequences measured by a loss
+function, ℓ(a, z). Since z is unknown, we use any available training data, y1:n, to build a predictive model, pn(z), with which we can
+reason over possible values of z and thus choose an action. Additionally we can use the model to quantify uncertainty and its reducibility
+with respect to new data, and we can evaluate the model using a ground-truth realisation of z or a reference distribution, peval(z).
+Bridging this generalised perspective back to how aleatoric
+and epistemic uncertainty have been discussed in past work,
+we provide new insights on BALD, a popular information-
+theoretic objective for data acquisition (Gal et al, 2017;
+Houlsby et al, 2011; Lindley, 1956). In particular we high-
+light that it should be seen not as a direct measure of long-
+run reducible predictive uncertainty, as has been suggested
+in the past, but instead as an estimator that can be highly
+inaccurate. Reconciling this with BALD’s practical utility,
+we suggest it is often better understood as approximately
+measuring short-run reductions in parameter uncertainty. It
+can therefore be useful, albeit still suboptimal in prediction-
+oriented settings (Bickford Smith et al, 2023; 2024).
+Our work thus serves to inform future work in two key ways.
+On the one hand it sheds light on the contradictions of the
+aleatoric-epistemic view and presents a coherent alternative
+perspective that allows clearer thinking about uncertainty in
+machine learning. On the other hand it provides more direct
+practical insights. It clarifies that what might have seemed
+like arbitrary choices for a decision-maker can instead be
+made by following well-defined logic: given some basic
+components and principles, it becomes clear how we should
+measure predictive uncertainty, predictive performance and
+data dispersion, and how we can identify good future train-
+ing data. It also highlights approximations that often have
+to be made in practice, revealing scope for suboptimal per-
+formance and therefore informing future methods research.
+2
+Background
+The broad motivation of the aleatoric-epistemic view is to
+distinguish between different sources of uncertainty. If a
+model’s prediction is uncertain, we might want to know
+whether that prediction is fundamentally uncertain for the
+given model class or instead due to a lack of data. This
+breakdown has clear utility in the context of seeking new
+data that will reduce predictive uncertainty (Bickford Smith
+et al, 2023; 2024; MacKay, 1992a;b). But it is also relevant
+elsewhere: in model selection, for example, we might want
+to quantify a model’s scope for improvement by forecasting
+how its predictions will change given more data (Barbieri
+& Berger, 2004; Fong & Holmes, 2020; Geisser & Eddy,
+1979; Kadane & Lazar, 2004; Laud & Ibrahim, 1995).
+Uncertainty that resolves in light of new data can be thought
+of as “epistemic” in the sense that data conveys knowledge.
+Intuitively the corresponding irreducible uncertainty seems
+to be determined by not only the model class but also, among
+other things, an “inherent” level of uncertainty associated
+with the data source at hand, which is often thought of in
+terms of randomness or chance, hence the word “aleatoric”.
+While the concepts of aleatoric and epistemic uncertainty
+had previously been used in machine learning, for example
+by Lawrence (2012) and Senge et al (2014), their popular-
+ity grew following work by Gal (2016), Gal et al (2017)
+and Kendall & Gal (2017). The most widely used math-
+ematical definitions of these ideas, which we will discuss
+in Section 4, are the information-theoretic quantities used
+by Gal et al (2017), building on earlier work on Bayesian
+experimental design (Lindley, 1956) and Bayesian active
+learning (Houlsby et al, 2011; MacKay, 1992a;b).
+A range of perspectives on aleatoric and epistemic uncer-
+tainty in machine learning have been put forward in recent
+years. These include a discussion of sources of uncertainty
+in machine learning (Gruber et al, 2023); a case against
+Shannon entropy as a measure of predictive uncertainty
+2
+
+=== PAGE 3 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+(Wimmer et al, 2023); proposals for alternative information
+quantities (Schweighofer et al, 2023a;b; 2025); and various
+other suggestions for how to define uncertainty, such as
+in terms of class-wise variance (Sale et al, 2023b; 2024b),
+credal sets (Hofman et al, 2024a; Sale et al, 2023a), dis-
+tances between probability distributions (Sale et al, 2024a),
+frequentist risk (Kotelevskii et al, 2022; 2025; Lahlou et al,
+2023) and proper scoring rules (Hofman et al, 2024b). As
+we will show, our replacement for the aleatoric-epistemic
+view unifies and explains many of these ideas.
+3
+Key concepts
+Our aim in this work is to formalise and link together quanti-
+ties that have been associated with the ideas of aleatoric and
+epistemic uncertainty in past work. In particular we look
+to identify a rigorous notion of predictive uncertainty and
+the extent to which it reduces as more data is observed, and
+also measures of predictive performance and statistical dis-
+persion in data. We start by highlighting some foundational
+concepts that will be used throughout our discussion.
+3.1
+Reasoning should start with the decision of interest
+We consider taking an action, a ∈A, under imperfect knowl-
+edge of a ground-truth variable, z ∈Z. Here z could for
+example be an output relating to a given input (if so, the in-
+put is left implicit in our notation) or a parameter in a model,
+and a could be a direct prediction of z, with A = Z for point
+prediction, or A = P(Z) for probabilistic prediction. We
+emphasise our choice to focus on this decision, in deliberate
+contrast with the more common starting point of learning a
+model from fixed data. We want a notion of predictive un-
+certainty that is grounded in actions and their consequences,
+and we need to reason about different possible datasets to
+rigorously think about reductions in uncertainty.
+3.2
+Actions induce losses that reflect preferences
+We assume we can measure the consequences of taking
+action a in light of a realisation of z using a loss (or neg-
+ative utility) function, ℓ: A × Z →R. In principle the
+specification of ℓfollows directly from having preferences
+that satisfy basic axioms of rationality (von Neumann &
+Morgenstern, 1947). In practice it can be hard to know what
+ℓshould be; options for dealing with this include using an
+intrinsic loss or a random loss (Robert, 1996; 2007).
+3.3
+Subjective expected loss enables decision-making
+Since ℓis a function of the unknown z, it cannot be used
+directly as an objective for selecting an action, a. A prin-
+cipled solution that we focus on here is to form subjective
+beliefs over possible values of z (conventionally this be-
+lief state would be a Bayesian prior or posterior), average
+over these to form an expected loss, then choose an action
+that minimises this subjective expected loss (Ramsey, 1926;
+Savage, 1951). Alternative decision-making approaches in-
+clude minimax, which involves minimising the worst-case
+frequentist risk (von Neumann, 1928; Wald, 1939; 1945).
+3.4
+Machine learning allows data-driven prediction
+Minimising subjective expected loss requires beliefs over z,
+and those beliefs can often be informed by some training
+data, y1:n ∼ptrain(y1:n|π), where π ∈Π is a policy that
+controls aspects of data generation. We want notions of
+uncertainty that reflect how we will actually learn from data,
+rather than assuming idealised updating that we cannot per-
+form in practice. We therefore define our predictive model,
+pn(z) = p(z; y1:n), to be the output of a generic machine-
+learning method applied to the training data (and the input
+of interest if there is one) for any given n, which lets us
+reason about actual changes in uncertainty as n varies.
+Conventional Bayesian inference—taking a generative
+model over possible data and conditioning on the observed
+data, giving pn(z) = p(z|y1:n)—is one possible updating
+method. Others include deep learning (LeCun et al, 2015),
+in-context learning (Brown et al, 2020) and non-Bayesian
+ensemble methods (Breiman, 2001). In some cases the pre-
+dictive distribution is defined as pn(z) = Epn(θ)[pn(z|θ)]
+where θ ∼pn(θ) = p(θ; y1:n) represents a set of stochastic
+model parameters that we average over at prediction time.
+Regardless of whether there are stochastic parameters, the
+updating scheme could be stochastic. To handle this we
+take the convention that updating stochasticity is implicitly
+absorbed into y1:n: we can consider our machine-learning
+method to be a deterministic mapping that takes a random-
+number seed as an auxiliary input along with data. Thus,
+while stochastic updating can be source of variability in how
+uncertainty reduces, this can be dealt with as part of the
+variability already present in what data we observe.
+3.5
+Bayes optimality is a subjective notion
+An action taken by minimising subjective expected loss
+under pn(z) is referred to as Bayes optimal (Murphy, 2022);
+if the action is an estimator of some quantity of interest
+then it is known as a Bayes estimator. The notion of Bayes
+optimality assumes our beliefs, pn(z), represent our best
+knowledge of z, and ℓreflects our preferences. It says
+nothing at all about how well our beliefs match reality, or
+about the actions we would take if we had different beliefs.
+Bayes-optimal actions can therefore be suboptimal as judged
+using realisations of z from somewhere other than pn(z),
+such as a system serving as a source of ground truth.
+3.6
+Predictions often do not match data generation
+The correspondence between our predictions, pn(z), and
+the data-generating process, ptrain(yi|π(y<i), y<i), can be
+3
+
+=== PAGE 4 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+“captures noise inherent in the
+observations”
+H[ptrain(y1:n|π)] or H[peval(z)]
+“cannot be reduced even if more
+data were to be collected”
+H[p∞(z)]
+Expected parameter-conditional
+predictive entropy
+Epn(θ)[H[pn(z|θ)]]
+“uncertainty in the model
+parameters”
+H[pn(θ)]
+“can be explained away given
+enough data”
+H[pn(z)] −H[p∞(z)]
+Expected information gain in
+the model parameters
+H[pn(z)] −Epn(θ)[H[pn(z|θ)]]
+Aleatoric uncertainty
+Epistemic uncertainty
+̸=
+̸=
+̸=
+̸=
+Figure 2
+A popular interpretation of aleatoric and epistemic uncertainty in machine learning attaches multiple mathematical quantities
+to each of the two concepts, rendering it incoherent and thus a likely source of conflations in the literature. Here we show quotations from
+Kendall & Gal (2017) expressed mathematically as information-theoretic quantities, along with an interpretation of Equation 1 due to Gal
+(2016) and Gal et al (2017). Some of the quantities shown can coincide in particular cases but in the general case they are distinct.
+weak. One basic reason for this is that they might be defined
+over different event spaces. We could for example have
+yi ̸∈Z: perhaps we want to predict a coin’s bias based on
+outcomes of coin tosses, or we want to predict a variable in
+one domain (eg, vision) based on data from another domain
+(eg, text). Even if that is not the case, pn(z) is a reflection
+of assumptions and design decisions based on incomplete
+knowledge (Box, 1976; Kleijn & van der Vaart, 2006), and
+there is no general guarantee that it will match reality.
+3.7
+Model evaluation relies on external grounding
+Because we expect pn(z) to be imperfect, we often want to
+assess it against a ground-truth realisation of z or a reference
+distribution, peval(z). Commonly this distribution—which
+could for example represent a computer program, a human
+expert or a physical sensor—is used as source of evaluation
+data for computing an estimator of frequentist risk (Berger,
+1985), such as the mean squared error. Notably peval(z)
+could itself be imperfect (Fluri et al, 2023), so designing
+and interpreting evaluations of this form requires care.
+4
+Assessing a popular view
+Having outlined intuitive descriptions of aleatoric and epis-
+temic uncertainty and their motivation in Section 2, we
+turn to how they have been formalised in machine learning.
+Aleatoric and epistemic uncertainty are often thought of as
+additive components of predictive uncertainty. A popular
+way to formalise this for models with stochastic parameters,
+θ, is to relate three information-theoretic quantities:
+EIGθ
+| {z }
+“epistemic”
+= H[pn(z)]
+|
+{z
+}
+“total”
+−Epn(θ)[H[pn(z|θ)]]
+|
+{z
+}
+“aleatoric”
+(1)
+where H denotes Shannon entropy and EIGθ, also known
+as the BALD score (Houlsby et al, 2011), is the expected
+information gain in θ from observing z. Gal (2016) stated
+the “total = aleatoric + epistemic” relationship and the cor-
+respondence between pn(z) and total uncertainty, while Gal
+et al (2017) made the explicit link to Equation 1, informed
+by Houlsby et al (2011). Kendall & Gal (2017) discussed the
+aleatoric-epistemic view in the context of computer vision.
+While that work successfully captured some of the intu-
+itions from Section 2, we highlight that it also overloaded
+the ideas of aleatoric and epistemic uncertainty with multi-
+ple meanings, introducing a number of spurious associations
+(Figure 2). The competing definitions of aleatoric uncer-
+tainty conflate H[p∞(z)], the entropy of pn(z) as n →∞
+(this depends on the data-generating process, as we will
+discuss in Section 5.2), with three separate quantities:
+(a) H[ptrain(y1:n|π)], the entropy in training-data gener-
+ation. Issue: p∞(z) represents subjective predictive
+beliefs that need not match ptrain(y1:n|π) (Section 3.6).
+(b) H[peval(z)], the entropy in evaluation-data generation.
+Issue: p∞(z) represents subjective predictive beliefs
+that need not match peval(z) (Sections 3.6 and 3.7).
+(c) Epn(θ)[H[pn(z|θ)]], the expected conditional predic-
+tive entropy. Issue: for finite n the expected conditional
+predictive entropy is only an estimator of H[p∞(z)],
+and it can be highly inaccurate (Section 5.5).
+Meanwhile the multiple definitions of epistemic uncertainty
+mix up H[pn(z)] −H[p∞(z)], the predictive-entropy reduc-
+tion from updating on infinite new data, with two quantities:
+(a) H[pn(θ)], the entropy of the model’s stochastic parame-
+ters. Issue: the mapping from parameters to predictions
+is typically not invertible, so H[pn(θ)] will not neces-
+sarily relate to the reduction in predictive entropy.
+(b) H[pn(z)] −Epn(θ)[H[pn(z|θ)]], the expected informa-
+tion gain in the model parameters. Issue: for finite n
+this EIG is only an estimator of H[pn(z)] −H[p∞(z)],
+and the estimation error can be large (Section 5.5).
+Other sources of confusion in this aleatoric-epistemic view
+include an incorrect association between a model’s subjec-
+tive uncertainty and frequentist measures of performance,
+4
+
+=== PAGE 5 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+such as classification accuracy (Figure 2 in Kendall & Gal
+(2017)), along with misleading implications about how a
+model’s uncertainty will behave with varying n (Figure 6.11-
+6.12 in Gal (2016) and Table 3 in Kendall & Gal (2017)) and
+varying distance from the training data (“Aleatoric uncer-
+tainty does not increase for out-of-data examples. . . whereas
+epistemic uncertainty does” in Kendall & Gal (2017)).
+5
+An alternative perspective
+We now present a coherent, general synthesis of key ideas
+used in existing discussions of aleatoric and epistemic uncer-
+tainty (Figure 1). We begin by reasoning about the subjec-
+tive expected loss of acting Bayes-optimally under a given
+belief state, which leads to a decision-grounded measure of
+predictive uncertainty. By thinking about how that uncer-
+tainty will change in light of new data, we then identify a
+notion of expected uncertainty reduction, which we use to
+define a decomposition of uncertainty into irreducible and
+reducible components, and which also has direct practical
+relevance. Then, shifting our focus to externally grounded
+evaluation, we highlight the distinction between uncertainty,
+predictive performance and data dispersion. Finally we re-
+turn to the BALD score discussed in Section 4, providing
+insights on its utility as a data-acquisition objective.
+5.1
+Predictive uncertainty can be derived from the
+final decision of interest and the associated loss
+We first deal with the question of how to measure predictive
+uncertainty, to which many different answers have been put
+forward (Sections 1 and 2). Revisiting past work, we show
+that minimising subjective expected loss (Ramsey, 1926;
+Savage, 1951) directly leads to a loss-grounded measure
+of uncertainty that reflects our preferences about model
+behaviour in the final decision of interest. We thus clarify
+that a decision-maker does not face an arbitrary choice over
+uncertainty measures: if they specify a loss function based
+on their preferences, a rigorous uncertainty measure follows.
+If pn(z) represents our beliefs over z then we can identify
+the Bayes-optimal action, a∗
+n, in our final decision of interest
+by minimising the expected loss under those beliefs:
+a∗
+n = arg mina∈A Epn(z)[ℓ(a, z)] .
+(2)
+Now we can reason about the loss we expect (under our be-
+lief state) to incur by taking this Bayes-optimal action. An
+important, underappreciated result is that this minimal ex-
+pected loss provides a way to measure uncertainty in pn(z)
+(Dawid, 1998; DeGroot, 1962; Neiswanger et al, 2022):
+h[pn(z)] = Epn(z)[ℓ(a∗
+n, z)] .
+A crucial implication of this is that any two decision-makers
+should not necessarily use the same uncertainty measure,
+depending on their decisions of interest and loss functions.
+One might use variance (Hastie et al, 2009) while the other
+uses entropy (Shannon, 1948), as Examples 1 and 2 show.
+Example 1 (Dawid, 1998) Point prediction with A = Z
+and ℓ(a, z) = (a −z)2 corresponds to measuring uncer-
+tainty in our beliefs, pn(z), using variance.
+Proof The optimal action is the mean of pn(z):
+a∗
+n = arg mina∈A Epn(z)
+
+(a −z)2
+= Epn(z)[z] .
+The subjective expected loss of taking this action is the
+variance of pn(z):
+h[pn(z)] = Epn(z)
+
+(Epn(z)[z] −z)2
+= Vpn(z)[z] .
+Example 2 (Dawid, 1998) Probabilistic prediction with
+A = P(Z) and ℓ(a, z) = −log a(z) corresponds to mea-
+suring uncertainty in our beliefs, pn(z), using entropy.
+Proof The optimal action is pn(z):
+a∗
+n = arg mina∈A −Epn(z)[log a(z)] = pn(z).
+The subjective expected loss of taking this action is the
+Shannon entropy of pn(z):
+h[pn(z)] = −Epn(z)[log pn(z)] = H[pn(z)] .
+5.2
+Decomposing predictive uncertainty requires
+accounting for the data-generating process
+Next, to formalise the popular idea of decomposing predic-
+tive uncertainty into irreducible and reducible components
+(Sections 2 and 4), we reason about how predictive uncer-
+tainty changes in light of new data. We show that, as long
+as we explicitly account for the data-gathering process, we
+can write down a notion of expected uncertainty reduction
+that is well defined for any method that maps from data to a
+predictive distribution (Section 3.4). From this we identify
+a rigorous irreducible-reducible decomposition.
+Characterising the reducibility of uncertainty initially seems
+as simple as considering new data, y
++
+1:m = y(n+1):(n+m),
+and measuring the corresponding uncertainty reduction,
+URz(y
++
+1:m) = h[pn(z)] −h[pn+m(z)] ,
+which we note could be negative. But this uncertainty reduc-
+tion depends on exactly what the new data is, and that in turn
+depends on the process by which the data is generated. We
+therefore need to explicitly account for the data-generating
+process to produce a well-defined notion of reducibility. Any
+stochasticity in model updating also has to be taken into ac-
+count, but this can be achieved by absorbing the updating
+stochasticity into the definition of y
++
+1:m (Section 3.4).
+5
+
+=== PAGE 6 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+Revisiting the data-generating process from Section 3.4, we
+define the distribution over y
++
+i to depend on decisions made
+by the data-acquisition policy, π, and on the previous data:
+ptrain(y
++
+1:m|π) =
+m
+Y
+i=1
+ptrain(y
++
+i |π(y<i), y<i).
+With this we can define the true expected uncertainty reduc-
+tion (EUR) in z under a given policy, π, as
+EURtrue
+z
+(π, m) = Eptrain(y+
+1:m|π)[URz(y
++
+1:m)] .
+(3)
+This allows us to shift from thinking about a specific re-
+alisation of data to the range of possible data that might
+be generated. Working from this EUR to an uncertainty
+decomposition, we consider the limit of m →∞:
+EURtrue
+z
+(π, ∞)
+|
+{z
+}
+reducible
+= h[pn(z)]
+|
+{z
+}
+total
+−Eptrain(y+
+1:∞|π)[h[p∞(z)]]
+|
+{z
+}
+irreducible
+.
+Thus we see that three components—a loss function, a
+machine-learning method mapping from data to a predictive
+distribution, and a data-acquisition policy—fully specify a
+rigorous measure of expected uncertainty reduction and an
+associated irreducible-reducible decomposition. This con-
+trasts with the decomposition in Equation 1, which requires
+stochastic model parameters and exact Bayesian updating.
+It is worth noting that in some restricted cases the depen-
+dency on the data-acquisition policy, π, of the infinite-data
+terms in this uncertainty decomposition can disappear. For
+example, if we are in a supervised-learning setting where
+the policy’s decisions concern which inputs to acquire labels
+for, and if we are using a well-specified Bayesian model and
+exact Bayesian updating, p∞(z) should be independent of π
+as long as π produces dense samples across the input space
+(Kleijn & van der Vaart, 2012). However, the requirements
+for this are very strict, with any model misspecification or
+error in belief updating reintroducing the dependency.
+5.3
+Practical estimation of expected uncertainty
+reduction relies on approximations
+Now we turn to estimating expected uncertainty reduction
+(EUR) in practice. The decomposition in Section 5.2 is
+well defined but the infinite-data quantities within it are
+typically not practically obtainable. While this might seem
+problematic, we suggest the takeaway should in fact be to
+deemphasise the decomposition in the context of real-world
+machine learning, where we do not have infinite data. There
+is more concrete value (eg, for data acquisition or model
+selection) in estimating the EUR in Equation 3 for finite m,
+which relies on some important practical approximations.
+Since we typically do not know the true data-generating
+process, ptrain(y
++
+1:m|π), a core approximation is to use a
+model over new data, pn(y
++
+1:m|π′), as a proxy. On top of
+this we might also need to approximate how our beliefs over
+z update when we obtain new data. In principle the EUR is
+defined with respect to whichever updating scheme we are
+using, but in practice the true update can be too expensive
+to perform within an expectation over new data. This can
+be addressed by using some qn+m(z) in place of pn+m(z).
+A common approach is to assume a Bayesian belief update
+given y
++
+1:m, even if the true update is not Bayesian (Bickford
+Smith et al, 2023; 2024; Gal et al, 2017; Kirsch et al, 2019;
+2023). It might be, for example, that we want to use a
+Bayesian model but cannot perform exact inference. If the
+true update is Bayesian and can be performed exactly then
+this assumption is of course not an approximation.
+Combining model-based data simulation with an approxi-
+mate updating scheme, we can estimate the true EUR using
+EURest
+z (π′, m) = h[pn(z)] −Epn(y+
+1:m|π′)[h[qn+m(z)]] .
+The accuracy of this estimator depends on the mismatch
+between pn(y
++
+1:m|π′) and ptrain(y
++
+1:m|π) as well as the mis-
+match between qn+m(z) and pn+m(z), both of which are
+likely to be greater for larger m. Estimation therefore re-
+quires careful tradeoffs to mitigate these mismatches.
+The practical relevance of this becomes clearer upon appre-
+ciating that the EUR estimator generalises a number of exist-
+ing data-acquisition objectives. Under the exact-Bayesian-
+updating assumption it is equivalent to what has variously
+been called the “expected value of [additional/sample] in-
+formation” (Bernardo & Smith, 1994; Raiffa & Schlaifer,
+1961), the “expected Hℓ,A-information gain” (Neiswanger
+et al, 2022) and the “expected decision utility gain” (Huang
+et al, 2024). From that objective we can then recover the
+expected information gain in z, which corresponds to the
+BALD score (Gal et al, 2017; Houlsby et al, 2011) if z = θ
+represents a set of stochastic model parameters, or the ex-
+pected predictive information gain (Bickford Smith et al,
+2023) if z = (x∗, y∗) represents a target input and its output.
+Notably EURest
+z (π′, m) is also closely related to the idea of
+the martingale posterior (Fong et al, 2023) as pn(y
++
+1:m|π′)
+and our updating scheme together imply a joint distribution
+from which a martingale posterior can be derived.
+5.4
+Model-based uncertainty should be used with care,
+and externally grounded evaluation is crucial
+Next we clarify the relationship between the predictive un-
+certainty we have discussed so far and quantities commonly
+associated with it (Sections 2 and 4): measures of predictive
+performance and data dispersion. We identify how a model
+could be used to estimate those quantities but emphasise the
+limitations of that approach, underlining the key role to be
+played by externally grounded evaluation (Section 3.7).
+We consider assessing a predictive distribution, pn(z), either
+using a single ground-truth value of z or using a reference
+6
+
+=== PAGE 7 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+−5
+0
+5
+x
+−1
+0
+1
+z
+Data, reference distribution
+and predictive distribution
+−5
+0
+5
+x
+0.0
+0.5
+1.0
+Value
+Uncertainty and evaluation
+with loss ℓ(a, z) = (a −z)2
+−5
+0
+5
+x
+0.0
+0.2
+Value
+Uncertainty and evaluation with
+loss ℓ(a, z) = max(0, z) · (a −z)2
+training data
+reference mean
+predictive mean
+predictive uncertainty
+data dispersion
+expected score
+Figure 3
+Model-based uncertainty, predictive performance and data dispersion are related but distinct quantities. Here we show a
+model’s predictive distribution over an output, z ∈R, corresponding to an input, x ∈R; we also show a reference distribution serving as
+a source of evaluation data. Using the model alone, we compute a measure of predictive uncertainty using a loss function, ℓ(a, z), where
+a is an action. This differs from the data dispersion, which describes the reference distribution. Connecting the two distributions, the
+expected score (lower is better) measures the predictive performance of the model as judged using data from the reference distribution.
+distribution over z. If we have a single z, we can evaluate
+pn(z) using a proper scoring rule (Savage, 1971) of the form
+s(pn, z) = ℓ(a∗
+n, z)
+where a∗
+n is defined as in Equation 2 (Dawid, 1998). This
+scoring rule measures the loss incurred by the Bayes-optimal
+action under pn(z) when the ground truth is z.
+If we instead have a reference distribution, peval(z), we can
+evaluate pn(z) using a discrepancy function (Dawid, 1998):
+d(pn, peval) = Epeval(z)[ℓ(a∗
+n, z) −ℓ(a∗
+eval, z)]
+(4)
+= Epeval(z)[s(pn, z)]
+|
+{z
+}
+expected score
+−h[peval(z)]
+|
+{z
+}
+data dispersion
+(5)
+where a∗
+eval is defined analogously to a∗
+n but with peval(z)
+as the predictive distribution. Equation 4 highlights that
+the discrepancy is the expected excess loss from acting
+based on pn(z) rather than peval(z) when peval(z) repre-
+sents the ground truth, which is linked to the idea of regret
+(Szepesv´ari, 2010). Equation 5 shows that the discrepancy
+also corresponds to the expected score of pn(z), which mea-
+sures predictive performance (lower is better), minus the
+uncertainty measure from Section 5.1 applied to peval(z),
+which measures the statistical dispersion in evaluation data
+drawn from the reference distribution. This relationship gen-
+eralises classic decompositions from statistics (Rice, 2007)
+and information theory (Cover & Thomas, 2005), as shown
+in Examples 3 and 4. Notably the expected score can be
+seen as a form of frequentist risk for an “outer” decision
+problem; another form also averages over the training data.
+Because past work has sometimes drawn connections be-
+tween model-based uncertainty, predictive performance and
+data dispersion, we now explain how such connections can
+come about and why in the general case they should not be
+taken to hold. In particular, if we assume a specific model
+setup and estimation loss then we can derive Bayes estima-
+tors that generalise the marginal predictive entropy and the
+expected conditional predictive entropy in Equation 1, but
+these assumptions will typically not apply and, even if they
+do apply, the estimators can be highly inaccurate.
+Proposition 1 (Berger, 1985) Let F be a quantity of interest,
+and let f(θ) represent subjective beliefs over F, derived
+from a pushforward of a distribution on model parameters
+θ ∼pn(θ). Under a quadratic estimation loss, ℓη(η, θ) =
+(η −f(θ))2, the Bayes estimator of F is η∗= Epn(θ)[f(θ)].
+Proposition 2 Assume pn(z) = Epn(θ)[pn(z|θ)] is a model
+intended to directly approximate peval(z). Then the model’s
+predictive uncertainty, h[pn(z)], is a Bayes estimator of
+Epeval(z)[s(pn, z)], the expected loss from acting Bayes-
+optimally under pn(z) when z is in fact drawn from peval(z).
+Proof Applying Proposition 1 with F = Epeval(z)[s(pn, z)]
+and f(θ) = Epn(z|θ)[s(pn, z)] gives η∗= h[pn(z)].
+Proposition 3 Assume the same model as in Proposi-
+tion 2. Then the expected conditional predictive uncertainty,
+Epn(θ)[h[pn(z|θ)]], is a Bayes estimator of h[peval(z)], the
+dispersion in data drawn from a reference distribution.
+Proof Applying Proposition 1 with F = h[peval(z)] and
+f(θ) = h[pn(z|θ)] gives η∗= Epn(θ)[h[pn(z|θ)]].
+Three things are important to note in regard to Propositions 2
+and 3. First, while they both suppose that pn(z) is designed
+to directly approximate peval(z), this need not always be
+the case. Because peval(z) might itself be imperfect, our
+evaluation might just be serving to provide a rough signal of
+the model’s predictive performance (Section 3.7). Second,
+they both assume a quadratic estimation loss, which might
+not reflect our preferences. An alternative loss would result
+in different Bayes estimators. For example, an absolute
+loss would lead us to use medians rather than expectations
+(Berger, 1985). Third, they present estimators that are de-
+rived from subjective models and that, as a result, have no
+accuracy guarantee in the general case (Section 3.5).
+We therefore stress that model-based uncertainty should
+be considered separate from predictive performance and
+data dispersion, as shown in Figure 3 (see Appendix C
+for details). Uncertainty alone is not a reliable indicator
+of whether we can trust a model. Some kind of external
+grounding is crucial for well-informed practical deployment.
+7
+
+=== PAGE 8 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+100
+101
+102
+103
+Number of examples, n
+0.000
+0.001
+0.002
+Squared error (nats2)
+EIG errors for discrete data
+εz
+εθ
+10
+20
+30
+40
+50
+Random-number seed
+0.3
+0.4
+0.5
+0.6
+pn(z = 1)
+Predictive distributions for discrete data
+n = 100
+n = 101
+n = 102
+n = 103
+n = ∞
+100
+101
+102
+103
+Number of examples, n
+0.0
+0.2
+0.4
+0.6
+Squared error (nats2)
+EIG errors for continuous data
+εz
+εθ
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+Random-number seed
+0
+5
+z
+Predictive distributions for continuous data
+p100(z)
+p101(z)
+p102(z)
+p103(z)
+p∞(z)
+Figure 4
+BALD’s correspondence with infinite-step predictive information gain (a model’s long-run reduction in predictive entropy) can
+be weak, such that it is often better thought of as an estimator of a “true” one-step expected information gain in the model parameters.
+Here we show the behaviour of conjugate models trained on discrete (top) and continuous data (bottom). For n ∈(1, 10, 100, 1000) we
+computed two estimation errors: εz = (EIGθ −IGz(y+
+1:∞))2 and εθ = (EIGθ −EIGtrue
+θ
+)2. We show these errors (left; mean over
+50 random-number seeds) along with the evolution of the predictive distribution (right). Both estimation errors are due to inaccurately
+simulating future data, an issue that resolves as n increases and the predictive distribution converges to the data-generating process.
+5.5
+Popular information-theoretic quantities are best
+understood as imperfect estimators
+Finally we return to the information-theoretic quantities in
+Equation 1, which have been central to many existing dis-
+cussions of aleatoric and epistemic uncertainty. Principally
+we highlight that BALD (that is, EIGθ, the expected in-
+formation gain in a set of stochastic model parameters, θ)
+can be understood as an estimator of two separate unknown
+quantities: the infinite-step information gain in the model
+predictions and a “true” one-step expected information gain
+in the model parameters. We also suggest the relative mag-
+nitudes of the two corresponding estimation errors might
+help explain BALD’s utility as a data-acquisition objective.
+First we show that, under assumptions on the data and model
+that result in convergence to a single setting of θ (Doob,
+1949; Freedman, 1963; 1965), BALD can be understood as
+an estimator of the infinite-step predictive information gain,
+IGz(y
++
+1:∞) = H[pn(z)] −H[pn(z|y
++
+1:∞)] ,
+measuring the reduction in the model’s predictive entropy
+from a Bayesian update on infinite new data, y
++
+1:∞.
+Proposition 4 Let y
++
+1:m and pn(y|θ)pn(z|θ)pn(θ) be a com-
+bination of data sequence and generative model that yield
+pn(θ|y
++
+1:m) →δθ∞(θ) as m →∞. Then the expected con-
+ditional predictive entropy, Epn(θ)[H[pn(z|θ)]], is a Bayes
+estimator of H[pn(z|y
++
+1:∞)], the marginal predictive entropy
+after a Bayesian update on infinite new data, y
++
+1:∞.
+Proposition 5 Assume the data and model from Proposi-
+tion 4. Then the expected information gain in the model
+parameters, EIGθ, from observing z is a Bayes estimator
+of the infinite-step predictive information gain, IGz(y
++
+1:∞).
+In Figure 4 we demonstrate that the approximation EIGθ ≈
+IGz(y
++
+1:∞) from Proposition 5 can be coarse. These results
+were produced with extremely simple setups within which
+we can perform exact inference and we are sure to recover
+the true data-generating process in the limit of infinite data
+(see Appendix C for details). We therefore know that the
+estimation error is due to a failure of the model to accurately
+simulate future data, which in turn is due to n being finite.
+This behaviour appears to align with existing results (with
+the caveat that past studies did not match the assumptions
+of Propositions 4 and 5). Figure 2 in Bickford Smith et al
+(2024) and Figure 5 in Wimmer et al (2023) show small-n es-
+timates of EIGθ that differ substantially from the changes in
+predictive entropy that actually occurred in practice. Those
+results even suggest it would have been more accurate to
+assume IGz(y
++
+1:∞) = H[pn(z)], with H[pn(z|y
++
+1:∞)] = 0,
+than to estimate it using EIGθ. Meanwhile Mucs´anyi et al
+(2024) and Valdenegro-Toro & Saromo-Mori (2022) em-
+phasised the “entanglement” of aleatoric- and epistemic-
+uncertainty estimators, which can be understood as the esti-
+mators themselves having an “epistemic” component—or,
+in our terminology, being inaccurate finite-data estimators.
+This raises the question of why BALD has proven practi-
+cally useful as a data-acquisition objective in active learning
+(Gal et al, 2017; Houlsby et al, 2011; Osband et al, 2023). If
+our intuition is that BALD’s utility stems from its correspon-
+dence with infinite-step predictive information gain (that is,
+a long-run reduction in a model’s predictive entropy) and
+8
+
+=== PAGE 9 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+0
+100
+200
+300
+Number of labels
+0.5
+1.0
+Test neg. log likelihood
+Curated MNIST
+random
+entropy
+BALD
+0
+500
+1000
+Number of labels
+0.5
+1.0
+1.5
+Coarse ImageNet
+Figure 5
+BALD outperforms predictive entropy as a data-
+acquisition objective in active learning, even though BALD tends
+to be a worse estimator of long-run predictive information gain in
+the setups studied. These results were produced using experimen-
+tal setups described in Bickford Smith et al (2023; 2024).
+we consider setups in which the current predictive entropy
+is a better estimator than BALD, then we would expect
+that using the predictive entropy as a data-acquisition objec-
+tive would lead to better predictive performance in active
+learning. Yet this is not what we see in practice (Figure 5).
+We suggest another perspective on BALD might address
+this question. In particular it can be understood (given as-
+sumptions on the data and model) as an estimator of the true
+one-step expected information gain in the model parameters,
+EIGtrue
+θ
+= H[pn(θ)] −Eptrain(z)[H[pn(θ|z)]] ,
+where the expectation is over observations from the true
+data-generating process, not model-simulated observations.
+Proposition 6 Let z = yn+1. Assume y1:n are independent
+and identically distributed, with yi ∼ptrain(y), and assume
+pn(z) = Epn(θ)[pn(z|θ)] is a model intended to directly
+approximate ptrain(z). Then the expected information gain
+in the model parameters, EIGθ, from observing z is a Bayes
+estimator of the true one-step expected information gain,
+EIGtrue
+θ
+, where the expectation is with respect to ptrain(z).
+Returning to the same experimental setup as before, we find
+(Figure 4) that the approximation EIGθ ≈EIGtrue
+θ
+is more
+accurate than EIGθ ≈IGz(y
++
+1:∞). In other words, BALD
+more closely tracks short-run changes in parameter uncer-
+tainty than it does long-run changes in predictive uncertainty.
+We do not claim this is a general result that will hold in all
+settings, but it is consistent with BALD being useful as a
+data-acquisition objective. The data-acquisition horizons in
+active learning are typically very short, so it is the short-run
+notion of information gain that matters, not the asymptotic
+notion. And while targeting predictions rather than parame-
+ters can be even more effective (Bickford Smith et al, 2023;
+2024), maximising short-run parameter information gain is
+still often preferable over random acquisition.
+One takeaway here is that information-theoretic quantities
+should not be confused with the quantities they estimate.
+Another is that expected information gain in a variable of
+interest is a well-motivated objective for data acquisition,
+assuming the action of interest is a probabilistic prediction
+of z and we use a negative-log-likelihood loss function
+(Example 2), but it also crucially depends on the model’s
+ability to simulate future data, and it assumes a Bayesian
+update that might not match the true update (Section 5.3).
+6
+Conclusion
+We have argued that the aleatoric-epistemic view on uncer-
+tainty does not serve machine-learning researchers’ needs:
+its lack of expressive capacity has led to conceptual over-
+loading and confusion. To address this we have presented a
+decision-theoretic view that unifies many concepts of inter-
+est to researchers. This provides clarity on five key points:
+(a) Measures of predictive uncertainty need not be an arbi-
+trary choice but can instead be derived from a decision
+of interest with an associated loss function.
+(b) If we explicitly account for how training data is gener-
+ated, we can identify a decomposition of uncertainty
+into reducible and irreducible components for any
+method that maps from data to a predictive distribution.
+(c) In practice we can typically only produce an approx-
+imate notion of expected uncertainty reduction that
+relies on a proxy for the true data-generating process
+and possibly also an approximation of model updating.
+(d) Predictive uncertainty should be assumed to be sepa-
+rate from measures of predictive performance and data
+dispersion, and externally grounded evaluation is there-
+fore key for building trust in a model’s predictions.
+(e) BALD does not directly measure long-run reducible
+predictive uncertainty but rather estimates it, and the
+associated estimation error can be large.
+We believe our decision-theoretic view should be used in
+place of the predominant aleatoric-epistemic view as the
+field moves forward. Our hope is that it will support more
+productive discourse and methodological development.
+We also urge care in using uncertainty and related quantities
+in practice. A crucial recurring point in this work is that true
+quantities of interest almost always have to be approximated
+in the real world. Ignoring approximation errors can lead to
+dangerous assumptions and ineffective methods.
+Finally we suggest that future methods research should be
+guided by practical utility in concrete decision problems,
+such as data acquisition and model selection, rather than
+more abstract notions of approximation accuracy. Combined
+with stronger conceptual foundations, a renewed emphasis
+on real-world performance could accelerate progress in the
+use of probabilistic reasoning in machine learning.
+9
+
+=== PAGE 10 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+Impact statement
+This paper presents work whose goal is to advance the field
+of machine learning. There are many potential societal
+consequences of our work, none which we feel must be
+specifically highlighted here.
+Acknowledgements
+We thank Philip Dawid for sharing a technical report with
+us. We are also grateful to Andreas Kirsch, Mike Osborne
+and the anonymous reviewers of this paper for useful discus-
+sions and feedback. Freddie Bickford Smith is supported
+by the EPSRC Centre for Doctoral Training in Autonomous
+Intelligent Machines and Systems (EP/L015897/1). Tom
+Rainforth is supported by EPSRC grant EP/Y037200/1.
+References
+Amini, Schwarting, Soleimany, & Rus (2020). Deep ev-
+idential regression. Conference on Neural Information
+Processing Systems.
+Ayhan & Berens (2018). Test-time data augmentation for
+estimation of heteroscedastic aleatoric uncertainty in deep
+neural networks. Conference on Medical Imaging with
+Deep Learning.
+Barbieri & Berger (2004). Optimal predictive model selec-
+tion. Annals of Statistics.
+Berger (1985). Statistical Decision Theory and Bayesian
+Analysis. Springer.
+Bernardo & Smith (1994). Bayesian Theory. John Wiley
+and Sons.
+Bickford Smith, Foster, & Rainforth (2024). Making bet-
+ter use of unlabelled data in Bayesian active learning.
+International Conference on Artificial Intelligence and
+Statistics.
+Bickford Smith, Kirsch, Farquhar, Gal, Foster, & Rain-
+forth (2023). Prediction-oriented Bayesian active learn-
+ing. International Conference on Artificial Intelligence
+and Statistics.
+Box (1976). Science and statistics. Journal of the American
+Statistical Association.
+Breiman (2001). Random forests. Machine Learning.
+Brown, Mann, Ryder, Subbiah, Kaplan, Dhariwal, Nee-
+lakantan, Shyam, Sastry, Askell, Agarwal, Herbert-Voss,
+Krueger, Henighan, Child, Ramesh, Ziegler, Wu, Winter,
+Hesse, Chen, Sigler, Litwin, Gray, Chess, Clark, Berner,
+McCandlish, Radford, Sutskever, & Amodei (2020). Lan-
+guage models are few-shot learners. Conference on Neu-
+ral Information Processing Systems.
+Cover & Thomas (2005). Elements of Information Theory.
+John Wiley and Sons.
+Dawid (1998). Coherent measures of discrepancy, uncer-
+tainty and dependence, with applications to Bayesian pre-
+dictive experimental design. Technical report, University
+College London.
+DeGroot (1962). Uncertainty, information, and sequential
+experiments. Annals of Mathematical Statistics.
+Doob (1949). Application of the theory of martingales. Le
+Calcul des Probabilit´es et ses Applications.
+Fluri, Paleka, & Tram`er (2023). Evaluating superhuman
+models with consistency checks. arXiv.
+Fong & Holmes (2020). On the marginal likelihood and
+cross-validation. Biometrika.
+Fong, Holmes, & Walker (2023). Martingale posterior dis-
+tributions. Journal of the Royal Statistical Society: Series
+B (Statistical Methodology).
+Freedman (1963). On the asymptotic behavior of Bayes
+estimates in the discrete case. Annals of Mathematical
+Statistics.
+Freedman (1965). On the asymptotic behavior of Bayes
+estimates in the discrete case II. Annals of Mathematical
+Statistics.
+Gal (2016). Uncertainty in deep learning. PhD thesis,
+University of Cambridge.
+Gal, Islam, & Ghahramani (2017). Deep Bayesian active
+learning with image data. International Conference on
+Machine Learning.
+Geisser & Eddy (1979). A predictive approach to model
+selection. Journal of the American Statistical Association.
+Gruber, Schenk, Schierholz, Kreuter, & Kauermann (2023).
+Sources of uncertainty in machine learning—a statisti-
+cians’ view. arXiv.
+Hacking (1975). The Emergence of Probability. Cambridge
+University Press.
+Hastie, Tibshirani, Friedman, & Friedman (2009). The
+Elements of Statistical Learning. Springer.
+Hofman, Sale, & H¨ullermeier (2024a).
+Quantifying
+aleatoric and epistemic uncertainty: a credal approach.
+Workshop on “Structured Probabilistic Inference and
+Generative Modeling”, International Conference on Ma-
+chine Learning.
+10
+
+=== PAGE 11 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+Hofman, Sale, & H¨ullermeier (2024b).
+Quantifying
+aleatoric and epistemic uncertainty with proper scoring
+rules. arXiv.
+Houlsby, Husz´ar, Ghahramani, & Lengyel (2011). Bayesian
+active learning for classification and preference learning.
+arXiv.
+Huang, Guo, Acerbi, & Kaski (2024). Amortized Bayesian
+experimental design for decision-making. Conference on
+Neural Information Processing Systems.
+H¨ullermeier & Waegeman (2021). Aleatoric and epistemic
+uncertainty in machine learning: an introduction to con-
+cepts and methods. Machine Learning.
+Immer, Bauer, Fortuin, R¨atsch, & Khan (2021). Scalable
+marginal likelihood estimation for model selection in
+deep learning. International Conference on Machine
+Learning.
+Kadane & Lazar (2004). Methods and criteria for model
+selection. Journal of the American Statistical Association.
+Kapoor, Maddox, Izmailov, & Wilson (2022). On uncer-
+tainty, tempering, and data augmentation in Bayesian
+classification. Conference on Neural Information Pro-
+cessing Systems.
+Kendall & Gal (2017). What uncertainties do we need in
+Bayesian deep learning for computer vision? Conference
+on Neural Information Processing Systems.
+Kirsch,
+Farquhar,
+Atighehchian,
+Jesson,
+Branchaud-
+Charron, & Gal (2023). Stochastic batch acquisition:
+a simple baseline for deep active learning. Transactions
+on Machine Learning Research.
+Kirsch, van Amersfoort, & Gal (2019). BatchBALD: ef-
+ficient and diverse batch acquisition for deep Bayesian
+active learning. Conference on Neural Information Pro-
+cessing Systems.
+Kleijn & van der Vaart (2006). Misspecification in infinite-
+dimensional Bayesian statistics. Annals of Statistics.
+Kleijn & van der Vaart (2012). The Bernstein-von-Mises
+theorem under misspecification. Electronic Journal of
+Statistics.
+Kotelevskii, Artemenkov, Fedyanin, Noskov, Fishkov, Shel-
+manov, Vazhentsev, Petiushko, & Panov (2022). Nonpara-
+metric uncertainty quantification for single deterministic
+neural network. Conference on Neural Information Pro-
+cessing Systems.
+Kotelevskii, Kondratyev, Tak´aˇc, Moulines, & Panov (2025).
+From risk to uncertainty: generating predictive uncer-
+tainty measures via Bayesian estimation. International
+Conference on Learning Representations.
+Lahlou, Jain, Nekoei, Butoi, Bertin, Rector-Brooks, Ko-
+rablyov, & Bengio (2023). DEUP: direct epistemic un-
+certainty prediction. Transactions on Machine Learning
+Research.
+Laud & Ibrahim (1995). Predictive model selection. Journal
+of the Royal Statistical Society: Series B (Methodologi-
+cal).
+Lawrence
+(2012).
+What
+is
+machine
+learning?
+videolectures.net/mlss2012_lawrence_
+machine_learning.
+LeCun, Bengio, & Hinton (2015). Deep learning. Nature.
+Lindley (1956). On a measure of the information provided
+by an experiment. Annals of Mathematical Statistics.
+MacKay (1992a). The evidence framework applied to clas-
+sification networks. Neural Computation.
+MacKay (1992b). Information-based objective functions
+for active data selection. Neural Computation.
+McAllister (2016). Bayesian learning for data-efficient
+control. PhD thesis, University of Cambridge.
+Mucs´anyi, Kirchhof, & Oh (2024). Benchmarking uncer-
+tainty disentanglement: specialized uncertainties for spe-
+cialized tasks. Conference on Neural Information Pro-
+cessing Systems.
+Mukhoti, Kirsch, van Amersfoort, Torr, & Gal (2023). Deep
+deterministic uncertainty: a new simple baseline. Confer-
+ence on Computer Vision and Pattern Recognition.
+Murphy (2022). Probabilistic Machine Learning: An Intro-
+duction. MIT Press.
+Neiswanger, Yu, Zhao, Meng, & Ermon (2022). General-
+izing Bayesian optimization with decision-theoretic en-
+tropies. Conference on Neural Information Processing
+Systems.
+Orlando, Seeb¨ock, Bogunovi´c, Klimscha, Grechenig, Wald-
+stein, Gerendas, & Schmidt-Erfurth (2019). U2-net: a
+Bayesian U-net model with epistemic uncertainty feed-
+back for photoreceptor layer segmentation in pathologi-
+cal OCT scans. International Symposium on Biomedical
+Imaging.
+Osband, Wen, Asghari, Dwaracherla, Ibrahimi, Lu, & Van
+Roy (2023). Epistemic neural networks. Conference on
+Neural Information Processing Systems.
+Postels, Blum, Cadena, Siegwart, Van Gool, & Tombari
+(2020). Quantifying aleatoric and epistemic uncertainty
+using density estimation in latent space. arXiv.
+11
+
+=== PAGE 12 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+Raiffa & Schlaifer (1961). Applied Statistical Decision
+Theory. Division of Research, Harvard Business School.
+Ramsey (1926). Truth and probability. Studies in Subjective
+Probability.
+Rice (2007). Mathematical Statistics and Data Analysis.
+Thomson Brooks/Cole.
+Robert (1996). Intrinsic losses. Theory and Decision.
+Robert (2007). The Bayesian Choice. Springer.
+Sale, Bengs, Caprio, & H¨ullermeier (2024a). Second-order
+uncertainty quantification: a distance-based approach.
+International Conference on Machine Learning.
+Sale, Caprio, & H¨ullermeier (2023a). Is the volume of
+a credal set a good measure for epistemic uncertainty?
+Conference on Uncertainty in Artificial Intelligence.
+Sale, Hofman, L¨ohr, Wimmer, Nagler, & H¨ullermeier
+(2024b). Label-wise aleatoric and epistemic uncertainty
+quantification. Conference on Uncertainty in Artificial
+Intelligence.
+Sale, Hofman, Wimmer, H¨ullermeier, & Nagler (2023b).
+Second-order uncertainty quantification: variance-based
+measures. arXiv.
+Savage (1951). The theory of statistical decision. Journal
+of the American Statistical Association.
+Savage (1971). Elicitation of personal probabilities and
+expectations. Journal of the American Statistical Associ-
+ation.
+Schweighofer, Aichberger, Ielanskyi, & Hochreiter (2023a).
+Introducing an improved information-theoretic measure
+of predictive uncertainty. Workshop on “Mathematics
+of Modern Machine Learning”, Conference on Neural
+Information Processing Systems.
+Schweighofer, Aichberger, Ielanskyi, & Hochreiter (2025).
+On information-theoretic measures of predictive uncer-
+tainty. Conference on Uncertainty in Artificial Intelli-
+gence.
+Schweighofer, Aichberger, Ielanskyi, Klambauer, & Hochre-
+iter (2023b). Quantification of uncertainty with adversar-
+ial models. Conference on Neural Information Processing
+Systems.
+Seeb¨ock, Orlando, Schlegl, Waldstein, Bogunovi´c, Klim-
+scha, Langs, & Schmidt-Erfurth (2019). Exploiting epis-
+temic uncertainty of anatomy segmentation for anomaly
+detection in retinal OCT. Transactions on Medical Imag-
+ing.
+Senge, B¨osner, Dembczy´nski, Haasenritter, Hirsch, Donner-
+Banzhoff, & H¨ullermeier (2014). Reliable classification:
+learning classifiers that distinguish aleatoric and epis-
+temic uncertainty. Information Sciences.
+Shannon (1948). A mathematical theory of communication.
+The Bell System Technical Journal.
+Smith & Gal (2018). Understanding measures of uncer-
+tainty for adversarial example detection. Conference on
+Uncertainty in Artificial Intelligence.
+Szepesv´ari (2010). Algorithms for Reinforcement Learning.
+Morgan and Claypool.
+Valdenegro-Toro & Saromo-Mori (2022). A deeper look
+into aleatoric and epistemic uncertainty disentanglement.
+Workshop on “LatinX in CV Research”, Conference on
+Computer Vision and Pattern Recognition.
+van Amersfoort, Smith, Teh, & Gal (2020). Uncertainty es-
+timation using a single deep deterministic neural network.
+International Conference on Machine Learning.
+von Neumann (1928). Zur Theorie der Gesellschaftsspiele.
+Mathematische Annalen.
+von Neumann & Morgenstern (1947). Theory of Games and
+Economic Behavior. Princeton University Press.
+Wald (1939). Contributions to the theory of statistical esti-
+mation and testing hypotheses. Annals of Mathematical
+Statistics.
+Wald (1945). Statistical decision functions which minimize
+the maximum risk. Annals of Mathematics.
+Wang & Aitchison (2021). Bayesian OOD detection with
+aleatoric uncertainty and outlier exposure. arXiv.
+Wang, Li, Aertsen, Deprest, Ourselin, & Vercauteren (2019).
+Aleatoric uncertainty estimation with test-time augmenta-
+tion for medical image segmentation with convolutional
+neural networks. Neurocomputing.
+Wen, Osband, Qin, Lu, Ibrahimi, Dwaracherla, Asghari,
+& Van Roy (2022). From predictions to decisions: the
+importance of joint predictive distributions. arXiv.
+Wimmer, Sale, Hofman, Bischl, & H¨ullermeier (2023).
+Quantifying aleatoric and epistemic uncertainty in ma-
+chine learning: are conditional entropy and mutual in-
+formation appropriate measures? Conference on Uncer-
+tainty in Artificial Intelligence.
+12
+
+=== PAGE 13 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+A
+Examples
+Example 3 Evaluating pn(z) against a reference distribution, peval(z), with A = Z and ℓ(a, z) = (a −z)2 corresponds to
+measuring the predictive performance of pn(z) using mean squared error, measuring the discrepancy between pn(z) and
+peval(z) using squared bias and measuring dispersion in peval(z) using variance.
+Proof Starting from Equation 4 with optimal actions a∗
+n = Epn(z)[z] = µn and a∗
+eval = Epeval(z)[z] = µeval from
+Example 1, the discrepancy between pn(z) and peval(z) is
+d(pn, peval) = Epeval(z)
+
+(µn −z)2 −(µeval −z)2
+= (µn −µeval)2.
+Now starting from Equation 5, it can also be written as
+d(pn, peval) = Epeval(z)
+
+(µn −z)2
+−Vpeval(z)[z] .
+Equating these two expressions for the discrepancy leads to a standard bias-variance decomposition:
+Epeval(z)
+
+(µn −z)2
+|
+{z
+}
+mean squared error
+= (µn −µeval)2
+|
+{z
+}
+squared bias
++ Vpeval(z)[z]
+|
+{z
+}
+variance
+where the mean squared error measures predictive performance and the variance measures data dispersion.
+Example 4 Evaluating pn(z) against a reference distribution, peval(z), with A = P(Z) and ℓ(a, z) = −log a(z)
+corresponds to measuring the predictive performance of pn(z) using cross entropy, measuring discrepancy between pn(z)
+and peval(z) using Kullback-Leibler divergence and measuring dispersion in peval(z) using Shannon entropy.
+Proof Starting from Equation 4 with optimal actions a∗
+n = pn(z) and a∗
+eval = peval(z) (Example 2), the discrepancy
+between pn(z) and peval(z) is
+d(pn, peval) = Epeval(z)[−log pn(z) + log peval(z)] = KL[peval(z) ∥pn(z)] .
+Now starting from Equation 5, it can also be written as
+d(pn, peval) = −Epeval(z)[log pn(z)] −H[peval(z)] = H[peval(z) ∥pn(z)] −H[peval(z)] .
+Equating these two expressions for the discrepancy leads to a standard information-theoretic decomposition:
+H[peval(z) ∥pn(z)]
+|
+{z
+}
+cross entropy
+= KL[peval(z) ∥pn(z)]
+|
+{z
+}
+KL divergence
++ H[peval(z)]
+|
+{z
+}
+entropy
+where the cross entropy measures predictive performance and the entropy measures data dispersion.
+13
+
+=== PAGE 14 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+B
+Proofs of Propositions 4 to 6
+Proposition 4 Let y
++
+1:m and pn(y|θ)pn(z|θ)pn(θ) be a combination of data sequence and generative model that yield
+pn(θ|y
++
+1:m) →δθ∞(θ) as m →∞. Then the expected conditional predictive entropy, Epn(θ)[H[pn(z|θ)]], is a Bayes
+estimator of H[pn(z|y
++
+1:∞)], the marginal predictive entropy after a Bayesian update on infinite new data, y
++
+1:∞.
+Proof Since y
++
+1:∞recovers a single setting of θ, reasoning about θ is equivalent to reasoning about y
++
+1:∞, following
+the argument presented in Fong et al (2023). This allows us to apply Proposition 1 with F = H[pn(z|y
++
+1:∞)] and
+f(θ) = H[pn(z|θ)], which gives η∗= Epn(θ)[H[pn(z|θ)]].
+Proposition 5 Assume the data and model from Proposition 4. Then the expected information gain in the model parameters,
+EIGθ, from observing z is a Bayes estimator of the infinite-step predictive information gain, IGz(y
++
+1:∞).
+Proof The information gain to be estimated, IGz(y
++
+1:∞), is defined as the reduction in the model’s predictive entropy from
+a Bayesian update on infinite new data, y
++
+1:∞:
+IGz(y
++
+1:∞) = H[pn(z)] −H[pn(z|y
++
+1:∞)] .
+Combining the known H[pn(z)] with the Bayes estimator of H[pn(z|y
++
+1:∞)] from Proposition 4 gives
+EIGθ = H[pn(z)] −Epn(θ)[H[pn(z|θ)]]
+as a Bayes estimator of IGz(y
++
+1:∞).
+Proposition 6 Let z = yn+1. Assume y1:n are independent and identically distributed, with yi ∼ptrain(y), and assume
+pn(z) = Epn(θ)[pn(z|θ)] is a model intended to directly approximate ptrain(z). Then the expected information gain in the
+model parameters, EIGθ, from observing z is a Bayes estimator of the true one-step expected information gain, EIGtrue
+θ
+,
+where the expectation is with respect to ptrain(z).
+Proof The expected information gain to be estimated, EIGtrue
+θ
+, is defined as the reduction in the model’s parameter entropy
+from a Bayesian update on new data, z, where z is drawn from ptrain(z):
+EIGtrue
+θ
+= H[pn(θ)] −Eptrain(z)[H[pn(θ|z)]] .
+The second term here can be estimated by applying Proposition 1 with F = Eptrain(z)[H[pn(θ|z1:m)]] and f(θ) =
+Epn(z|θ)[H[pn(θ|z)]]. The Bayes estimator that results from this, η∗= Epn(z)[H[pn(θ|z)]], can be combined with the
+known current entropy, H[pn(θ)], to produce
+EIGθ = H[pn(θ)] −Epn(z)[H[pn(θ|z)]]
+as a Bayes estimator of EIGtrue
+θ
+.
+14
+
+=== PAGE 15 ===
+Rethinking Aleatoric and Epistemic Uncertainty
+C
+Implementation details
+Code to generate Figures 3 and 4 is available at github.com/fbickfordsmith/rethinking-aleatoric-epistemic.
+C.1
+Figure 3
+We consider predicting an output, z ∈R, corresponding to an input, x ∈R. The training data, y1:n, comprises n = 2
+input-label pairs: y1 = (−2, tanh(−2)) and y2 = (2, tanh(2)). We use this to compute a Gaussian-process predictive
+posterior, pn(z|x) = p(z|x, y1:n), based on a generative model comprising a Gaussian likelihood function, p(z|x, θ) =
+Normal(z|θ(x), σ2), where σ = 0.1, and a Gaussian-process prior, θ ∼GP(0, k), where k(x, x′) = exp(−(x −x′)2/2).
+We compare this with a reference distribution, peval(z|x) = Normal(y| tanh(x), σ2). Using pn(z|x) and peval(z|x), we
+compute three quantities for x ∈[−8, 8]: the predictive uncertainty, h[pn(z|x)]; the data dispersion, h[peval(z|x)]; and the
+expected score, Epeval(z|x)[s(pn, z)]. We do this for two loss functions: ℓ(a, z) = (a−z)2 and ℓ(a, z) = max(0, z)·(a−z)2.
+C.2
+Figure 4
+We consider two cases of predicting z = yn+1: a discrete case and a continuous case. In the discrete case we have y ∈{0, 1},
+data generated from ptrain(y) = Bernoulli(y|η = 0.5), and the Bayesian generative model is
+p(y, η|α, β) = p(y|η)p(η|α, β)
+p(y|η) = Bernoulli(y|η)
+p(η|α, β) = Beta(η|α, β).
+In the continuous case we have y ∈R, data generated from ptrain(y) = Normal(y|µ = 1, σ2 = 1), and the Bayesian
+generative model is
+p(y, µ, λ|α, β, κ, m) = p(y|µ, λ)p(µ|m, κ, λ)p(λ|α, β)
+p(y|µ, λ) = Normal(y|µ, λ−1)
+p(µ|m, κ, λ) = Normal(µ|m, (κλ)−1)
+p(λ|α, β) = Gamma(λ|α, β).
+In both cases we can compute exact Bayesian posteriors (Murphy, 2022), and there is some n for which pn(z) =
+ptrain(z) (Doob, 1949; Freedman, 1963; 1965). For each case we sample four datasets, y1:n, with yi ∼ptrain(y) and
+n ∈(1, 10, 100, 1000). On each dataset we compute the Bayesian parameter posterior, pn(θ) = p(θ|y1:n), where θ = (α, β)
+or θ = (α, β, κ, m), and then compute two quadratic estimation errors. The first is the error from approximating the “true”
+expected information gain in θ with the standard, model-based expected information gain in θ:
+√εθ = EIGθ −EIGtrue
+θ
+= (H[pn(θ)] −Epn(z)[H[pn(θ|z)]]) −(H[pn(θ)] −Eptrain(z)[H[pn(θ|z)]])
+= Eptrain(z)[H[pn(θ|z)]] −Epn(z)[H[pn(θ|z)]] .
+The second is the error from approximating the infinite-step information gain in z with the expected information gain in θ:
+√εz = EIGθ −IGz(y
++
+1:∞)
+= (H[pn(z)] −Epn(θ)[H[pn(z|θ)]]) −(H[pn(z)] −H[ptrain(z)])
+= H[ptrain(z)] −Epn(θ)[H[pn(z|θ)]] .
+We average over 50 repeats with different random-number seeds.
+15

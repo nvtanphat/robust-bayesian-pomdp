@@ -1,0 +1,4751 @@
+=== PAGE 1 ===
+Amortised and provably-robust simulation-based inference
+Ayush Bharti1,∗Charita Dellaporta2,∗
+Yuga Hikida1
+François-Xavier Briol2
+1Department of Computer Science, Aalto University, Finland
+2Department of Statistical Science, University College London, UK
+Corresponding author: ayush.bharti@aalto.fi
+Abstract
+Complex simulator-based models are now routinely used to perform inference across the
+sciences and engineering, but existing inference methods are often unable to account for
+outliers and other extreme values in data which occur due to faulty measurement instruments
+or human error. In this paper, we introduce a novel approach to simulation-based inference
+grounded in generalised Bayesian inference and a neural approximation of a weighted score-
+matching loss. This leads to a method that is both amortised and provably robust to outliers,
+a combination not achieved by existing approaches. Furthermore, through a carefully chosen
+conditional density model, we demonstrate that inference can be further simplified and
+performed without the need for Markov chain Monte Carlo sampling, thereby offering
+significant computational advantages, with complexity that is only a small fraction of that of
+current state-of-the-art approaches.
+1
+Introduction
+Simulation-based inference (SBI, Cranmer et al. (2020)) has emerged as a powerful framework
+for addressing complex Bayesian inference problems where likelihood functions are intractable
+but simulation is feasible. Its flexibility and scalability have led to widespread adoption in
+domains such as particle physics (Brehmer, 2021), epidemiology (Kypraios et al., 2017), wireless
+communications (Bharti et al., 2022a), and cosmology (Alsing et al., 2018; Jeffrey et al., 2021).
+In particular, recent advances have focused on conditional density estimation, often enabling
+amortised inference where a model trained once can be reused for multiple observations (Zammit-
+Mangion et al., 2025).
+Despite these successes, a major challenge remains: SBI methods often lack robustness to
+model misspecification (Cannon et al., 2022; Nott et al., 2024; Kelly et al., 2025), which can
+arise from corrupted or incomplete data, outliers, or inadequacies in the simulator. The recent
+review of Martin et al. (2024) identifies misspecification as one of the most urgent open problems
+in Bayesian computation, while Hermans et al. (2022) caution that over-confident posteriors, an
+issue amplified by misspecification, are at risk of precipitating a broader crisis of trust in SBI.
+Such is the current interest in this open challenge that Dellaporta et al. (2022) were awarded
+the Best Paper Award at AISTATS 2022 for making concrete progress toward its resolution.
+Unfortunately, whilst various approaches have been proposed, they either lack formal ro-
+bustness guarantees (Ward et al., 2022; Bharti et al., 2022b; Huang et al., 2023; Gloeckler et al.,
+2023; Gao et al., 2023; Quera-Bofarull et al., 2023; Dyer et al., 2023; Wehenkel et al., 2025; Kelly
+et al., 2024; Wu et al., 2024; Swierc et al., 2024; Mishra et al., 2025; Verma et al., 2025; Senouf
+et al., 2025; O’Callaghan et al., 2025; Ruhlmann et al., 2025; Sadasivan et al., 2025; Elsemüller
+et al., 2025; Mao et al., 2025; Sun et al., 2026), are incompatible with amortised inference (Briol
+∗Equal contribution.
+1
+arXiv:2602.11325v2  [stat.ML]  17 Feb 2026
+
+=== PAGE 2 ===
+θ1
+0
+2
+θ2
+−5
+0
+5
+θ3
+NLE
+Ours
+True θ
+−10
+0
+θ1
+−2
+−1
+0
+θ4
+0
+2
+θ2
+−5
+0
+5
+θ3
+−2
+0
+θ4
+−50
+0
+Data xo
+1:n
+0.00
+0.05
+0.10
+0.15
+Density
+0.00
+0.25
+0.50
+0.75
+1.00
+Weight w(x)
+Figure 1: Amortised SBI in the presence of outliers. With a few one-sided outliers (10%)
+in the observed data ( ), shown in the top-right plot, the neural likelihood estimation (NLE
+)
+posterior of the g-and-k distribution is significantly impacted, specifically parameters θ2 and θ3
+that govern the scale and skewness of the distribution (details in Section 5.1). In contrast, our
+proposed method, named neural score-matching Bayes ( ), is robust as we use the function w(x)
+( ) to down-weight the effect of the outliers.
+et al., 2019; Kisamori et al., 2020; Frazier et al., 2020; Fujisawa et al., 2021; Dellaporta et al.,
+2022; Frazier et al., 2025; Thomas et al., 2025; Pacchiardi et al., 2024; Legramanti et al., 2022),
+or both. Apart from lacking robustness guarantees, some of these existing methods also require
+side information in the form of additional data to achieve robustness (Wehenkel et al., 2025;
+Senouf et al., 2025; Mishra et al., 2025), and therefore have more limited applicability.
+We introduce a method that addresses these shortcomings and is specialised for robustness
+to outliers. Our method is centred around the score-matching objective of Hyvärinen (2006)
+and resembles the two-step approach of neural likelihood estimation (NLE, Papamakarios et al.
+(2019)). The first step consists of training a neural conditional density model using simulated
+data, typically implemented via a flexible architecture such as a normalising flow (Papamakarios
+et al., 2021) or an energy-based model. The second step corresponds to updating prior beliefs
+using generalised Bayesian inference (Bissiri et al., 2016) with a weighted score-matching (SM)
+loss (Altamirano et al., 2023) evaluated on the observed data and approximated with the
+aforementioned neural surrogate. This results in neural score-matching Bayes (NSM-Bayes), a
+method that is both amortised and provably-robust to outliers. This is illustrated in Figure 1
+for a g-and-k simulator, where the NLE posterior is severely biased in the presence of outliers,
+whilst NSM-Bayes remains centred around the correct parameter value.
+We propose two versions of our approach. The first version (Section 3.1) is the most general,
+wherein any flexible conditional density model and prior can be used, akin to NLE. The second
+version is a conjugate special case of NSM-Bayes, termed NSM-Bayes-conj (Section 3.2). NSM-
+Bayes-conj considers Gaussian priors and restricts the flexibility of the conditional density model
+to a specific form of energy-based model, resulting in substantial reductions in the computational
+cost of inference. In Section 4, we present theoretical guarantees that these two methods are
+robust to outliers, providing the first such guarantees for amortised SBI methods. In Section 5, we
+then consider simulators from epidemiology and telecommunications engineering and demonstrate
+2
+
+=== PAGE 3 ===
+that our methods provide reliable inference under the presence of outliers, with NSM-Bayes-conj
+simultaneously leading to significant computational cost savings at inference time.
+2
+Background
+Let X = RdX be some domain and P(X) be the space of probability distributions on X. We
+consider Bayesian inference for some parameter θ ∈Θ ⊆RdΘ of a model {Pθ}θ∈Θ ⊂P(X) with
+(typically unknown) density p(·|θ), based on some independent and identically distributed (iid)
+observed data xo
+1:n = {xo
+1, . . . , xo
+n} ∈X n obtained from the (unknown) data-generating process
+P0 ∈P(X) with density p0, which we assume for now to be uncorrupted. Assuming a prior
+density π(θ), the posterior density is
+π(θ|xo
+1:n) ∝
+n
+Y
+i=1
+p(xo
+i |θ)π(θ).
+(1)
+We now briefly review approximate Bayesian (Section 2.1) and generalised Bayesian (Section 2.2)
+inference methods for simulators, with an emphasis on amortisation and robustness.
+2.1
+Approximate Bayesian Inference for Simulators
+In simulation-based inference (SBI; also called likelihood-free inference), performing exact
+Bayesian inference is not feasible since the density p(·|θ) (or equivalently, the likelihood) is
+intractable, typically due to unobserved latent variables or the computational cost of evaluation.
+Instead, we assume one can simulate data from this model for any parameter value through a
+simulator, and we then use such simulations to construct an approximate posterior. The most
+established SBI approach is approximate Bayesian computation (ABC, Beaumont (2019)), which
+can be made robust; see Kisamori et al. (2020); Frazier et al. (2020); Fujisawa et al. (2021);
+Legramanti et al. (2022). Another approach is Bayesian synthetic likelihood (Price et al., 2018),
+whose robustness has been extensively studied in the works of Frazier and Drovandi (2021);
+Frazier et al. (2025). Finally, Dellaporta et al. (2022) proposed to use the posterior bootstrap of
+Lyddon et al. (2018); Fong et al. (2019) with the minimum distance estimator from Briol et al.
+(2019) to get a robust non-parametric posterior which is highly parallelisable. Although most of
+these approaches are provably-robust to outliers, they unfortunately do not permit amortisation;
+i.e. given new observations, the entire method needs to be re-run to obtain an approximate
+posterior, which can be extremely computationally demanding.
+Neural likelihood estimation (NLE, Papamakarios et al. (2019); Lueckmann et al. (2019);
+Boelts et al. (2022); Radev et al. (2023)) is an alternative approach to SBI. It consists of (i)
+using a conditional density model based on some parametric class {qϕ(·|θ)}ϕ∈Φ with Φ ⊆RdΦ
+(typically based on a neural network; e.g. a mixture density network or normalising flow) to
+estimate p(·|θ) for any θ ∈Θ, then (ii) replacing the unknown likelihood with the fitted model
+to perform Bayesian inference. Step (i) is performed by obtaining samples {(θi, xi)}m
+i=1 through
+simulating parameter values from the prior θi ∼π, then simulating data from the simulator
+xi ∼Pθi. Given these simulations, the optimal value ϕ ∈Φ is usually obtained by minimising
+the empirical negative log-likelihood loss:
+ˆϕm := arg min
+ϕ∈Φ −1
+m
+m
+X
+i=1
+log qϕ(xi|θi).
+(2)
+Given ˆϕm, step (ii) consists of replacing p(·|θ) by qˆϕm(·|θ) in Equation (1) and approximating
+this posterior, denoted πNLE(θ|xo
+1:n, ˆϕm), typically through Markov chain Monte Carlo (MCMC,
+Robert and Casella (2000)). NLE is often called partially amortised since inference on a new set
+of observations only requires the MCMC step (i.e. step (ii)), without the need to re-train qϕ
+3
+
+=== PAGE 4 ===
+from scratch (i.e. we do not have to repeat step (i)). Moreover, a new observation xo
+n+1 ∈X can
+be included simply by adding a term qˆϕm(xo
+n+1|θ) in step (ii), which again requires no additional
+simulation. Alternatively, neural posterior estimation (NPE, (Papamakarios and Murray, 2016;
+Lueckmann et al., 2017; Greenberg et al., 2019; Radev et al., 2022)) approximates the posterior
+directly using conditional density models, and is thus called fully amortised as it does not require
+any MCMC post-training.
+Several neural SBI methods have been shown empirically to provide robustness to model
+misspecification. These are based on explicit modelling of the misspecification (Ward et al., 2022;
+Kelly et al., 2024; Verma et al., 2025; O’Callaghan et al., 2025), penalisation of the learning
+objectives (Huang et al., 2023; Gloeckler et al., 2023), or side information (Wehenkel et al.,
+2025; Mishra et al., 2025; Krouglova et al., 2025; Hikida et al., 2025). Unfortunately, none
+of these methods have theoretical guarantees of robustness to outliers or other forms of model
+misspecification.
+Although less directly relevant to our paper, we note that an interesting complementary line
+of work has investigated diagnostics for prior or simulator misspecification, including formal
+tests (Key et al., 2021; Ramírez-Hassan and Frazier, 2024) and empirical checks (Leclercq, 2022;
+Elsemüller et al., 2024; Schmitt et al., 2024; Anau Montel et al., 2025; Yuyan et al., 2025).
+2.2
+Generalised Bayesian Inference for Simulators
+An alternative to Bayesian inference which can provide robustness is generalised Bayesian
+Inference (GBI) (Bissiri et al., 2016; Knoblauch et al., 2022). This consists of updating beliefs
+through an empirical loss function L : Θ × X n →R computed for the observed data xo
+1:n:
+πL(θ|xo
+1:n) ∝exp (−βnL(θ; xo
+1:n)) π(θ),
+(3)
+where β > 0 is a temperature/learning rate parameter (Wu and Martin, 2023) which weights the
+relative importance of the loss and the prior. Several special cases are of interest: LBayes(θ; xo
+1:n) :=
+−1
+n
+Pn
+i=1 log p(xo
+i |θ) and β = 1 recovers standard Bayesian inference as given in Equation (1),
+LNLE(θ; xo
+1:n, ˆϕm) := −1
+n
+Pn
+i=1 log qˆϕm(xo
+i |θ) with β = 1 recovers NLE (as well as Bayesian syn-
+thetic likelihoods, which can be viewed as a special case), and Schmon et al. (2020) showed how
+to recover ABC by marginalising a generalised posterior on an extended space.
+However, none of these losses provide robustness to model misspecification, and alternative
+robust losses that have been proposed for SBI have significant limitations. Matsubara et al.
+(2022, 2024) showed that loss functions based on score-based discrepancies are well-suited to
+performing GBI with intractable likelihoods, but their approach still requires access to an
+unnormalised expression of the likelihood. Pacchiardi et al. (2024) showed that kernel-based
+scoring-rule losses give posteriors akin to the maximum mean discrepancy (MMD) Bayes posterior
+of Chérief-Abdellatif and Alquier (2020) and can resolve this limitation. Unfortunately, their
+approach requires the use of advanced Monte Carlo methods which can be hard to tune, and it
+is also not amortised. Gao et al. (2023) proposed a method that amortises MMD-Bayes across
+different observed datasets available during training, but their method has no formal robustness
+guarantees. Concurrently to the present paper, Sun et al. (2026) proposed a power-posterior
+version of NPE, but power-posteriors are not provably robust to outliers and have the downside
+that they equally downweight corrupted and uncorrupted observations. These limitations leave
+open the question of how to construct an amortised SBI method which is provably robust.
+3
+Methodology
+We now present our novel approach, called neural score-matching Bayes (NSM-Bayes). A key
+tool used for this is the score matching (SM) divergence, which was popularised for parameter
+estimation by Hyvärinen (2006), and further extended by Hyvärinen (2007); Lyu (2009); Barp
+4
+
+=== PAGE 5 ===
+et al. (2019); Yu et al. (2019, 2022); Xu et al. (2022). We use the weighted (or ‘diffusion’) SM
+divergence of Barp et al. (2019) as the weights will give us the additional flexibility needed to
+achieve robustness. For two densities p, q on X = RdX and an invertible matrix-valued weight
+function W : X →RdX ×dX , this is given by:
+SMW (p||q) := EX∼p
+W(X)⊤(∇x log q(X) −∇x log p(X))
+
+2
+2
+
+.
+(4)
+This divergence is well-defined when p and q are positive and continuously differentiable,
+∇x log p −∇x log q ∈L2(q), and the weight W is bounded and continuously differentiable.
+Although we operate on RdX throughout, these conditions can be extended to bounded domains
+(see Altamirano et al., 2023, Appendix B.5). Under certain regularity conditions on p and q
+(Barp et al., 2019) and using integration-by-parts, the SM divergence can be expressed as:
+SMW (p||q) = EX∼p
+W(X)⊤∇x log q(X)
+
+2
+2 + 2∇x ·
+
+W(X)W(X)⊤∇x log q(X)
+
++ Cp,
+(5)
+where Cp ∈R is a constant with respect to q. This expression of the SM divergence forms the
+basis of our NSM-Bayes (Section 3.1) and NSM-Bayes-conj (Section 3.2) method. In Section 3.3,
+we discuss how to select the hyperparameters of our method.
+3.1
+Neural Score-matching Bayes for Simulation-based Inference
+We first present the most general case of our method, and assume the observed data xo
+1:n ∼P0
+may contain outliers which can arbitrarily bias the standard Bayes posterior. One way to obtain
+robustness is through a specific form of GBI called weighted SM-Bayes (Altamirano et al., 2023,
+2024; Reimann, 2024; Laplante et al., 2025a; Rooijakkers et al., 2025; Ezzerg et al., 2025), which
+is inspired by the score-based approach to generalised Bayes of Matsubara et al. (2022, 2024):
+πSM(θ|xo
+1:n) ∝exp (−βnLSM (θ; xo
+1:n)) π(θ).
+(6)
+Here, the loss function LSM(θ; xo
+1:n) can be expressed as:
+LSM(θ; xo
+1:n) := 1
+n
+n
+X
+i=1
+W(xo
+i )⊤∇x log p(xo
+i |θ)
+
+2
+2 + 2∇x ·
+
+W(xo
+i )W(xo
+i )⊤∇x log p(xo
+i |θ)
+
+.
+(7)
+This corresponds to a Monte Carlo estimator of SMW (p0||p(·|θ)), based on Equation (5), up to
+the additive constant which can be dropped from the loss term since it can be incorporated into
+the normalisation constant of the SM-Bayes posterior. Throughout this paper, we will assume
+the following about the matrix-valued weight function W:
+Assumption A1. W(x) := w(x)IdX for some w : X →R+ and dX -dimensional identity matrix
+IdX , supx∈X w(x) < ∞and supx∈X ∥∇xw(x)∥2 < ∞.
+The diagonal form of W is the most common choice in practice (Altamirano et al., 2024), and
+the boundedness of w and ∇w are mild regularity conditions necessary to guarantee robustness,
+as formalised in Section 4. Though we recommend a specific W satisfying A1 later in the
+section, we keep the presentation general. In SBI, the exact SM loss is intractable since p(·|θ) is
+itself intractable. However, assuming we have a surrogate qˆϕm(·|θ) satisfying certain regularity
+conditions, this loss can be easily approximated.
+Assumption A2. For all ϕ ∈Φ, qϕ(·|θ) is a twice-differentiable density and p0(·)w(·)2∇x log qϕ(·|θ), ∇x·
+(p0(·)w(·)2∇x log qϕ(·|θ)) are integrable on RdX .
+5
+
+=== PAGE 6 ===
+Under A1 and A2, we call this approximation the neural SM (NSM) loss, and it is given by
+LNSM
+
+θ; xo
+1:n, ˆϕm
+
+:= 1
+n
+n
+X
+i=1
+w(xo
+i )2 ∇x log qˆϕm(xo
+i |θ)
+
+2
+2 + 2
+
+∇xw(xo
+i )2⊤∇x log qˆϕm(xo
+i |θ)
++ 2w(xo
+i )2Tr
+
+∇2
+x log qˆϕm(xo
+i |θ)
+
+.
+(8)
+Doing GBI with LNSM results in our neural-surrogate approximation of SM-Bayes, called
+NSM-Bayes:
+πNSM
+
+θ
+xo
+1:n, ˆϕm
+
+∝exp
+
+−βnLNSM
+
+θ; xo
+1:n, ˆϕm
+
+π(θ)
+(9)
+Thus, similarly to NLE, our NSM-Bayes approach proceeds in two steps: we first train a
+conditional density model qϕ using simulated data {(θi, xi)}m
+i=1, and then update prior beliefs
+using the NSM loss in Equation (9). Importantly, we do not put any restrictions on how qϕ is
+selected or how ˆϕm has been obtained. In our experiments, qϕ will either be a mixture density
+network (MDN) (Bishop, 1994) or a normalising flow, e.g. a masked autoregressive flow (MAF)
+(Papamakarios et al., 2017) trained through Equation (2), but any alternative model where the
+score function is available could be used. Note that NSM-Bayes is partially amortised; once
+ˆϕm is estimated by training the neural surrogate, we can directly use qˆϕm to add additional
+observations or perform inference on a new dataset, without ever needing to run additional
+simulations.
+3.2
+Conjugate Neural Score-matching Bayes
+We now consider a special case of the framework above. assume, without loss of generality, that
+our model is based on an unnormalised family; i.e. qϕ(x|θ) = ˜qϕ(x|θ)/C(θ, ϕ), where ˜qϕ(x|θ) can
+be evaluated in closed-form, but C(θ, ϕ) > 0 is a (possibly intractable) normalisation constant.
+In particular, we consider models which are (natural) exponential families in θ.
+Assumption A3. Let qϕ(x|θ) ∝exp(Tϕ(x)⊤θ + bϕ(x)), where the statistic Tϕ : X →RdΘ and
+bϕ : X →R are both twice-differentiable and such that qϕ satisfies A2.
+Examples include energy-based models which are linear in θ, as well as certain instances of
+Arbel and Gretton (2018); Sasaki and Hyvärinen (2018); Pacchiardi and Dutta (2022). This
+form is restrictive in θ, but Tϕ and bϕ can be flexible non-linear maps, such as neural networks
+with smooth activation functions (e.g. tanh, softplus, and GELU).
+Since the model in A3 is unnormalised, we will not be able to use LNLE in step (i). Instead,
+we utilise score-matching to train ϕ since scores do not require any knowledge of the normalisation
+constant: ∇x log qϕ(x|θ) = ∇x log ˜qϕ(x|θ). As qϕ is trained on simulated data {(θi, xi)}m
+i=1 which
+does not contain any outliers, we use the unweighted SM objective for conditional densities due
+to Altamirano et al. (2024) as the loss function J(ϕ) := Eθ∼π [SM (p(·|θ)||qϕ(·|θ))] , and estimate
+the parameters of our conditional density estimator as ˆϕm := arg minϕ∈Φ Jm(ϕ), where Jm(ϕ) is
+a Monte Carlo estimate of J(ϕ) obtained through the simulated data, with the additive constant
+dropped and simplified:
+Jm(ϕ) = 1
+m
+m
+X
+i=1
+∥∇x log qϕ(xi|θi)∥2
+2 + 2Tr
+
+∇2
+x log qϕ(xi|θi)
+
+.
+(10)
+This approach is similar to other score-based methods already proposed in the SBI literature
+(Pacchiardi and Dutta, 2022; Geffner et al., 2023; Simons et al., 2023; Linhart et al., 2024;
+Sharrock et al., 2024; Gloeckler et al., 2024; Khoo et al., 2025; Nautiyal et al., 2025; Jiang et al.,
+2025). In particular, Pacchiardi and Dutta (2022) also propose learning a neural exponential
+6
+
+=== PAGE 7 ===
+family surrogate via score-matching. However, they use MCMC to sample from the Bayes
+posterior instead of using GBI, and their method is therefore not robust.
+The advantage of A3 is that step (ii) of obtaining the NSM-Bayes posterior can now be
+performed in a fully conjugate manner leading to the so-called NSM-Bayes-conj posterior.
+Proposition 1. Suppose A3 holds, π(θ) ∝N(θ; µ, Σ), and W(x) = IdX w(x) for some w : X →
+R. Then πNSM(θ|xo
+1:n, ˆϕm) ∝N(θ; µn,m, Σn,m) where:
+µn,m := Σn,m
+ 
+Σ−1µ −2β
+ n
+X
+i=1
+w(xo
+i )2∇xTˆϕm(xo
+i )∇xbˆϕm(xo
+i ) −∇x ·
+
+w(xo
+i )2∇xTˆϕm(xo
+i )⊤⊤
+!!
+,
+Σ−1
+n,m := Σ−1 + 2β
+n
+X
+i=1
+w(xo
+i )2∇xTˆϕm(xo
+i )∇xTˆϕm(xo
+i )⊤.
+Here we use the convention: ∇xTˆϕm(xo
+i ) ∈RdΘ×dX . This result is a direct application of
+Proposition 3.1 in Altamirano et al. (2023) with a diagonal weight function and surrogate
+likelihood, see Section A.1 for the proof. This result makes our approach fully amortised; once
+the model is trained in step (i), we can introduce new observed data points and/or change
+the (Gaussian-like) prior, and we directly obtain an expression for the NSM-Bayes posterior
+without the need for MCMC, which may have tuning parameters that are difficult to select.
+NSM-Bayes-conj also amortises over the choice of the weight function and the learning rate,
+allowing the method to be adapted for robustness according to the specific needs of the observed
+dataset. This computational advantage comes at the cost of restrictions on the choice of surrogate
+qϕ and the prior π, though we found that this did not have a large impact on performance in
+our numerical experiments.
+3.3
+Hyperparameter Selection
+We select the weight as W(x) := w(x)IdX so as to induce robustness, following the suggestions
+in Barp et al. (2019); Altamirano et al. (2023, 2024); Duran-Martin et al. (2024); Liu and Briol
+(2025). In particular, we take w : X →R to be the inverse multi-quadratic (IMQ) function:
+wζ(x) :=
+
+1 + ∥x −ˆνn∥2
+ˆΞ−1
+n
+−1
+ζ
+(11)
+for some ζ > 0, since this choice satisfies A1. Here, ˆνn, ˆΞn are robust estimators of the mean
+and covariance (Rousseeuw and Driessen, 1999) of P0 based on xo
+1:n, and robustness of these
+estimators is essential since we expect outliers. The function wζ down-weights the outlying data
+points that are far from ˆνn (since wζ(x) →0 as x →±∞), thereby reducing their impact on the
+generalised posterior. The strength of this down-weighting is controlled by ζ, with most existing
+work fixing ζ = 2. However, the extra flexibility provided by ζ will be essential in our case, with
+0 < ζ ≤1 guaranteeing outlier-robustness when using masked autoregressive flows for qϕ, as we
+will see theoretically in Section 4 and empirically in Section 5.
+We select the temperature/learning rate β > 0 with a focus on calibration. This is important
+since Hermans et al. (2022) have highlighted issues with the calibration of SBI methods. To do
+so, we can rely on prior work by Lyddon et al. (2019); Syring and Martin (2019); Wu and Martin
+(2023); Matsubara et al. (2024). Specifically, we use the method of Syring and Martin (2019)
+and select β such that the 100(1 −α)% credible region of our generalised posterior has empirical
+frequentist coverage close to 1 −α; see Algorithm 1. We made this choice because it is one of the
+most widespread in the GBI literature, but we note that our approach could also be used with
+some of the other calibration approaches. Following Syring and Martin (2019), we first solve
+ˆθn = arg minθ LNSM(θ; xo
+1:n, ˆϕm) and then define a stochastic approximation procedure over β
+using estimates of the credible region and empirical coverage from bootstrapped samples of xo
+1:n
+7
+
+=== PAGE 8 ===
+Algorithm 1 Learning Rate Calibration
+Require: Data xo
+1:n, GBI loss L, initial learning rate β0, iterations T, number of bootstrap
+samples B, step-size κt, target coverage 1 −α
+1: Compute ˆθn = arg minθ∈Θ L(θ; xo
+1:n) for any GBI loss L.
+2: for t = 1 to T do
+3:
+Draw B bootstrap datasets x⋆(b)
+1:n by resampling from xo
+1:n with replacement.
+4:
+for b = 1 to B do
+5:
+Estimate the GBI posterior mean ˆµ(b)
+βt and covariance ˆΣ(b)
+βt .
+6:
+Form the credible region using the 1−α quantile χ2
+1−α,dΘ of a chi-squared distribution:
+Cα,βt(x⋆(b)
+1:n ) =
+
+θ :
+
+θ −ˆµ(b)
+βt
+⊤
+Σ(b)
+βt
+−1 
+θ −ˆµ(b)
+βt
+
+≤χ2
+1−α,dΘ
+
+.
+7:
+end for
+8:
+Estimate the coverage: ˆc(βt) = 1
+B
+PB
+b=1 I
+nˆθn ∈Cα,βt
+
+x⋆(b)
+1:n
+o
+.
+9:
+Update β: βt+1 = βt + κt
+ˆc(βt) −(1 −α)
+.
+10: end for
+11: return βT
+and ˆθn. At each iteration, we increase β if the empirical coverage exceeds 1 −α, and decrease β
+otherwise. Note that ˆθn can be obtained in closed-form for NSM-Bayes-conj (Laplante et al.,
+2025b), while for NSM-Bayes, we estimate ˆθn using the Adam optimiser (Kingma, 2014). As
+repeated posterior inference for different bootstrapped data sample is computationally intensive
+for NSM-Bayes, we run MCMC once for an initial β value and then adopt an importance
+sampling strategy to estimate the posterior at other β values (Syring and Martin, 2019). As
+large updates to β can make this procedure unstable, we rerun MCMC to refresh the samples at
+the current β if the effective sample size falls below a preset threshold. Once β is selected, we
+sample again from πNSM(θ|xo
+1:n, ˆϕm). Thus, NSM-Bayes requires (at least) two MCMC runs to
+calibrate β and perform inference; see Section B.1 for further details.
+4
+Robustness
+We are now ready to provide our formal results on robustness. We first prove that the NLE
+posterior is not robust to outliers under standard assumptions (Theorem 1) and then provide
+two robustness results for our method; a general result for NSM-Bayes (Theorem 2), and a more
+refined result for the special case of NSM-Bayes-conj (Theorem 3).
+4.1
+Lack of Robustness of Neural Likelihood Estimation
+To do so, we consider the classical framework of Huber and Ronchetti (1981), where given a data
+distribution P0 ∈P(X), we consider its ϵ-contaminated counterpart Pϵ,xc = (1−ϵ)P0+ϵδxc, where
+δxc denotes the Dirac measure at some point xc ∈RdX and ϵ ∈[0, 1] denotes the contamination
+degree. Our data-generating process is therefore denoted Pϵ,xc, and the uncorrupted process
+P0 is now the distribution we are hoping to recover through inference. To this end, for any
+P ∈P(X) and loss L, we define the GBI posterior given P as
+πL(θ|P) ∝exp (−βnL(θ; P)) π(θ),
+(12)
+where L(θ; P) is now an expected loss instead of an empirical loss. Using this notation, the GBI
+posterior in Equation (3) satisfies πL(θ|xo
+1:n) = πL(θ|Pn) where Pn := 1
+n
+Pn
+i=1 δxo
+i is the empirical
+measure of the observations. Robustness is then defined through studying the behaviour of
+8
+
+=== PAGE 9 ===
+a posterior influence function (PIF), a quantity well-studied in GBI (Ghosh and Basu, 2016;
+Matsubara et al., 2022; Altamirano et al., 2023; Duran-Martin et al., 2024; Altamirano et al., 2024;
+Laplante et al., 2025a; Rooijakkers et al., 2025) which measures the influence of a contamination
+on πL. Following Ghosh and Basu (2016); Altamirano et al. (2023); Matsubara et al. (2022), we
+first define:
+PIF∆(xc, θ, P0, L) := d
+dϵπL
+
+θ
+Pϵ,xc
+ 
+ϵ=0
+.
+(13)
+We say that πL(θ|Pn) is globally-bias robust if and only if supθ∈Θ,xc∈X PIF∆(xc, θ, Pn, L) < ∞,
+i.e., a GBI posterior is globally bias-robust if an infinitesimal contamination cannot impact it
+arbitrarily badly. We first show that the NLE posterior is not globally-bias robust.
+Theorem 1. Assume maxi Eθ∼πNLE(·|xo
+1:n,ˆϕm)[| log qˆϕm(xo
+i |θ)|] < ∞. Then, the NLE posterior is
+not globally-bias robust; i.e. supθ∈Θ,xc∈X PIF∆(xc, θ, Pn, LNLE) = ∞.
+The proof is provided in Appendix A.2. The assumption of Theorem 1 is very mild and
+simply guarantees that PIF∆is well-defined and that the NLE posterior does not concentrate
+on parameter values that assign vanishing likelihood to the observed data. Despite ample
+experimental results demonstrating that NLE is not robust, this is the first theoretical justification
+of this claim.
+4.2
+Robustness of Neural Score-matching Bayes
+In contrast with the previous result, the following theorem shows that NSM-Bayes is globally-bias
+robust under mild conditions. We denote by Lq(π) the Lebesgue space of functions f : Θ →R
+such that
+R
+Θ |f(θ)|qπ(θ)dθ < ∞.
+Assumption A4. Suppose that supθ∈Θ π(θ) < ∞and ∃f : Θ →R+, g : Θ →R+ such that
+f ∈L2(π), g ∈L1(π), supθ∈Θ
+f(θ)2 + f(θ) + g(θ)
+ π(θ) < ∞and ∀x ∈X:
+∇x log qˆϕm(x|θ)
+
+2 ≤f(θ) min{w(x)−1, ∥∇xw(x)2∥−1
+2 },
+Tr∇2
+x log qˆϕm(x|θ)
+ ≤g(θ)w(x)−2.
+Theorem 2. Suppose that A1, A2 and A4 hold. Then, πNSM(θ|xo
+1:n, ˆϕm) is globally-bias robust,
+i.e. supθ∈Θ,xc∈X PIF∆(xc, θ, Pn, LNSM) < ∞.
+The proof is in Section A.3. The intuition behind these assumptions is that the weight function
+w and the prior π must counter-balance any growth of ∥∇x log qˆϕm(x|θ)∥2 and |Tr∇2
+x log qˆϕm(x|θ)|
+towards infinity in x and θ, respectively. This is achieved by ensuring that the first two derivatives
+of log qˆϕm(x|θ) are bounded pointwise by functions f(θ) and g(θ), whose growth is integrable
+under the prior, and offset by w(x) in the data space. Hence, any increase in likelihood sensitivity
+with respect to x or θ is sufficiently controlled to keep the posterior influence function uniformly
+bounded. These are very mild assumptions as f, g can usually be found by inspecting the specific
+form of qϕ, as will be shown below. A strength of this theorem is that it is applicable for a
+broad class of weights, including the IMQ weights used in this paper and a large part of the
+literature (Altamirano et al., 2023, 2024; Reimann, 2024; Laplante et al., 2025a; Rooijakkers
+et al., 2025), but also for the squared-exponential weights in Altamirano et al. (2024) and the
+plateau-IMQ weights of Ezzerg et al. (2025). However, when restricting ourselves to IMQ weights
+and sub-exponential priors with light tails, the assumptions can be significantly simplified.
+Assumption A4′. Suppose that we take the IMQ weight wζ defined as in Equation (11) and
+a sub-exponential prior (Wainwright, 2019, Definition 2.7) such that π(θ) ≤C exp(−c∥θ∥) for
+9
+
+=== PAGE 10 ===
+all ∥θ∥≥R, and for some constants, C, c, R > 0. Assume further that there exist constants
+0 < K1, K2 < ∞and k1, k2 ≥0 such that for all x ∈X:
+∇x log qˆϕm(x|θ)
+
+2 ≤K1
+
+1 + ∥θ∥k1 
+1 + ∥x∥
+2
+ζ
+2
+
+Tr∇2
+x log qˆϕm(x|θ)
+ ≤K2
+
+1 + ∥θ∥k2 
+1 + ∥x∥
+4
+ζ
+2
+
+.
+Corollary 1. Suppose Assumptions A2 and A4′ hold, then the statement of Theorem 2 holds,
+i.e. supθ∈Θ,x∈X PIF∆(xc, θ, Pn, LNSM) < ∞.
+A proof is provided in Appendix A.4.1. We note that these simplified assumptions are much
+easier to check; it suffices to check the growth of the score and trace terms in terms of powers of
+θ and x. The assumption on π is very mild and includes most widely used priors with sufficiently
+light tails such as Gaussian, Laplace, logistic and log-concave exponential-family priors.
+4.3
+Robustness with Mixture Density Networks and Normalising Flows
+Next, we show that the assumptions on qϕ hold for MDNs (Bishop, 1994) and MAFs (Papamakar-
+ios et al., 2017). These results therefore guarantee robustness for NSM-Bayes and NSM-Bayes
+across all our experiments in Section 5. Importantly, the assumptions concern only the fitted
+neural network architecture obtained in step (i): once ˆϕm is specified, they can be verified
+directly before running NSM-Bayes in step (ii).
+Mixture density network.
+An MDN (Bishop, 1994) represents a conditional density using a
+finite mixture of simple parametric distributions, typically Gaussians, with weights {ωk(·; ϕ)}K
+k=1
+that sum to 1, mean vectors {ϑk(·; ϕ)}K
+k=1, and covariance matrices {Ωk(·; ϕ)}K
+k=1, all param-
+eterised by neural networks. Here ϕ is the vector of parameters of these networks. Thus, an
+MDN made of Gaussian distributions takes the form:
+qϕ(x|θ) =
+K
+X
+k=1
+ωk (θ; ϕ) N (x; ϑk (θ; ϕ) , Ωk (θ; ϕ)) .
+(14)
+where K is the number of mixture components. In the following result, we show that for certain
+values of the IMQ weight hyperparameter ζ, MDNs satisfy Assumption A4′, and hence the
+statement of Corollary 1 holds in these cases.
+Proposition 2. Suppose qˆϕm is a Gaussian mixture-density network as in (14) such that:
+• The neural networks are continuous in θ; i.e. ωk(·; ˆϕm), ϑk(·; ˆϕm), Ωk(·; ˆϕm) ∈C(Θ).
+• ϑk(·; ˆϕm) has at most polynomial growth, i.e. ∃r > 0, C ≥0 such that maxk ∥ϑk(θ, ˆϕm)∥≤
+C(1 + ∥θ∥r).
+• The covariance functions Ωk(θ, ˆϕm) satisfy uniform eigenvalue bounds, i.e. 0 < λmin ≤
+λmin(Ωk(θ; ˆϕm)) ≤λmax(Ωk(θ, ˆϕm)) ≤λmax < ∞for all k ∈{1, . . . , K}, θ ∈Θ.
+Then, Assumption A4′ is satisfied for any 0 < ζ ≤2.
+The proof is provided in Appendix A.4.2. This means that under standard assumptions on
+the networks of an MDN, robustness is guaranteed for a large range of IMQ weights, including
+the commonly used choice of ζ = 2. We now move on to showing a similar result for a class of
+normalising flows.
+10
+
+=== PAGE 11 ===
+Masked autoregressive flows.
+An MAF (Papamakarios et al., 2017) is a conditional nor-
+malising flow defined by an invertible transformation ϱϕ(·; θ) : RdX →RdX that maps a simple
+dX -dimensional base random variable z ∼pz(z) = N(0, IdX ) to our target variable x conditioned
+on θ such that x = ϱϕ(z; θ) and z = ϱ−1
+ϕ (x; θ). By change of variables, we can express qϕ(x|θ)
+as qϕ(x|θ) = pz(ϱ−1
+ϕ (x; θ))| det ∂ϱ−1
+ϕ (x; θ)/∂x|. In practice, ϱ−1
+ϕ
+is composed of L autoregressive
+layers ϱ−1
+ϕ
+= ϱ−1
+L ◦· · · ◦ϱ−1
+1
+with intermediate states h0 = x, hl = ϱ−1
+l
+(hl−1; θ), and z = hL:
+log qϕ(x|θ) = log pz(z) +
+L
+X
+l=1
+log
+det ∂ϱ−1
+l
+(hl−1; θ)
+∂hl−1
+ ,
+where h0 = x, hl = ϱ−1
+l (hl−1; θ), z = hL, and ϕ constitutes the combined parameters of
+ϱ−1
+1 , . . . , ϱ−1
+L . In each layer, the invertible map ϱ−1
+ϕ
+is an autoregressive affine transformation of
+the form (scaling and shifting operation):
+zi =
+
+ϱ−1
+ϕ (x; θ)
+
+i = xi −µϕ,i(x<i, θ)
+σϕ,i(x<i, θ)
+i = 1, . . . , dX ,
+(15)
+where µϕ,i and σϕ,i > 0 are outputs of masked multi-layer perceptrons (MLPs), parameterised
+by ϕ, that ensure the autoregressive dependency structure, i.e. the ith output only depends
+on x<i := (x1, x2, . . . , xi−1)⊤∈Ri−1, i ∈{1, . . . , dX }. The conditioning on θ is included in
+every layer. The corresponding Jacobian is a lower triangular matrix, hence log |det ∂z/∂x| =
+−PdX
+i=1 log σϕ,i(x<i, θ), and therefore the log-density becomes:
+log qϕ(x|θ) = log pz(z) −
+dX
+X
+i=1
+log σϕ,i(x<i, θ),
+(16)
+where zi (with components zi) given by Equation (15). Similarly to MDNs, when qϕ is an MAF,
+robustness holds for certain values of ζ under standard network conditions.
+Proposition 3. Suppose qˆϕm is a masked autoregressive flow as in Equation (16) such that
+• The networks computing µˆϕm,i and σˆϕm,i are MLPs built from affine layers with tanh
+activation functions.
+• An additional softplus activation is applied to the final output of σˆϕm,i.
+Then Assumption A4′ is satisfied for any 0 < ζ ≤1.
+The proof is provided in Appendix A.4.3. Note that the network assumptions in Proposition
+3 follow the default implementation of MAF provided by the SBI library (Tejero-Cantero et al.,
+2020). Most notably, this result guarantees that the examples considered in Section 5 will be
+robust. Interestingly, it shows that the choice of ζ = 2, which is prevalent in the literature on
+SM-Bayes, may not be a good one for NSM-Bayes based on normalising flows.
+4.4
+Robustness of Conjugate Neural Score-matching Bayes
+We now move to NSM-Bayes-conj, where we can build on Theorem 2, but also study robustness
+under an alternative form of PIF suggested by Altamirano et al. (2024). This alternative is
+preferable, as it is divergence-based and offers a more interpretable measure of robustness. It is
+not as widely used as it is often challenging to compute, but it is tractable for the special case of
+NSM-Bayes-conj. Consider the case where a single observation xo
+j, for some j ∈{1, . . . , n}, is
+replaced by an arbitrary contamination datum xc
+j, and denote the set of observed data as xo
+1:n
+and the contamination dataset as xc
+1:n := (xo
+1:n\xo
+j) ∪xc
+j. The PIF of Altamirano et al. (2024) is
+defined by examining the influence of this contamination, measured using the Kullback-Leibler
+11
+
+=== PAGE 12 ===
+divergence between the posterior based on the original dataset xo
+1:n and that based on the
+contaminated dataset xc
+1:n:
+PIFKL(xc
+j, Pn, L) := KL
+πL (θ|xo
+1:n)
+ πL (θ|xc
+1:n)
+ .
+Similarly to before, πL is called robust if PIFKL is bounded as a function of xc
+j. For any n × m
+matrix A, we write ∥A∥F := (Pm
+i=1
+Pn
+j=1 |Aij|2)
+1
+2 for the Frobenius norm.
+Assumption A5. Suppose ∃C, C′ < ∞such that ∀x ∈X:
+max
+∇xTˆϕm(x)
+
+F
+∇xbˆϕm(x)
+
+2
+ 1
+2 ,
+∇2
+xTˆϕm(x)
+
+1
+2
+F ,
+∇xTˆϕm(x)
+
+F
+
+≤Cw(x)−1,
+∇xTˆϕm(x)
+
+F ≤C′ ∇xw(x)2
+−1
+2
+.
+Theorem 3. Suppose A1, A3 and A5 hold. Then, the NSM-Bayes-conj is outlier-robust; i.e.
+supxc
+j∈RdX PIFKL(xc
+j, Pn, LNSM) < ∞.
+See Section A.4.4 for the proof. Assumption A5 ensures that the first- and second-order
+derivatives of Tˆϕm and bˆϕm grow at most at a rate that is offset by w and ∇w, so that extreme
+observations cannot induce unbounded posterior influence. Note that if Assumption A5 is satisfied,
+then under mild additional assumptions, Assumption A4 is satisfied as well. Consequently,
+robustness is guaranteed under both PIF definitions (see Appendix A.4.5 for a proof). This
+time, we do not have additional assumptions on the prior since this must be Gaussian to ensure
+conjugacy. Here, the constants C and C′ act very similarly to f, g in Assumptions A4 and A4′,
+with the difference being that they do not depend on θ.
+We emphasise that a key strength of all robustness results in Section 4 is that they depend
+only on Assumptions about the fitted density qˆϕm rather than the entire model class {qϕ : ϕ ∈Φ}.
+Consequently, step (i) can be carried out independently to obtain ˆϕm, after which the weight w
+can be selected such that the required Assumptions are satisfied.
+5
+Experiments
+We demonstrate the performance of our methods against NLE and other robust SBI baselines.
+Given the significant interest in the problem, an exhaustive comparison is infeasible. We therefore
+benchmark against five competitors representative of the literature: (i) the robust sequential
+NLE (RSNLE) method of Kelly et al. (2024), (ii) the MMD posterior bootstrap (NPL-MMD)
+method of Dellaporta et al. (2022), (iii) the NPE with robust statistics (NPE-RS) method of
+Huang et al. (2023), (iv) the amortised cost estimation (ACE) method of Gao et al. (2023), and
+(v) the GBI scoring rule (GBI-SR) method of Pacchiardi et al. (2024). We exclude comparison
+with methods that require additional data for robustness as they are not as widely applicable.
+We use two metrics to evaluate performance. The first is the MMD2 (Gretton et al., 2006)
+between posterior samples and a reference NLE posterior obtained from uncorrupted data
+(denoted as MMD2
+ref). The second is the mean squared error MSE = E[∥θ −θ⋆∥2
+2] estimated
+using posterior samples, which measures whether the posteriors are centred around θ⋆. Note that
+MSE can be computed in closed-form for NSM-Bayes-conj. We also report the time to perform
+inference on a single dataset. For partially amortised methods where the density estimator need
+not be re-trained for new observations, training and inference times are reported separately.
+For NSM-Bayes, NSM-Bayes-conj, GBI-SR and ACE, inference time also includes tuning the
+learning rate β. As ACE and GBI-SR do not provide a method to tune β, we set it using the
+same approach as NSM-Bayes; see Section B.1 for further details.
+For a fair comparison, we fix the simulation budget m and the number of posterior samples
+for all methods. We use the same default conditional density estimator from the sbi library
+12
+
+=== PAGE 13 ===
+Table 1: Benchmarking robust SBI methods on g-and-k distribution. Standard deviation
+for the metrics across 20 runs are reported in the parenthesis.
+Method
+MMD2
+ref
+MSE
+Empirical
+Coverage
+Training
+time [s]
+Inference
+time [s]
+Amortised
+Robustness
+guarantee
+NLE
+0.54 (0.03)
+15.0 (1.8)
+0%
+93 (37)
+36 (19)
+✓(Partially)
+✗
+NPL-MMD
+0.69 (0.21)
+37.2 (9.4)
+30%
+-
+0.6 (0.1)
+✗
+✓
+RSNLE
+0.49 (0.08)
+3.8 (1.6)
+0%
+-
+38 (4)
+✗
+✗
+NPE-RS
+0.36 (0.15)
+8.0 (4.9)
+15%
+-
+41 (19)
+✗
+✗
+ACE
+0.24 (0.15)
+4.6 (1.5)
+85%
+376 (80)
+390 (5)
+✓(Partially)
+✗
+GBI-SR
+0.24 (0.15)
+4.1 (5.4)
+80%
+-
+415 (8)
+✗
+✓
+NSM-Bayes
+0.13 (0.09)
+5.5 (2.4)
+100%
+93 (37)
+163 (2)
+✓(Partially)
+✓
+NSM-Bayes-conj
+0.20 (0.14)
+6.1 (2.9)
+100%
+176 (53)
+5.1 (0.1)
+✓(Fully)
+✓
+(Tejero-Cantero et al., 2020) for both NLE and NSM-Bayes, which is an MAF for the g-and-
+k (Section 5.1) and SIR experiments (Section 5.2), and an MDN for the radio propagation
+experiment (Section 5.3). We set ζ = 1 in Equation (11) to ensure that our theory is satisfied
+for both MDNs and MAFs. A slice sampler is used to obtain 500 samples (with 500 warm-
+up steps) from the NLE and the NSM-Bayes posterior in the g-and-k and SIR experiments.
+For the radio propagation experiment, we sample 1000 posterior samples.
+For simplicity,
+we compare all the runtimes on CPU (Apple M4, 16GB), but some methods may benefit
+from parallelisation (e.g.
+NPL-MMD). Further implementation details and explanation of
+the baselines are in Section B. The code to reproduce the experiments is available at https:
+//github.com/bharti-ayush/nsm-bayes.
+5.1
+Benchmarking on the g-and-k distribution
+Our first example is the g-and-k (Prangle, 2020): a flexible parametric family of univariate
+distributions which does not have a closed-form likelihood but is easy to simulate from. This
+is a popular example in the SBI literature (Fearnhead and Prangle, 2012; Price et al., 2018;
+Wang et al., 2022; Bharti et al., 2022b; Chen et al., 2023), which has been used to benchmark
+robustness (Dellaporta et al., 2022). The distribution has four parameters (θ1, θ2, θ3, θ4), and
+sampling can be done by simulating u ∼N(0, 1) and substituting it in the following generator:
+Gθ(u) = θ1 + θ2
+
+1 + 0.8
+1 −exp(−θ3u)
+1 + exp(−θ3u)
+ 
+1 + u2θ4 u,
+u ∼N(0, 1).
+For stability, we log-transform the scale and kurtosis parameters (θ2, θ4). We then place a
+Gaussian prior on (θ1, log θ2, θ3, log θ4) with mean [0.0, 0.7, 0.0, −1.5]⊤and a diagonal covariance
+matrix where the diagonal entries are [5.0, 0.5, 4.0, 0.25]⊤.
+We generate observed data xo
+1:n with one-sided outliers by sampling n = 100 points from a
+Huber contamination model where 90% of observations are drawn from some g-and-k distribution
+Pθ⋆with θ⋆= [1, 0.5, 1, −1]⊤, and the remainder from some corrupted distribution Q = Pθ⋆−50.
+We fix the simulation budget to be m = 105 samples and repeat the experiment 20 times. Results
+are reported in Table 1 and the marginal posterior densities are in Figure 2. We also report
+the empirical coverage for each method, which measures how often θ⋆was included in the 95%
+credible region of their posterior.
+NLE is most affected by the one-sided contamination in the scale parameter θ2, leading to
+inflated scale and reduced skewness θ3 estimates. Correspondingly, it achieves 0% empirical
+coverage and exhibits large MMD and MSE values. NPE-RS is fast at inference but fails to
+provide robust posteriors, with low coverage, and poor performance. Similarly, RSNLE is fast
+but achieves large MMD and 0% coverage, despite having the lowest MSE. NPL-MMD is the
+fastest method but performs poorly in this setting. This is because it places a non-informative
+13
+
+=== PAGE 14 ===
+prior on P0 rather than the informative prior all other methods use for θ, and therefore would
+require a much larger simulation budget to improve performance; as shown in Section B.5. ACE
+attains a relatively good coverage and competitive MMD/MSE values, but has large training and
+inference times. GBI-SR also achieves competitive performance and maintains good coverage,
+but its performance is more variable across runs, particularly for θ3, and it has the largest
+inference time.
+In contrast with these benchmark methods, NSM-Bayes and NSM-Bayes-conj achieve 100%
+empirical coverage and the lowest MMD2
+ref values. Both methods also perform well in MSE, and
+NSM-Bayes-conj takes just a few seconds for inference, which is primarily spent on calibrating β.
+Training NSM-Bayes-conj is slower than NLE since it minimises an (unweighted) score-matching
+objective, and NSM-Bayes is typically 2 −3× slower than NLE due to the score and Hessian
+computation required for LNSM. Overall, NSM-Bayes and NSM-Bayes-conj are the only methods
+in this benchmark that are simultaneously amortised and provably robust, while achieving strong
+empirical robustness, reasonable coverage, and competitive inference times.
+5.2
+A Susceptible-Infectious-Recovered model with under-reporting of cases
+Next, we consider a stochastic, discrete-time Susceptible-Infectious-Recovered (SIR) model
+(Tuckwell and Williams, 2007; Allen, 2017) which is a set of stochastic recurrence relations that
+determine how many people in a given population N are susceptible, infectious, and recovered
+over a given time period. Let a population of size N be divided into three compartments:
+Susceptible (St), Infectious (It), and Recovered (Rt), t = 0, . . . , T. Given a time step ∆t,
+the dynamics are governed by a set of stochastic recurrence relations.
+The transition of
+individuals between compartments at each time step t →t + ∆t is modelled using Binomial
+distributions, which account for the discrete nature of the population and the inherent randomness
+of transmission and recovery processes: ∆It ∼Binomial
+St, 1 −exp(−θ1 It
+N ∆t)
+, and ∆Rt ∼
+Binomial
+It, 1 −exp(−θ2∆t)
+, where θ1 is the transmission rate and θ2 is the recovery rate. The
+binomial transitions arise from assuming independent infection and recovery events over the
+interval [t, t+∆t]. The state variables are then updated as: St+1 = St−∆It, It+1 = It+∆It−∆Rt,
+Rt+1 = Rt + ∆Rt.
+This formulation corresponds to a discrete-time approximation of the
+continuous-time SIR process, with binomial transitions capturing demographic stochasticity.
+The system is initialized with θ4 infected individuals and S0 = N −θ4 susceptible individuals,
+where N is assumed known.
+Let yt denote the observed number of reported new infections at time t. The expected
+reported cases are θ3 · ∆It, where θ3 ∈[0, 1] is the reporting rate. We consider the Poisson
+observation model for yt: yt ∼Poisson(θ3∆It). As only partial observations are available,
+inference relies on low-dimensional summary statistics rather than the full latent trajectory.
+From a single observed epidemic trajectory y1:T , we compute three summary statistics com-
+monly used to characterise epidemic severity (House et al., 2013; Meyer et al., 2025): (i) the
+attack rate: x1 =
+1
+N
+PT
+t=1 yt, (ii) the normalised peak timing: x2 =
+1
+T−1 arg maxt∈{1,...,T} yt,
+and (iii) the normalised peak height: x3 =
+1
+N maxt yt. Thus, x = [x1, x2, x3]⊤∈R3 is the
+summary statistics vector.
+We transform the parameters to the unconstrained real space
+via the transformation: θ = [log θ1, log θ2, logit θ3, log θ4]⊤, and place Gaussian prior with
+mean [log 0.5, log 0.2, logit0.5, log 20]⊤and a diagonal covariance matrix with diagonal elements
+[0.52, 0.52, 1.0, 0.72]⊤. We set θ⋆= [log 0.6, log 0.15, logit 0.6, log 20]⊤, N = 1000 and T = 150.
+Outlier robustness is particularly relevant in epidemiology due to the common practical
+problem of undercounting infectious cases, which leads to one-sided contamination in the
+data (Gibbons et al., 2014; Li et al., 2020).
+To model the systematic under-reporting or
+undercounting of cases, we introduce a one-sided contamination mechanism on the observed
+epidemic trajectories. Let y(i) = (y(i)
+1 , . . . , y(i)
+T ) denote the reported new infections for the ith
+trajectory, i = 1, . . . , n, generated from the model with true parameter θ⋆. We assume that a
+14
+
+=== PAGE 15 ===
+0
+1
+2
+NLE
+0
+1
+2
+3
+0.0
+0.5
+1.0
+1.5
+0.0
+0.5
+1.0
+Reference
+True θ
+Prior
+0
+1
+2
+NSM-Bayes
+0
+1
+2
+3
+0.0
+0.5
+1.0
+1.5
+0.0
+0.5
+1.0
+0
+1
+2
+NSM-Bayes-conj
+0
+1
+2
+3
+0.0
+0.5
+1.0
+1.5
+0.0
+0.5
+1.0
+0
+1
+2
+ACE
+0
+1
+2
+3
+0.0
+0.5
+1.0
+1.5
+0.0
+0.5
+1.0
+0
+1
+2
+NPL-MMD
+0
+1
+2
+3
+0.0
+0.5
+1.0
+1.5
+0.0
+0.5
+1.0
+0
+1
+2
+NPE-RS
+0
+1
+2
+3
+0.0
+0.5
+1.0
+1.5
+0.0
+0.5
+1.0
+0
+1
+2
+RSNLE
+0
+1
+2
+3
+0.0
+0.5
+1.0
+1.5
+0.0
+0.5
+1.0
+−2.5
+0.0
+2.5
+θ1
+0
+1
+2
+GBI-SR
+0
+2
+θ2
+0
+1
+2
+3
+0
+5
+θ3
+0.0
+0.5
+1.0
+1.5
+−2.5
+0.0
+2.5
+5.0
+θ4
+0.0
+0.5
+1.0
+Figure 2: The g-and-k distribution. Kernel density estimates of the marginal posterior
+distributions from NLE ( ), NSM-Bayes ( ), NSM-Bayes-conj ( ), ACE ( ), NPL-MMD ( ),
+NPE-RS ( ), RSNL ( ), and GBI-SR ( ) from 500 samples, along with the reference NLE
+posterior ( ) given uncorrupted data. The dashed and dotted gray lines denote the true parameter
+value and the prior distribution, respectively.
+15
+
+=== PAGE 16 ===
+0
+200
+400
+Inference time [s]
+100
+101
+102
+MSE
+0
+200
+400
+Inference time [s]
+0.5
+1.0
+MMD2
+ref
+NLE
+NSM-Bayes
+NSM-Bayes-conj
+ACE
+GBI-SR
+(a) Undercounting contamination
+0
+200
+400
+Inference time [s]
+100
+101
+102
+MSE
+0
+200
+400
+Inference time [s]
+0.5
+1.0
+MMD2
+ref
+NLE
+NSM-Bayes
+NSM-Bayes-conj
+ACE
+GBI-SR
+(b) Heavy-tailed contamination
+Figure 4: SIR model. Performance vs. posterior inference time for NLE ( ), NSM-Bayes ( ),
+NSM-Bayes-conj ( ), GBI-SR ( ), and ACE ( ) under both undercounting and heavy-tailed
+contamination. In both cases, NSM-Bayes-conj performs the best whilst incurring the least time.
+fraction ϵ ∈(0, 1) of observed trajectories are affected by undercounting. For each trajectory
+i, we draw an independent contamination random variable Ui ∼Bernoulli(ϵ) which indicates
+whether trajectory i is undercounted or not. If Ui = 1, the entire trajectory is subject to
+one-sided undercounting, modelled via binomial thinning:
+˜y(i)
+t |y(i)
+t
+∼Binomial
+y(i)
+t , r
+,
+t = 1, . . . , T,
+0
+10
+20
+30
+40
+50
+Time
+0
+20
+40
+60
+Reported new cases yt
+Uncorrupted
+Undercounted
+Figure 3: Observed uncorrupted ( )
+and undercounted ( ) trajectories of
+incidence from the SIR model with ϵ =
+5% and 50% retention probability.
+where r ∈(0, 1) is a retention probability. Smaller values
+of r correspond to more severe undercounting. Thus,
+the marginal distribution of observed trajectories follows
+the mixture model ˜y(i) ∼(1 −ϵ)Pθ⋆+ ϵPunder
+θ⋆,r , where
+Punder
+θ⋆,r
+denotes the distribution induced by the binomial
+thinning of trajectories drawn from Pθ⋆. Figure 3 shows
+an example of an observed dataset with both uncor-
+rupted and undercounted trajectories. Out of n = 100
+observed time-series recordings, we set ϵ = 5% of them
+to be undercounted by r = 50% to simulate outliers. We
+also simulate heavy-tailed contamination by adding
+Cauchy distributed noise to ϵ = 10% of the data samples.
+In Figure 4, we plot both the metrics against infer-
+ence time for NLE, NSM-Bayes, and NSM-Bayes-conj
+using just m = 5×104 samples to measure their sample-
+efficiency. We also include GBI-SR and ACE: the best-performing baselines from Table 1.
+However, we cannot use the stochastic gradient version of GBI-SR (which we used in Section 5.1)
+as the SIR simulator is non-differentiable. We therefore use pseudo-marginal MCMC (Andrieu
+and Roberts, 2009) version of GBI-SR instead, which performs poorly here, primarily because
+the simulation budget is not large enough. We actually find that the method requires orders of
+magnitude more simulations to become competitive; see Section B.5. ACE performs better than
+NLE and GBI-SR, but requires large inference time and also fails to include the true parameter
+in its posteriors, as seen from the posterior plots in Section B.4. NSM-Bayes-conj performs the
+best whilst requiring the least inference time, followed by NSM-Bayes. This shows that our
+methods can provide robust inferences whilst being sample-efficient, unlike methods like GBI-SR
+which require advanced MCMC samplers.
+5.3
+A radio propagation model with corrupted receiver
+Finally, we consider a model that simulates the behaviour of radio signals at a receiving antenna
+(Turin et al., 1972; Pedersen, 2019), and is used to design and test wireless communication
+16
+
+=== PAGE 17 ===
+systems in different propagation environments. The model simulates the scenario where channel
+transfer function data is being measured at K equidistant points within a frequency bandwidth
+B, resulting in a frequency separation of ∆f = B/(K −1). Assuming additive white Gaussian
+measurement noise, the measured data Yk at the kth point can be written as Yk = Hk + Zk,
+k = 0, 1, . . . , K −1, where Hk is the transfer function at the kth point and Zk ∼CN(0, σ2
+Z) is
+the zero-mean complex circular symmetric Gaussian noise. The transfer function is modelled
+as Hk = P
+l αl exp(−j2π∆fkτl), where τl is the time-delay and αl is the complex-valued gain
+of the lth signal component. The arrival time of the delays is modelled as a one-dimensional
+homogeneous Poisson point process τl ∼PPP(R+, λ), with λ > 0 being the arrival rate parameter.
+The complex-valued gains αl are conditioned on the delays, and are modelled as iid zero-mean
+complex Gaussian random variables with conditional variance E[|αl|2|τl] = G0 exp(−τl/T)/λ.
+Here, G0 is the parameter that governs the starting value of the variance, and the parameter T
+controls its rate of decay. Since all the parameters are non-negative, we parameterise the model
+using their log values, i.e., the parameter vector becomes θ = [log G0, log T, log ν, log σ2
+Z]⊤. We
+convert the frequency-domain signal into a time-domain signal y(t) by taking the inverse Fourier
+transform as y(t) = 1
+K
+PK−1
+k=0 Yi exp(j2πk∆ft). We then summarise the time-domain signal using
+their log temporal moments (Bharti et al., 2021), which are computed as xj = log
+R y(t)tjdt,
+j = 0, 1, . . . , J. We set J = 2, B = 4 GHz, and K = 801 similar to Huang et al. (2023),
+and place independent Gaussian priors on the log of all the parameters with mean vector
+[−19.0, −19.0, 22.0, −22.0]⊤and an identity covariance matrix.
+0
+100
+200
+Delay (ns)
+−120
+−110
+−100
+−90
+−80
+Power (dB)
+Signal + noise
+Outlier (noise only)
+Figure 5:
+A valid ( ) and an outlying
+( ) time series from the radio propagation
+model.
+The need for outlier-robust methods has long
+been recognised in this field (Savic et al., 2015).
+Typical causes of outliers are faulty or unstable
+measurements (Quimby, 2020) or destructive inter-
+ference (Schneckenburger et al., 2018). We simulate
+a scenario where we observe n = 100 time-series
+data of which ϵ = 10% record only noise due to
+faulty antennas. Example of an uncorrupted and
+an outlying time-series is in Figure 5.
+We simulate m = 50, 000 samples from the
+Gaussian prior, and use an MDN for NLE and
+NSM-Bayes in this example. The pairwise bivariate
+scatter plots of the posterior samples from NLE,
+NSM-Bayes, and ACE is shown in Figure 6, along
+with the bivariate posterior densities from NSM-
+Bayes-conj. Again, this simulator is non-differentiable, and the pseudo-marginal MCMC version
+of GBI-SR does not work well for this problem so we exclude it. We see that the NLE posterior
+is severely biased, grossly underestimating θ3 under the presence of outliers. In contrast, the
+posteriors for NSM-Bayes and NSM-Bayes-conj are robust and centred around the true parameter
+value. The posterior from ACE is also robust for θ3, however, it yields a diffuse, and slightly
+biased marginal posterior for θ2.
+The inference times are reported in Section B.4.
+Thus,
+NSM-Bayes and NSM-Bayes-conj yield robust posteriors under outlier contamination even for
+non-differentiable simulators whilst being well-calibrated, demonstrating that our approach can
+deliver reliable uncertainty quantification.
+6
+Conclusion
+We proposed a novel SBI method based on a neural approximation to SM-Bayes which is provably
+robust to outliers and applies to arbitrary neural likelihood surrogates and prior distributions.
+Restricting this flexibility to a specific form of energy-based model with a Gaussian prior yields
+conjugate posterior updates, enabling fully amortised inference.
+17
+
+=== PAGE 18 ===
+−20
+−18
+−16
+θ1
+−21
+−20
+−19
+θ2
+−20
+−18
+−16
+θ1
+17.5
+20.0
+22.5
+25.0
+θ3
+−20
+−18
+−16
+θ1
+−24
+−22
+−20
+−18
+θ4
+−21
+−20
+−19
+θ2
+17.5
+20.0
+22.5
+25.0
+θ3
+−21
+−20
+−19
+θ2
+−24
+−22
+−20
+−18
+θ4
+20
+25
+θ3
+−24
+−22
+−20
+−18
+θ4
+NLE
+NSM-Bayes
+NSM-Bayes-conj
+ACE
+True θ
+Figure 6: Radio propagation model. Pairwise scatter plots of approximate posterior samples
+from NLE ( ), NSM-Bayes ( ), and ACE ( ) for the radio propagation model under 10% outliers,
+along with the NSM-Bayes-conj ( ) posterior density. The NLE posterior is severely biased,
+while the NSM-Bayes and the NSM-Bayes-conj posteriors are around the true parameter, and
+therefore robust to outliers. ACE yields biased posterior for θ2, but works well for θ3 and θ4.
+ACE also yields fairly robust posterior, but with increased uncertainty, especially for θ2.
+As with all score-based methods, our approach is ill-suited to inference problems with highly
+multimodal, well-separated likelihoods (Wenliang, 2020; Zhang et al., 2022). In such cases, the
+GBI update may miss the full posterior structure, and can also affect training of the neural
+surrogate in the conjugate setting. Moreover, our formulation assumes continuous data and does
+not directly handle discrete or structured data. Extensions of score-matching to such settings
+exist (Hyvärinen, 2007; Lyu, 2009; Matsubara et al., 2024), including some permitting conjugacy
+(Laplante et al., 2025b). Integrating these within SBI remains future work. Finally, we focused
+on outlier robustness, whereas other forms of misspecification, such as distributional shifts or
+misspecified dependence structures, may also be relevant and warrant investigation.
+Acknowledgements
+The authors thank Conor Hassan for tips on implementation and William Laplante for helpful
+feedback on a draft. AB and YH were supported by the Research Council of Finland grant
+no. 362534. CD and FXB were supported by the EPSRC grant [EP/Y022300/1] and CD was
+additionally supported by the project ‘Reliable insights from scientific simulations’ funded from
+the EPSRC grant [UKRI3030].
+References
+Allen, L. J. (2017). A primer on stochastic epidemic models: Formulation, numerical simulation,
+and analysis. Infectious Disease Modelling, 2(2):128–142. 14
+Alsing, J., Wandelt, B., and Feeney, S. (2018). Massive optimal data compression and density
+18
+
+=== PAGE 19 ===
+estimation for scalable, likelihood-free inference in cosmology. Monthly Notices of the Royal
+Astronomical Society, 477(3):2874–2885. 1
+Altamirano, M., Briol, F.-X., and Knoblauch, J. (2023). Robust and scalable Bayesian online
+changepoint detection. In International Conference on Machine Learning, pages 642–663. 2,
+5, 7, 9, 29, 31
+Altamirano, M., Briol, F.-X., and Knoblauch, J. (2024). Robust and conjugate Gaussian process
+regression. In International Conference on Machine Learning, pages 1155–1185. 5, 6, 7, 9, 11
+Anau Montel, N., Alvey, J., and Weniger, C. (2025).
+Tests for model misspecification in
+simulation-based inference: From local distortions to global model checks. Physical Review D,
+111:083013. 4
+Andrieu, C. and Roberts, G. O. (2009). The pseudo-marginal approach for efficient monte carlo
+computations. The Annals of Statistics, 37(2):697–725. 16, 42
+Arbel, M. and Gretton, A. (2018). Kernel conditional exponential family. In International
+Conference on Artificial Intelligence and Statistics, pages 1337–1346. 6
+Barp, A., Briol, F.-X., Duncan, A. B., Girolami, M., and Mackey, L. (2019). Minimum Stein
+discrepancy estimators. In Neural Information Processing Systems, pages 12964–12976. 4, 5, 7
+Beaumont, M. A. (2019). Approximate Bayesian computation. Annual Review of Statistics and
+Its Application, 6(1):379–403. 3
+Bharti, A., Adeogun, R., Cai, X., Fan, W., Briol, F.-X., Clavier, L., and Pedersen, T. (2021).
+Joint modeling of received power, mean delay, and delay spread for wideband radio channels.
+IEEE Transactions on Antennas and Propagation, 69(8):4871–4882. 17
+Bharti, A., Briol, F.-X., and Pedersen, T. (2022a). A general method for calibrating stochas-
+tic radio channel models with kernels. IEEE Transactions on Antennas and Propagation,
+70(6):3986–4001. 1
+Bharti, A., Filstroff, L., and Kaski, S. (2022b). Approximate Bayesian computation with domain
+expert in the loop. In International Conference on Machine Learning, pages 1893–1905. 1, 13
+Bishop, C. M. (1994). Mixture density networks. Technical Report NCRG/94/004, Neural
+Computing Research Group, Department of Computer Science and Applied Mathematics,
+Aston University. 6, 10
+Bissiri, P. G., Holmes, C. C., and Walker, S. G. (2016). A general framework for updating belief
+distributions. Journal of the Royal Statistical Society: Series B (Statistical Methodology),
+78(5):1103–1130. 2, 4
+Boelts, J., Lueckmann, J.-M., Gao, R., and Macke, J. H. (2022). Flexible and efficient simulation-
+based inference for models of decision-making. Elife, 11:e77220. 3
+Brehmer, J. (2021). Simulation-based inference in particle physics. Nature Reviews Physics,
+3(5):305–305. 1
+Briol, F.-X., Barp, A., Duncan, A. B., and Girolami, M. (2019).
+Statistical inference for
+generative models with maximum mean discrepancy. arXiv:1906.05944. 1, 3
+Cannon, P., Ward, D., and Schmon, S. M. (2022). Investigating the impact of model misspecifi-
+cation in neural simulation-based Inference. arXiv:2209.01845. 1
+19
+
+=== PAGE 20 ===
+Chen, Y., Gutmann, M. U., and Weller, A. (2023). Is learning summary statistics necessary for
+likelihood-free inference? In International Conference on Machine Learning, pages 4529–4544.
+13
+Chérief-Abdellatif, B.-E. and Alquier, P. (2020). MMD-Bayes: robust Bayesian estimation
+via maximum mean discrepancy. In 2nd Symposium on Advances in Approximate Bayesian
+Inference, pages 1–19. 4, 42
+Cranmer, K., Brehmer, J., and Louppe, G. (2020). The frontier of simulation-based inference.
+Proceedings of the National Academy of Sciences of the United States of America, 117(48). 1
+Dellaporta, C., Knoblauch, J., Damoulas, T., and Briol, F.-X. (2022). Robust Bayesian inference
+for simulator-based models via the MMD posterior bootstrap. In International Conference on
+Artificial Intelligence and Statistics, pages 943–970. 1, 2, 3, 12, 13, 42
+Duran-Martin, G., Altamirano, M., Shestopaloff, A. Y., Knoblauch, J., Jones, M., Briol, F.-X.,
+and Murphy, K. (2024). Outlier-robust Kalman filtering through generalised Bayes. In
+International Conference on Machine Learning, pages 12138–12171. 7, 9
+Dyer, J., Quera-Bofarull, A., Chopra, A., Farmer, J. D., Calinescu, A., and Wooldridge, M.
+(2023). Gradient-assisted calibration for financial agent-based models. In Proceedings of the
+Fourth ACM International Conference on AI in Finance, pages 288–296. 1
+Elsemüller, L., Olischläger, H., Schmitt, M., Bürkner, P.-C., Köthe, U., and Radev, S. T. (2024).
+Sensitivity-aware amortized Bayesian inference. Transactions in Machine Learning Research.
+4
+Elsemüller, L., Pratz, V., von Krause, M., Voss, A., Bürkner, P.-C., and Radev, S. T. (2025).
+Does unsupervised domain adaptation improve the robustness of amortized bayesian inference?
+a systematic evaluation. Transactions on Machine Learning Research. 1
+Ezzerg, A., Bogunovic, I., and Knoblauch, J. (2025).
+Robust Bayesian optimisation with
+unbounded corruptions. arXiv:2511.15315v1. 5, 9
+Fearnhead, P. and Prangle, D. (2012).
+Constructing summary statistics for approximate
+Bayesian computation: semi-automatic approximate bayesian computation. Journal of the
+Royal Statistical Society. Series B (Statistical Methodology), 74(3):419–474. 13
+Fong, E., Lyddon, S., and Holmes, C. (2019). Scalable nonparametric sampling from multimodal
+posteriors with the posterior bootstrap. In International Conference on Machine Learning,
+pages 3443–3464. 3
+Frazier, D. T. and Drovandi, C. (2021). Robust approximate Bayesian inference with synthetic
+likelihood. Journal of Computational and Graphical Statistics, 30(4):958–976. 3
+Frazier, D. T., Nott, D. J., and Drovandi, C. (2025). Synthetic likelihood in misspecified models.
+Journal of the American Statistical Association, 120(550):884–895. 2, 3
+Frazier, D. T., Robert, C. P., and Rousseau, J. (2020).
+Model misspecification in ABC:
+consequences and diagnostics. Journal of the Royal Statistical Society B: Statistical Methodology,
+82(2):421–444. 2, 3
+Fujisawa, M., Teshima, T., Sato, I., and Sugiyama, M. (2021). γ-abc: Outlier-robust approximate
+Bayesian computation based on a robust divergence estimator. In International Conference
+on Artificial Intelligence and Statistics, volume 130, pages 1783–1791. 2, 3
+20
+
+=== PAGE 21 ===
+Gao, R., Deistler, M., and Macke, J. H. (2023). Generalized Bayesian inference for scientific
+simulators via amortized cost estimation. Advances in Neural Information Processing Systems,
+36. 1, 4, 12, 39, 42
+Geffner, T., Papamakarios, G., and Mnih, A. (2023). Compositional score modeling for simulation-
+based inference. In International Conference on Machine Learning, volume 202, pages 11098–
+11116. 6
+Ghosh, A. and Basu, A. (2016). Robust Bayes estimation using the density power divergence.
+Annals of the Institute of Statistical Mathematics, 68(2):413–437. 9, 28
+Gibbons, C. L., Mangen, M.-J. J., Plass, D., Havelaar, A. H., Brooke, R. J., Kramarz, P., Peterson,
+K. L., Stuurman, A. L., Cassini, A., Fèvre, E. M., et al. (2014). Measuring underreporting
+and under-ascertainment in infectious disease datasets: a comparison of methods. BMC public
+health, 14(1):147. 14
+Gloeckler, M., Deistler, M., and Macke, J. H. (2023). Adversarial robustness of amortized
+Bayesian inference. International Conference on Machine Learning, pages 11493–11524. 1, 4
+Gloeckler, M., Deistler, M., Weilbach, C. D., Wood, F., and Macke, J. H. (2024). All-in-one
+simulation-based inference. In International Conference on Machine Learning, volume 235,
+pages 15735–15766. 6
+Greenberg, D., Nonnenmacher, M., and Macke, J. (2019). Automatic posterior transformation
+for likelihood-free inference. In International Conference on Machine Learning, volume 97,
+pages 2404–2414. 4
+Gretton, A., Borgwardt, K., Rasch, M., Schölkopf, B., and Smola, A. (2006). A kernel method for
+the two-sample-problem. In Advances in Neural Information Processing Systems, volume 19.
+12
+Hermans, J., Delaunoy, A., Rozet, F., Wehenkel, A., Begy, V., and Louppe, G. (2022). A
+trust crisis in simulation-based inference? Your posterior approximations can be unfaithful.
+Transactions in Machine Learning Research. 1, 7
+Hikida, Y., Bharti, A., Jeffrey, N., and Briol, F.-X. (2025). Multilevel neural simulation-based
+inference. In Conference on Neural Information Processing Systems. 4
+Horn, R. A. and Johnson, C. R. (2012). Matrix analysis. Cambridge university press. 30, 35
+House, T., Ross, J. V., and Sirl, D. (2013). How big is an outbreak likely to be? methods for
+epidemic final-size calculation. Proceedings of the Royal Society A: Mathematical, Physical
+and Engineering Sciences, 469(2150). 14
+Huang, D., Bharti, A., Souza, A. H., Acerbi, L., and Kaski, S. (2023).
+Learning robust
+statistics for simulation-based inference under model misspecification. In Conference on
+Neural Information Processing Systems. 1, 4, 12, 17, 41
+Huber, P. J. and Ronchetti, E. M. (1981). Robust statistics, ser. Wiley Ser Probab Math Stat
+New York, NY, USA Wiley-IEEE, 52:54. 8
+Hyvärinen, A. (2006). Estimation of non-normalized statistical models by score matching.
+Journal of Machine Learning Research, 6:695–708. 2, 4
+Hyvärinen, A. (2007). Some extensions of score matching. Computational Statistics and Data
+Analysis, 51(5):2499–2512. 4, 18
+21
+
+=== PAGE 22 ===
+Jeffrey, N., Alsing, J., and Lanusse, F. (2021). Likelihood-free inference with neural compression
+of DES SV weak lensing map statistics. Monthly Notices of the Royal Astronomical Society,
+501(1):954–969. 1
+Jiang, H., Wang, Y., and Yang, Y. (2025). Simulation-based inference via langevin dynamics
+with score matching. arXiv:2509.03853. 6
+Jones, A. and Leimkuhler, B. (2011). Adaptive stochastic methods for sampling driven molecular
+systems. The Journal of chemical physics, 135(8). 42
+Kelly, R. P., Nott, D. J., Frazier, D. T., Warne, D. J., and Drovandi, C. (2024). Misspecification-
+robust sequential neural likelihood for simulation-based inference. Transactions on Machine
+Learning Research. 1, 4, 12, 41
+Kelly, R. P., Warne, D. J., Frazier, D. T., Nott, D. J., Gutmann, M. U., and Drovandi, C. (2025).
+Simulation-based Bayesian inference under model misspecification. arXiv:2503.12315. 1
+Key, O., Fernandez, T., Gretton, A., and Briol, F.-X. (2021). Composite goodness-of-fit tests with
+kernels. In NeurIPS 2021 Workshop Your Model Is Wrong: Robustness and Misspecification
+in Probabilistic Modeling. 4
+Khoo, S., Wang, Y., Liu, S., and Beaumont, M. (2025). Direct fisher score estimation for
+likelihood maximization. In Conference on Neural Information Processing Systems. 6
+Kingma, D. P. (2014). Adam: A method for stochastic optimization. arXiv:1412.6980. 8
+Kisamori, K., Kanagawa, M., and Yamazaki, K. (2020). Simulator calibration under covariate
+shift with kernels. In International Conference on Artificial Intelligence and Statistics, pages
+1244–1253. 2, 3
+Knoblauch, J., Jewson, J., and Damoulas, T. (2022). An optimization-centric view on Bayes’
+rule: reviewing and generalizing variational inference. Journal of Machine Learning Research,
+23(132):1–109. 4
+Krouglova, A. N., Johnson, H. R., Confavreux, B., Deistler, M., and Gonçalves, P. J. (2025). Multi-
+fidelity simulation-based inference for computationally expensive simulators. arXiv:2502.08416.
+4
+Kypraios, T., Neal, P., and Prangle, D. (2017). A tutorial introduction to Bayesian inference
+for stochastic epidemic models using approximate Bayesian computation.
+Mathematical
+Biosciences, 287:42–53. 1
+Laplante, W., Altamirano, M., Duncan, A. B., Knoblauch, J., and Briol, F.-X. (2025a). Robust
+and conjugate spatio-temporal Gaussian processes. In International Conference on Machine
+Learning. 5, 9
+Laplante, W., Altamirano, M., Knoblauch, J., Duncan, A., and Briol, F.-X. (2025b). Conjugate
+generalised Bayesian inference for discrete doubly intractable problems. arxiv:2511.23275. 8,
+18
+Leclercq, F. (2022). Simulation-based inference of Bayesian hierarchical models while checking
+for model misspecification. Physical Sciences Forum, 5(4):4. 4
+Legramanti, S., Durante, D., and Alquier, P. (2022). Concentration and robustness of discrepancy-
+based ABC via Rademacher complexity. arXiv:2206.06991. 2, 3
+22
+
+=== PAGE 23 ===
+Li, R., Pei, S., Chen, B., Song, Y., Zhang, T., Yang, W., and Shaman, J. (2020). Substantial
+undocumented infection facilitates the rapid dissemination of novel coronavirus (sars-cov-2).
+Science, 368(6490):489–493. 14
+Linhart, J., Cardoso, G. V., Gramfort, A., Corff, S. L., and Rodrigues, P. L. (2024). Diffusion
+posterior sampling for simulation-based inference in tall data settings. arXiv:2404.07593. 6
+Liu, X. and Briol, F.-X. (2025). On the robustness of kernel goodness-of-fit tests. Journal of
+Machine Learning Research, 26(262):1–72. 7
+Lueckmann, J.-M., Bassetto, G., Karaletsos, T., and Macke, J. H. (2019). Likelihood-free
+inference with emulator networks. In Advances in Approximate Bayesian Inference, pages
+32–53. 3
+Lueckmann, J.-M., Gonçalves, P. J., Bassetto, G., Öcal, K., Nonnenmacher, M., and Macke,
+J. H. (2017). Flexible statistical inference for mechanistic models of neural dynamics. In
+Advances in Neural Information Processing Systems, page 1289–1299. 4
+Lyddon, S., Walker, S., and Holmes, C. (2018). Nonparametric learning from Bayesian models
+with randomized objective functions. In Conference on Neural Information Processing Systems,
+page 2075–2085. 3
+Lyddon, S. P., Holmes, C. C., and Walker, S. G. (2019). General Bayesian updating and the
+loss-likelihood bootstrap. Biometrika, 106(2):465–478. 7
+Lyu, S. (2009). Interpretation and generalization of score matching. In Conference on Uncertainty
+in Artificial Intelligence, pages 359–366. 4, 18
+Mao, R., Lee, J. E., and Edwards, M. C. (2025). Robust and scalable simulation-based inference
+for gravitational wave signals with gaps. arXiv:2512.18290. 1
+Martin, G. M., Frazier, D. T., and Robert, C. P. (2024). Approximating Bayes in the 21st
+Century. Statistical Science, 39(1):20–45. 1
+Matsubara, T., Knoblauch, J., Briol, F.-X., and Oates, C. J. (2022).
+Robust generalised
+Bayesian inference for intractable likelihoods. Journal of the Royal Statistical Society: Series
+B: (Statistical Methodology), 84(3):997–1022. 4, 5, 9
+Matsubara, T., Knoblauch, J., Briol, F.-X., and Oates, C. J. (2024). Generalized bayesian
+inference for discrete intractable likelihood. Journal of the American Statistical Association,
+119(547):2345–2355. 4, 5, 7, 18
+Meyer, A. D., Guerrero, S. M., Dean, N. E., Anderson, K. B., Stoddard, S. T., and Perkins,
+T. A. (2025). Predictability of infectious disease outbreak severity: Chikungunya as a case
+study. Science Advances, 11(40):eadt5419. 14
+Mishra, A., Habermann, D., Schmitt, M., Radev, S. T., and Bürkner, P.-C. (2025). Robust
+amortized Bayesian inference with self-consistency losses on unlabeled data. arxiv:2501.13483.
+1, 2, 4
+Nautiyal, M., Hellander, A., and Singh, P. (2025). Condisim: Conditional diffusion models for
+simulation based inference. arXiv:2505.08403. 6
+Nott, D. J., Drovandi, C., and Frazier, D. T. (2024). Bayesian inference for misspecified generative
+models. Annual Review of Statistics and Its Application, 11:179–202. 1
+O’Callaghan, M., Mandel, K. S., and Gilmore, G. (2025). Robust variational neural posterior
+estimation for simulation-based inference. arXiv:2509.05724. 1, 4
+23
+
+=== PAGE 24 ===
+Pacchiardi, L. and Dutta, R. (2022). Score matched neural exponential families for likelihood-free
+inference. Journal of Machine Learning Research, 23(38):1–71. 6
+Pacchiardi, L., Khoo, S., and Dutta, R. (2024). Generalized Bayesian likelihood-free inference.
+Electronic Journal of Statistics, 18:3628–3686. 2, 4, 12, 39, 42, 45
+Papamakarios, G. and Murray, I. (2016). Fast ϵ-free inference of simulation models with Bayesian
+conditional density estimation. In Advances in Neural Information Processing Systems, pages
+1036–1044. 4
+Papamakarios, G., Nalisnick, E., Rezende, D. J., Mohamed, S., and Lakshminarayanan, B.
+(2021). Normalizing flows for probabilistic modeling and inference. Journal of Machine
+Learning Research, 22(57):1–64. 2
+Papamakarios, G., Pavlakou, T., and Murray, I. (2017). Masked autoregressive flow for density
+estimation. In Advances in Neural Information Processing Systems, volume 30. 6, 10, 11
+Papamakarios, G., Sterratt, D., and Murray, I. (2019). Sequential neural likelihood: Fast
+likelihood-free inference with autoregressive flows. In International Conference on Artificial
+Intelligence and Statistics, volume 89, pages 837–848. 2, 3
+Pedersen, T. (2019). Stochastic multipath model for the in-room radio channel based on room
+electromagnetics. IEEE Transactions on Antennas and Propagation, 67(4):2591–2603. 16
+Prangle, D. (2020). gk: An R Package for the g-and-k and generalised g-and-h distributions.
+The R Journal, 12(1):7. 13
+Price, L. F., Drovandi, C. C., Lee, A., and Nott, D. J. (2018). Bayesian Synthetic Likelihood.
+Journal of Computational and Graphical Statistics, 27(1):1–11. 3, 13
+Quera-Bofarull, A., Chopra, A., Calinescu, A., Wooldridge, M., and Dyer, J. (2023). Bayesian
+calibration of differentiable agent-based models. arXiv:2305.15340. 1
+Quimby, J. (2020). Channel sounder measurement verification: Conducted tests. Technical
+report, Institute for Telecommunication Sciences. 17
+Radev, S. T., Mertens, U. K., Voss, A., Ardizzone, L., and Köthe, U. (2022). Bayesflow: Learning
+complex stochastic models with invertible neural networks. IEEE Transactions on Neural
+Networks and Learning Systems, 33(4):1452–1466. 4
+Radev, S. T., Schmitt, M., Pratz, V., Picchini, U., Köthe, U., and Bürkner, P.-C. (2023).
+Jana: Jointly amortized neural approximation of complex bayesian models. In Conference on
+Uncertainty in Artificial Intelligence, pages 1695–1706. 3
+Ramírez-Hassan, A. and Frazier, D. T. (2024). Testing model specification in approximate
+Bayesian computation using asymptotic properties. Journal of Computational and Graphical
+Statistics, 33(3):1122–1128. 4
+Reimann, H. (2024). Towards robust inference for Bayesian filtering of linear Gaussian dynamical
+systems subject to additive change. Masters thesis, University of Potsdam. 5, 9
+Robert, C. P. and Casella, G. (2000). Monte Carlo Statistical Methods. Springer. 3
+Rooijakkers, J., Ronneberg, L., Briol, F.-X., Knoblauch, J., and Altamirano, M. (2025). Multi-
+output robust and conjugate Gaussian processes. arXiv:2510.26401. 5, 9
+Rousseeuw, P. J. and Driessen, K. V. (1999). A fast algorithm for the minimum covariance
+determinant estimator. Technometrics, 41(3):212–223. 7
+24
+
+=== PAGE 25 ===
+Ruhlmann, P.-L., Rodrigues, P. L., Arbel, M., and Forbes, F. (2025). Flow matching for robust
+simulation-based inference under model misspecification. arXiv:2509.23385. 1
+Sadasivan, D., Cordero, I., Graham, A., Marsh, C., Kupcho, D., Mourad, M., and Mai, M. (2025).
+Deep neural network driven simulation based inference method for pole position estimation
+under model isspecification. arXiv:2507.18824. 1
+Sasaki, H. and Hyvärinen, A. (2018).
+Neural-kernelized conditional density estimation.
+arXiv:1806.01754. 6
+Savic, V., Ferrer-Coll, J., Ängskog, P., Chilo, J., Stenumgaard, P., and Larsson, E. G. (2015).
+Measurement analysis and channel modeling for toa-based ranging in tunnels. IEEE Transac-
+tions on Wireless Communications, 14(1):456–467. 17
+Schmitt, M., Bürkner, P.-C., Köthe, U., and Radev, S. T. (2024). Detecting model misspeci-
+fication in amortized Bayesian inference with neural networks: An extended investigation.
+arXiv:2406.03154. 4
+Schmon, S. M., Cannon, P. W., and Knoblauch, J. (2020). Generalized posteriors in Approximate
+Bayesian Computation. In Advances in Approximate Bayesian Inference, pages 1–11. 4
+Schneckenburger, N., Fiebig, U.-C., Lo, S., Enge, P., and Lilley, R. (2018). Characterization and
+mitigation of multipath for terrestrial based aviation radionavigation. Navigation: Journal of
+The Institute of Navigation, 65(2):143–156. 17
+Senouf, O., Wehenkel, A., Vincent-Cuaz, C., Abbe, E., and Frossard, P. (2025). Inductive domain
+transfer in misspecified simulation-based inference. In Conference on Neural Information
+Processing Systems. 1, 2
+Sharrock, L., Simons, J., Liu, S., and Beaumont, M. (2024). Sequential neural score estimation:
+Likelihood-free inference with conditional score based diffusion models. In International
+Conference on Machine Learning, volume 235, pages 44565–44602. 6
+Simons, J., Sharrock, L., Liu, S., and Beaumont, M. (2023). Neural score estimation: Likelihood-
+free inference with conditional score based diffusion models. In Advances in Approximate
+Bayesian Inference. 6
+Sun, S., Nicholls, G. K., and Lee, J. E. (2026).
+Amortized simulation-based inference in
+generalized Bayes via neural posterior estimation. arxiv:2601.22367. 1, 4
+Swierc, P., Tamargo-Arizmendi, M., Ćiprijanović, A., and Nord, B. D. (2024). Domain-adaptive
+neural posterior estimation for strong gravitational lens analysis. arXiv:2410.16347. 1
+Syring, N. and Martin, R. (2019). Calibrating general posterior credible regions. Biometrika,
+106(2):479–486. 7, 8, 38, 40
+Tejero-Cantero, A., Boelts, J., Deistler, M., Lueckmann, J.-M., Durkan, C., Gonçalves, P. J.,
+Greenberg, D. S., and Macke, J. H. (2020). sbi: A toolkit for simulation-based inference.
+Journal of Open Source Software, 5(52):2505. 11, 13
+Thomas, O., Sá-Leão, R., de Lencastre, H., Kaski, S., Corander, J., and Pesonen, H. (2025).
+Misspecification-robust likelihood-free inference in high dimensions. Computational Statistics,
+pages 1–41. 2
+Tuckwell, H. C. and Williams, R. J. (2007). Some properties of a simple stochastic epidemic
+model of SIR type. Mathematical biosciences, 208(1):76–97. 14
+25
+
+=== PAGE 26 ===
+Turin, G. L., Clapp, F. D., Johnston, T. L., Fine, S. B., and Lavry, D. (1972). A statistical model
+of urban multipath propagation. IEEE Transactions on Vehicular Technology, 21(1):1–9. 16
+Verma, Y., Bharti, A., and Garg, V. (2025). Robust simulation-based inference under missing
+data via neural processes. In International Conference on Learning Representation. 1, 4
+Wainwright, M. J. (2019). High-dimensional statistics: A non-asymptotic viewpoint, volume 48.
+Cambridge university press. 9
+Wang, Y., Kaji, T., and Rockova, V. (2022). Approximate Bayesian computation via classification.
+Journal of Machine Learning Research, 23(350):1–49. 13
+Ward, D., Cannon, P., Beaumont, M., Fasiolo, M., and Schmon, S. M. (2022). Robust neural
+posterior estimation and statistical model criticism. In Advances in Neural Information
+Processing Systems, pages 33845–33859. 1, 4
+Wehenkel, A., Gamella, J. L., Sener, O., Behrmann, J., Sapiro, G., Jacobsen, J.-H., and Cuturi,
+M. (2025). Addressing misspecification in simulation-based inference through data-driven
+calibration. In International Conference on Machine Learning. 1, 2, 4
+Wenliang, L. K. (2020). Blindness of score-based methods to isolated components and mixing
+proportions. arXiv:2008.10087. 18
+Wu, P.-S. and Martin, R. (2023). A comparison of learning rate selection methods in generalized
+Bayesian inference. Bayesian Analysis, 18(1):105–132. 4, 7
+Wu, Y., Radev, S., and Tuerlinckx, F. (2024). Testing and improving the robustness of amortized
+Bayesian inference for cognitive models. arXiv:2412.20586. 1
+Xu, J., Scealy, J. L., Wood, A. T. A., and Zou, T. (2022). Generalized score matching for
+regression. arXiv:2203.09864, pages 1–35. 5
+Yu, S., Drton, M., and Shojaie, A. (2019). Generalized score matching for non-negative data.
+Journal of Machine Learning Research, 20:1–70. 5
+Yu, S., Drton, M., and Shojaie, A. (2022). Generalized score matching for general domains.
+Information and Inference: A Journal of the IMA, 11(2):739–780. 5
+Yuyan, W., Evans, M., and Nott, D. J. (2025). Robust Bayesian methods using amortized
+simulation-based inference. arXiv:2504.09475. 4
+Zaheer, M., Kottur, S., Ravanbakhsh, S., Poczos, B., Salakhutdinov, R. R., and Smola, A. J.
+(2017). Deep sets. Advances in Neural Information Processing Systems, 30. 42
+Zammit-Mangion, A., Sainsbury-Dale, M., and Huser, R. (2025). Neural methods for amortized
+inference. Annual Review of Statistics and Its Application, 12(1):311–335. 1
+Zhang, M., Key, O., Hayes, P., Barber, D., Paige, B., and Briol, F.-X. (2022). Towards healing
+the blindness of score matching. In NeurIPS 2022 Workshop on Score-Based Methods. 18
+Zhang, Y., Pan, J., Li, L. K., Liu, W., Chen, Z., Liu, X., and Wang, J. (2023). On the properties
+of Kullback-Leibler divergence between multivariate Gaussian distributions. Advances in
+Neural Information Processing Systems, 36:58152–58165. 34
+26
+
+=== PAGE 27 ===
+Supplementary Materials
+Section A contains the proofs of our theoretical results, and Section B consists of the
+implementation details and additional results for the experiments in Section 5.
+A
+Proofs
+We now present our proofs. Section A.1 proves conjugacy for NSM-Bayes-conj. Section A.2
+proves that NLE is not globally-bias robust, whereas Section A.3 proves robustness of NSM-Bayes
+in the general setting. Finally, A.4 contains proofs of all results associated with the IMQ weight
+and sub-exponential or Gaussian priors.
+A.1
+Proof of Proposition 1
+Proof. We aim to derive the conjugate form of πNSM(θ|xo
+1:n) given in Proposition 1. Recall that:
+LNSM
+
+θ; xo
+1:n, ˆϕm
+
+:= 1
+n
+Pn
+i=1
+W(xo
+i )⊤∇x log qˆϕm(xo
+i |θ)
+
+2
+2 + 2∇x · W(xo
+i )W(xo
+i )⊤∇x log qˆϕm(xo
+i |θ).
+Substituting W(x) := w(x)IdX and setting qϕ(x|θ) ∝exp(Tϕ(x)⊤θ + bϕ(x)), we get
+LNSM
+
+θ; xo
+1:n, ˆϕm
+
+= 1
+n
+n
+X
+i=1
+w(xo
+i )⊤
+∇xTˆϕm(xo
+i )⊤θ + ∇xbˆϕm(xo
+i )
+
+2
+2 + 2∇x ·
+
+w(xo
+i )2∇xbˆϕm(xo
+i )⊤
++ 2∇x ·
+
+w(xo
+i )2∇xTˆϕm(xo
+i )⊤
+θ
+We can then express this loss as a quadratic objective in θ:
+LNSM
+
+θ; xo
+1:n, ˆϕm
+
+= θ⊤M1(xo
+i )θ + 2θ⊤ℓ1(xo
+i ) + ℓ2(xo
+i ) + 2θ⊤M2(xo
+i ) + 2ℓ3(xo
+i ),
+where
+M1(xo
+1:n) = 1
+n
+Pn
+i=1 w(xo
+i )2∇xTˆϕm(xo
+i )∇xTˆϕm(xo
+i )⊤,
+ℓ1(xo
+1:n) = 1
+n
+Pn
+i=1 w(xo
+i )2∇xTˆϕm(xo
+i )∇xbˆϕm(xo
+i )
+ℓ2(xo
+1:n) = 1
+n
+Pn
+i=1 w(xo
+i )2∇xbˆϕm(xo
+i )⊤∇xbˆϕm(xo
+i ),
+M2(xo
+1:n) = 1
+n
+Pn
+i=1 ∇x ·
+
+w(xo
+i )2∇xTˆϕm(xo
+i )⊤⊤
+ℓ3(xo
+1:n) = 1
+n
+Pn
+i=1 ∇x ·
+
+w(xo
+i )2∇xbˆϕm(xo
+i )⊤⊤.
+For the Gaussian-like prior π(θ) ∝exp(1
+2(θ −µ)⊤Σ−1(θ −µ)), we then obtain the conjugate
+expression for the NSM-Bayes posterior πNSM(θ|xo
+1:n, ˆϕm) ∝N(µn,m, Σn,m) by completing the
+square:
+log πNSM
+
+θ
+xo
+1:n, ˆϕm
+
+= log π(θ) −βnLNSM
+
+θ; xo
+1:n, ˆϕm
+
++ C
+= −1
+2(θ −µ)⊤Σ−1(θ −µ) −βn
+h
+θ⊤M1 (xo
+1:n) θ + 2θ⊤(ℓ1 (xo
+1:n) + M2 (xo
+1:n))
+i
++ C′
+= −1
+2(θ⊤Σ−1θ −2θ⊤Σ−1µ) −βnθ⊤M1(xo
+1:n)θ −2βnθ⊤(ℓ1(xo
+1:n) + M2(xo
+1:n)) + C′′
+= −1
+2
+h
+θ⊤(Σ−1 + 2βnM1(xo
+1:n))θ −2θ⊤Σ−1µ −2βn(ℓ1(xo
+1:n) + M2(xo
+1:n))
+i
++ C′′
+= −1
+2
+h
+θ⊤Σ−1
+n,mθ −2θ⊤µn,m
+i
++ C′′.
+Here C, C′, C′′ are constants in θ, and
+Σ−1
+n,m := Σ−1 + 2βnM1(xo
+1:n) = Σ−1 + 2β Pn
+i=1 w(xo
+i )2∇xTˆϕm(xo
+i )∇xTˆϕm(xo
+i )⊤,
+(17)
+µn,m := Σn,m
+Σ−1µ −2βnM2(xo
+1:n) −2βnℓ1(xo
+1:n)
+
+(18)
+= Σn,m
+
+Σ−1µ −2β Pn
+i=1
+
+∇x ·
+
+w(xo
+i )2∇xTˆϕm(xo
+i )⊤⊤+ w(xo
+i )2∇xTˆϕm(xo
+i )∇xbˆϕm(xo
+i )
+
+.
+This completes the proof.
+27
+
+=== PAGE 28 ===
+A.2
+Proof of Theorem 1
+Proof. Recall the PIF for the NLE posterior:
+PIF∆(xc, θ, P0, LNLE) := d
+dϵπNLE
+
+θ
+Pϵ,xc, ˆϕm
+ 
+ϵ=0
+.
+From (17) of Ghosh and Basu (2016), we have for the NLE posterior that:
+supθ∈Θ,xc∈X |PIF∆(xc, θ; Pn, LNLE)|
+= βn × supθ∈Θ,xc∈X πNLE
+
+θ
+xo
+1:n, ˆϕm
+
+×
+−DLNLE(xc; θ, Pn) +
+R DLNLE(xc; θ′, Pn)πNLE
+
+θ′xo
+1:n, ˆϕm
+
+dθ′
+where
+DLNLE(xc; θ, Pn) := d
+dϵ (−LNLE(θ; Pϵ,xc))
+
+ϵ=0
+= d
+dϵ
+
+(1 −ϵ)
+
+1
+n
+Pn
+i=1 log qˆϕm(xo
+i |θ)
+
++ ϵ
+
+log qˆϕm(xc|θ)
+ 
+ϵ=0
+= log qˆϕm(xc|θ) −1
+n
+Pn
+i=1 log qˆϕm(xo
+i |θ).
+Instead of considering the supremum over all possible θ values, we consider the lower bound
+obtained by fixing θ = θMAP, the maximum a posteriori (MAP) estimate of the NLE posterior:
+supθ∈Θ,xc∈X |PIF∆(xc, θ, Pn, LNLE)|
+≥C1 supxc∈X
+−DLNLE(xc; θMAP, Pn) +
+R DLNLE(xc; θ′, Pn)πNLE
+
+θ′xo
+1:n, ˆϕm
+
+dθ′
+≥C1
+h
+supxc∈X
+R DLNLE(xc; θ′, Pn)πNLE
+
+θ′xo
+1:n, ˆϕm
+
+dθ′ −infxc∈X DLNLE (xc; θMAP, Pn)
+i
+,
+where the constant C1 = βn × πNLE(θMAP|xo
+1:n, ˆϕm) = βn × 1
+Z
+Qn
+i=1 qˆϕm(xo
+i |θMAP)π(θMAP) > 0
+(this must be strictly greater than zero since θMAP lies in the support of the posterior), and the
+second inequality uses sup |f(x) −g(x)| ≥sup f(x) −inf g(x).
+Now we note that we can lower bound this supremum by replacing xc by xo
+n:
+supxc∈X
+R DLNLE(xc; θ′, Pn)πNLE
+
+θ′xo
+1:n, ˆϕm
+
+dθ′
+= supxc∈X
+R 
+log qˆϕm(xc|θ′) −1
+n
+Pn
+i=1 log qˆϕm(xo
+i |θ′)
+
+πNLE
+
+θ′xo
+1:n, ˆϕm
+
+dθ′
+≥
+R 
+log qˆϕm(xo
+n|θ′) −1
+n
+Pn
+i=1 log qˆϕm(xo
+i |θ′)
+
+πNLE
+
+θ′xo
+1:n, ˆϕm
+
+dθ′
+≥
+
+1 −1
+n
+ R log qˆϕm(xo
+n|θ′)πNLE
+
+θ′xo
+1:n, ˆϕm
+
+dθ′ −1
+n
+Pn−1
+i=1
+R log qˆϕm(xo
+i |θ′)πNLE
+
+θ′xo
+1:n, ˆϕm
+
+dθ′
+> −∞
+where the final step follows from the fact that based on the assumptions the posterior expectations
+are finite, i.e.
+R | log qˆϕm(xo
+i |θ′)|πNLE(θ′|xo
+1:n, ˆϕm)dθ′ < ∞for i = 1, . . . , n. Finally, we have
+−inf
+xc∈X DLNLE(xc, θMAP, Pn) = −inf
+xc∈X log qˆϕm(xc|θMAP) + 1
+n
+n
+X
+i=1
+log qˆϕm(xo
+i |θMAP) →∞
+since we assumed that qˆϕm is a normalised density in Rd and hence infx∈X qˆϕm(x|θMAP) = 0.
+Thus, −infx∈X log qˆϕm(x|θMAP) = ∞and hence supθ∈Θ,xc∈X | PIF∆(xc, θ, Pn, LNLE)| = ∞.
+28
+
+=== PAGE 29 ===
+A.3
+Proof of Theorem 2
+Proof. By Proposition B.1 of Altamirano et al. (2023), we need to show there exists γ : Θ →R
+such that: (1) supx∈X LNSM(θ; x, ˆϕm) ≤γ(θ), (2) supθ∈Θ γ(θ)π(θ) < ∞, and (3)
+R
+Θ γ(θ)π(θ)dθ < ∞. Let Sθ(x) := ∥∇x log qˆϕm(x|θ)∥2 and Hθ(x) := |Tr(∇2
+x log qˆϕm(x|θ))|, then:
+LNSM
+
+θ; x, ˆϕm
+
+= w(x)2Sθ(x)2 + 2
+
+∇xw(x)2⊤∇x log qˆϕm(x|θ) + 2w(x)2Hθ(x).
+Therefore, under the assumptions of the theorem, we have:
+LNSM
+
+θ; x, ˆϕm
+
+= w(x)2Sθ(x)2 + 2
+
+∇xw(x)2⊤∇x log qˆϕm(x|θ) + 2w(x)2Hθ(x)
+≤f(θ)2 + 2
+∇xw(x)2
+2 Sθ(x) + 2g(θ)
+≤f(θ)2 + 2f(θ) + 2g(θ)
+where we used the Cauchy-Schwarz inequality in the first inequality. Therefore, it follows from
+Assumption A4 that
+sup
+x LNSM
+
+θ; x, ˆϕm
+
+≤f(θ)2 + 2f(θ) + 2g(θ) < ∞
+and therefore conditions 2 and 3 above hold with γ(θ) := f(θ)2 + 2f(θ) + 2g(θ). The result then
+follows from Proposition B.1. of Altamirano et al. (2023).
+A.4
+Robustness with the IMQ weights and sub-exponential priors
+In this section, we prove that under the simplified Assumption A4′, global-bias robustness holds
+and verify that these assumptions hold in the cases of mixture density models and masked
+autoregressive flows.
+A.4.1
+Proof of Corollary 1
+Proof. Similarly to the proof of Theorem 2, we prove the result using Proposition B.1 of
+Altamirano et al. (2023). Following this result, it is sufficient to show that there exists a
+function γ : Θ →R such that: (1) supx∈X LNSM(θ; x, ˆϕm) ≤γ(θ), (2) supθ∈Θ γ(θ)π(θ) < ∞, (3)
+R
+Θ γ(θ)π(θ)dθ < ∞.
+For simplicity let Sθ(x) := ∥∇x log qˆϕm(x|θ)∥2 and Hθ(x) := |Tr(∇2
+x log qˆϕm(x|θ))|. Then
+using the Cauchy-Schwarz inequality we have:
+LNSM
+
+θ; x, ˆϕm
+
+= wζ(x)2Sθ(x)2 + 2
+
+∇xwζ(x)2⊤∇x log qˆϕm(x|θ) + 2wζ(x)2Hθ(x)
+≤wζ(x)2Sθ(x)2 + 2
+∇xwζ(x)2
+2 Sθ(x) + 2wζ(x)2Hθ(x).
+(19)
+We first make use of the specific form of the IMQ weight to bound all terms relating to wζ(x)
+in terms of a function of ∥x∥2. We start with bounding the ∥∇xwζ(x)2∥2 term. Recall that
+wζ(x) = (1 + r(x)2)−1/ζ for ζ > 0 where r(x)2 = ∥x −ˆνn∥2
+ˆΞ−1
+n . Then
+∇xwζ(x)2 = −2
+ζ
+1 + r(x)2−2
+ζ −1 ∇x
+r(x)2 = −4
+ζ
+1 + r(x)2−2
+ζ −1 ˆΞ−1
+n (x −ˆνn)
+and hence by letting λmax(ˆΞ−1
+n ) denote the largest eigenvalue of ˆΞ−1
+n
+(which is positive since
+ˆΞ−1
+n
+is positive-definite) we obtain:
+∇xwζ(x)2
+2 ≤4
+ζ
+1 + r(x)2−2
+ζ −1 ˆΞ−1
+n (x −ˆνn)
+
+2 ≤4
+ζ
+1 + r(x)2−2
+ζ −1 ˆΞ−1
+n
+
+op ∥x −ˆνn∥2
+≤4
+ζ
+1 + r(x)2−2
+ζ −1 λmax(ˆΞ−1
+n ) ∥x −ˆνn∥2
+= 4
+ζ wζ(x)2+ζλmax(ˆΞ−1
+n ) ∥x −ˆνn∥2
+(20)
+29
+
+=== PAGE 30 ===
+where the second inequality follows from the definition of the operator norm, the third inequality
+follows from the fact that ˆΞ−1
+n
+is a symmetric, positive definite matrix and the last equality
+follows from the fact that
+1 + r(x)2−2
+ζ −1 =
+
+wζ(x)−ζ−2
+ζ −1 = wζ(x)2+ζ.
+Now by the Rayleigh quotient bounds (Horn and Johnson, 2012, Theorem 4.2.2) it follows that
+r(x)2 = ∥x −ˆνn∥2
+ˆΞ−1
+n
+= (x −ˆνn)⊤ˆΞ−1
+n (x −ˆνn) ≥λmin(ˆΞ−1
+n )∥x −ˆνn∥2
+2 and hence ∥x −ˆνn∥2 ≤
+r(x)/(λmin(ˆΞ−1
+n ))1/2 where λmin(ˆΞ−1
+n ) denotes the smallest eigenvalue of ˆΞ−1
+n
+which satisfies
+λmin(ˆΞ−1
+n ) > 0 since ˆΞ−1
+n
+is positive definite. Therefore, by using this in Equation (20) we obtain:
+∇xwζ(x)2
+2 ≤4 λmax(ˆΞ−1
+n )
+√
+λmin(ˆΞ−1
+n )r(x)wζ(x)2+ζ ≤4 λmax(ˆΞ−1
+n )
+√
+λmin(ˆΞ−1
+n )
+|
+{z
+}
+:=C(ˆΞ−1
+n )<∞
+wζ(x)2+ ζ
+2
+since r(x) = (wζ(x)−ζ −1)1/2 ≤(wζ(x)−ζ)1/2 = wζ(x)ζ/2. Substituting in (19) we obtain:
+LNSM
+
+θ; x, ˆϕm
+
+≤wζ(x)2Sθ(x)2 + 4C(ˆΞ−1
+n )wζ(x)2+ ζ
+2 Sθ(x) + 2wζ(x)2Hθ(x).
+(21)
+We now proceed by bounding the terms in (21) involving wζ(x)2. Under Assumption A4′, we
+have that: Sθ(x) ≤K1(1 + ∥θ∥k1)(1 + ∥x∥2/ζ
+2
+) and Hθ(x) ≤K2(1 + ∥θ∥k2)(1 + ∥x∥4/ζ
+2
+) hence
+we aim to bound 1 + ∥x∥2/ζ
+2
+and 1 + ∥x∥4/ζ
+2
+in terms of wζ(x). To achieve this, we study the
+behaviour of wζ(x) = (1 + r(x)2)−1/ζ relative to ∥x∥2 separately when ∥x∥2 ≤1 and ∥x∥2 ≥1.
+First consider the case ∥x∥2 ≥1. As previously stated, since ˆΞ−1
+n
+is positive definite, its
+eigenvalues satisfy 0 < λmin(ˆΞ−1
+n ) ≤λmax(ˆΞ−1
+n ). Therefore, for any x ∈RdX we have:
+∥x∥2
+ˆΞ−1
+n
+= x⊤ˆΞ−1
+n x ≤λmax(ˆΞ−1
+n )∥x∥2
+2
+and hence,
+r(x)2 ≤λmax(ˆΞ−1
+n ) ∥x −ˆνn∥2
+2 .
+(22)
+From (22) and using the triangle inequality we have:
+r(x)2 ≤λmax(ˆΞ−1
+n ) ∥x −ˆνn∥2
+2 ≤λmax(ˆΞ−1
+n )
+∥x∥2
+2 + ∥ˆνn∥2
+2
+ ≤λmax(ˆΞ−1
+n )
+∥x∥2
+2 + ∥ˆνn∥2
+2∥x∥2
+2
+
+:= C1∥x∥2
+2
+where C1 := λmax(ˆΞ−1
+n )
+1 + ∥ˆνn∥2
+2
+ < ∞. Substituting this into the definition of wζ we have:
+wζ(x) =
+
+1 + r(x)2−1
+ζ ≤
+
+r(x)2−1
+ζ ≤C
+−1
+ζ
+1
+∥x∥
+−2
+ζ
+2
+which yields:
+1 + ∥x∥
+2
+ζ
+2 ≤C
+−1
+ζ
+1
+wζ(x)−1 + 1,
+1 + ∥x∥
+4
+ζ
+2 ≤C
+−2
+ζ
+1
+wζ(x)−2 + 1.
+(23)
+Now consider the case ∥x∥2 ≤1. Since w(x) ≤1 we have:
+1 + ∥x∥
+2
+ζ
+2 ≤2 ≤wζ(x)−1 + 1,
+1 + ∥x∥
+4
+ζ
+2 ≤2 ≤wζ(x)−2 + 1.
+(24)
+By letting C2 := max{1, C−1/ζ
+1
+} and C3 := max{1, C−2/ζ
+1
+} and using (23) and (24), we have
+that for all x ∈RdX :
+1 + ∥x∥
+2
+ζ
+2 ≤C2wζ(x)−1 + 1,
+∥x∥
+4
+ζ
+2 ≤C3wζ(x)−2 + 1.
+(25)
+30
+
+=== PAGE 31 ===
+Substituting (25) in (21) and using Assumption A4′ we obtain:
+LNSM
+
+θ; x, ˆϕm
+
+≤wζ(x)2Sθ(x)2 + 4C(ˆΞ−1
+n )wζ(x)2+ ζ
+2 Sθ(x) + 2wζ(x)2Hθ(x)
+≤wζ(x)2K2
+1
+
+1 + ∥θ∥2k1
+ 
+1 + ∥x∥
+4
+ζ
+2
+
++ 4C(ˆΞ−1
+n )wζ(x)2+ ζ
+2 K1
+
+1 + ∥θ∥k1
+ 
+1 + ∥x∥
+2
+ζ
+2
+
++ 2wζ(x)2K2
+
+1 + ∥θ∥k2
+ 
+1 + ∥x∥
+4
+ζ
+2
+
+≤K2
+1
+
+1 + ∥θ∥2k1
+ C3wζ(x)−2wζ(x)2 + wζ(x)2
++ 4C(ˆΞ−1
+n )K1
+
+1 + ∥θ∥k1
+ 
+wζ(x)2+ ζ
+2 C2wζ(x)−1 + wζ(x)2+ ζ
+2
+
++ 2K2
+
+1 + ∥θ∥k2
+ C3wζ(x)−2wζ(x)2 + wζ(x)2
+= K2
+1
+
+1 + ∥θ∥2k1
+ C3 + wζ(x)2 4C(ˆΞ−1
+n )K1
+
+1 + ∥θ∥k1
+ 
+wζ(x)1+ ζ
+2 C2 + wζ(x)2+ ζ
+2
+
++ 2K2
+
+1 + ∥θ∥k2
+ C3 + wζ(x)2 .
+Since ζ > 0 we have supx wζ(x)1+ζ/2 = supx wζ(x)2+ζ/2 = supx wζ(x)2 = 1 so using the upper
+bound above we obtain:
+supx LNSM
+
+θ; x, ˆϕm
+
+≤K2
+1(C3 + 1)
+
+1 + ∥θ∥2k1
+
++ 4(C2 + 1)C(ˆΞ−1
+n )K1
+
+1 + ∥θ∥k1
+
++ 2(C3 + 1)K2
+
+1 + ∥θ∥k2
+
+:= γ(θ) < ∞.
+Take k := max{2k1, k2} then supθ |γ(θ)| ≲(1 + ∥θ∥k). Moreover, since π(θ) has infinitely
+many moments, we have that:
+R
+Θ π(θ)γ(θ)dθ < ∞. Moreover, by assumption for ∥θ∥≥R,
+π(θ) ≤C exp(−c∥θ∥) hence:
+π(θ)γ(θ) ≲
+
+1 + ∥θ∥k
+C exp (−c∥θ∥) < ∞.
+On the ball {θ : ∥θ∥≤R} we have that γ(θ) ≲(1+Rk) and π(θ) is finite since it is a density hence
+supθ γ(θ)π(θ) < ∞. The result follows from Proposition B.1. of Altamirano et al. (2023).
+A.4.2
+Proof of Proposition 2 (robustness for Gaussian Mixture-density Networks)
+Proof. For simplicity, we drop the dependence on θ and ˆϕm and denote ϑk := ϑk(θ; ˆϕm) and
+Ωk := Ωk(θ; ˆϕm). Let fk(x) := N(x; ϑk, Ωk) denote the k-th Gaussian density. Then the score of
+each density is ∇x log fk(x) = −Ω−1
+k (x −ϑk) and
+∥∇x log fk(x)∥2 =
+−Ω−1
+k (x −ϑk)
+
+2 ≤
+Ω−1
+k
+
+2 ∥x −ϑk∥2 ≤λmax
+
+Ω−1
+k
+
+(∥x∥2 + ∥ϑk∥2) .
+Since Ωk is symmetric positive-definite, it follows that λmax(Ω−1
+k ) = 1/λmin(Ωk) and by Assump-
+tion of Proposition 2 we have that for all k ∈{1, . . . , K}, λmax(Ω−1
+k ) = 1/λmin(Ωk) ≤1/λmin.
+Hence, for the mixture, it follows that:
+∇x log qˆϕm(x|θ)
+
+2 =
+
+PK
+k=1 ωk(θ;ˆϕm)∇xfk(x)
+PK
+k=1 ωk(θ;ˆϕm)fk(x)
+
+2
+=
+
+PK
+k=1 ρk(x, θ)∇x log fk(x)
+
+2
+≤PK
+k=1 ρk(x, θ) ∥∇x log fk(x)∥
+≤
+1
+λmin (∥x∥2 + maxk ∥ϑk∥2)
+where ρk(x; θ) := ωk(θ; ˆϕm)fk(x)/ PK
+j=1 ωj(θ, ˆϕm)fj(x). Let h(θ) :=
+1
+λmin (1 + maxk ∥ϑk∥2), then:
+∇x log qˆϕm(x|θ)
+
+2 ≤
+1
+λmin
+
+∥x∥2 + max
+k
+∥ϑk∥2
+
+≤
+1
+λmin
+(1 + ∥x∥2)
+
+1 + max
+k
+∥ϑk∥2
+
+= h(θ) (1 + ∥x∥2) .
+31
+
+=== PAGE 32 ===
+Thus, for any ζ ≤2, there exists ˜C < ∞such that for ˜h(θ) := ˜Ch(θ), we have
+∇x log qˆϕm(x|θ)
+
+2 ≤h(θ) (1 + ∥x∥2) ≤˜h(θ)
+
+1 + ∥x∥
+2
+ζ
+2
+
+.
+(26)
+for all x ∈RdX . Furthermore, we have that ∇2
+x log fk(x) = −Ω−1
+k
+hence standard operations
+yield:
+∇2
+x log qˆϕm(x) =
+K
+X
+k=1
+ρk(x; θ)∇2
+x log fk(x) + Covρ (∇x log fk(x))
+where Covρ denotes the covariance under the weights ρk(x; θ). Therefore,
+Tr∇2
+x log qˆϕm(x|θ)
+ ≤
+PK
+k=1 ρk(x; θ)TrΩ−1
+k
+ + |TrCovρ (∇x log fk(x))|
+≤PK
+k=1 ρk(x; θ)
+TrΩ−1
+k
+ + Varρ (∇x log fk(x))
+≤
+dX
+λmin + Varρ (∇x log fk(x))
+where the first inequality follows from the fact that trace is a linear operation, the second follows
+from the fact that |TrCovρ(∇x log fk)| ≤P
+k ρk∥∇x log fk(x)∥2 and the third follows from the
+fact that the trace is equal to the sum of its eigenvalues. From (26), we have that for any ζ ≤2:
+Varρ (∇x log fk(x)) ≤h(θ)2 (1 + ∥x∥2)2 ≤2h(θ)2 1 + ∥x∥2
+2
+ ≤2˜h(θ)2 
+1 + ∥x∥
+4
+ζ
+
+.
+Therefore
+Tr∇2
+x log qˆϕm(x|θ)
+ ≤(C1 + 2˜h(θ)2)(1 + ∥x∥4/ζ
+2
+) for C1 := dX /λmin. Since ˜h(θ) ∝
+1/λmin(1 + maxk ∥ϑk∥2), Assumption A4′ holds since maxk ∥ϑk(θ)∥2 has polynomial growth by
+assumption.
+A.4.3
+Proof of Proposition 3 (robustness for Masked Autoregressive Flows)
+Proof. First we express the score and Hessian of qˆϕm(x|θ) in terms of µˆϕm,i, σˆϕm,i and their
+derivatives up to second order. Then we derive bounds for µˆϕm,i, σˆϕm,i and their first two
+derivatives which we then substitute into the norm of the score and trace expressions to verify
+that their growth is in accordance with Assumption A4′ for certain values of ζ.
+We want to show that there exists 0 < K1, K2 < ∞and k1, k2 ≥0 such that ∀x ∈X:
+∥∇x log qˆϕm(x|θ)∥2 ≤K1
+
+1 + ∥θ∥k1
+ 
+1 + ∥x∥
+2
+ζ
+2
+
+|Tr∇2
+x log qˆϕm(x|θ)| ≤K2
+
+1 + ∥θ∥k2
+ 
+1 + ∥x∥
+4
+ζ
+2
+
+.
+From the definition of the normalising flow and the fact that pz(z) = N(0, I) we have that:
+log qˆϕm(x|θ) = PdX
+i=1
+h
+log pz(zi) −log σˆϕm,i(x<i, θ)
+i
+= PdX
+i=1
+h
+−1
+2z2
+i −1
+2 log(2π) −log σˆϕm,i(x<i,θ)
+i
+.
+For each j = 1, . . . , dX we have that:
+∂
+∂xj log qˆϕm(x|θ) = PdX
+i=1 −zi ∂zi
+∂xj −
+1
+σ ˆϕm,i(x<i,θ)
+∂σ ˆϕm,i(x<i,θ)
+∂xj
+(27)
+and using the product and chain rule we further obtain:
+∂2
+∂x2
+j log qˆϕm(x|θ) = PdX
+i=1 −zi ∂2zi
+∂x2
+j −
+
+∂zi
+∂xj
+2 −
+1
+σ ˆϕm,i(x<i,θ)
+∂2σ ˆϕm,i(x<i,θ)
+∂x2
+j
+−
+1
+σ ˆϕm,i(x<i,θ)2
+
+∂σ ˆϕm,i(x<i,θ)
+∂xj
+2
+.
+32
+
+=== PAGE 33 ===
+Therefore,
+∇x log qˆϕm(x|θ)
+
+2 =
+
+PdX
+i=1 −zi∇xzi −
+1
+σ ˆϕm,i(x<i,θ)∇xσˆϕm,i(x<i,θ)
+
+2
+,
+(28)
+Tr∇2
+x log qˆϕm(x|θ)
+ = PdX
+j=1
+PdX
+i=1 −zi ∂2zi
+∂x2
+j −
+
+∂zi
+∂xj
+2 −
+1
+σ ˆϕm,i(x<i,θ)
+∂2σ ˆϕm,i(x<i,θ)
+∂x2
+j
+−
+1
+σ ˆϕm,i(x<i,θ)2
+
+∂σ ˆϕm,i(x<i,θ)
+∂xj
+2#
+.
+(29)
+We now bound all individual terms in the expressions in (28) and (29). Since zi = (xi −
+µˆϕm,i(x<i, θ))/σˆϕm,i(x<i,θ) it follows that:
+∂zi
+∂xj =
+
+
+
+
+
+
+
+
+
+1
+σ ˆϕm,i(x<i,θ)
+if
+j = i
+−
+1
+σ ˆϕm,i
+∂µ ˆϕm,i
+∂xj
+−
+xi−µ ˆϕm,i
+σ2
+ˆϕm,i
+∂σ ˆϕm,i
+∂xj
+if
+j < i
+0
+if
+j > i
+and
+(30)
+∂2zi
+∂x2
+j =
+
+
+
+
+
+1
+σ2
+ˆϕm,i
+∂µ ˆϕm,i
+∂xj
+−
+1
+σ ˆϕm,i
+∂2µ ˆϕm,i
+∂x2
+j
+−
+1
+σ2
+ˆϕm,i
+∂σ ˆϕm,i
+∂xj
+−
+xi−µ ˆϕm,i
+σ2
+ˆϕm,i
+∂2σ ˆϕm,i
+∂x2
+j
+if
+j < i
+0
+otherwise
+.
+(31)
+Hence we need to bound terms involving µˆϕm,i, σˆϕ,m and their first and second derivatives. Since
+for each coupling layer, the networks computing µˆϕm,i and σˆϕm,i are MLPs built from affine
+layers with tanh activations and an additional softplus at the final output for σˆϕm,i, θ enters
+only in the first layer via:
+h1(x, θ) = tanh
+W1x + ˜g(θ)
+,
+˜g(θ) = tanh (V0θ + b0) ,
+whereas subsequent layers take the form:
+hl+1(x, θ) = tanh(Wlhl(x, θ) + bl),
+for l = 2, . . . , L.
+Since tanh is a bounded function, all intermediate layers are bounded. Hence, outputs µˆϕm,i, sˆϕm,i
+are affine functions of hL and the scale is σˆϕm,i = softplus(sˆϕm,i). Therefore, for k = 1, 2:
+µˆϕm,i(x<i, θ)
+ ≤C,
+
+∂kµ ˆϕm,i
+∂xk
+j
+ ≤Ck,
+for j = 1, . . . , dX
+(32)
+and for some constants C, C1, C2 < ∞independent of θ. For σˆϕm,i we have that
+sˆϕm,i(x<i, θ) = a⊤
+i hL(x<i, θ) + ci,
+σˆϕm,i(x<i, θ) = softplus(sˆϕm,i)
+and since ∥hL∥∞≤1 (since tanh is a bounded function) it follows that:
+sˆϕm,i(x<i, θ)
+ ≤∥ai∥1 + |ci| := Si.
+(33)
+Since softplus(t) := log(1 + et) we have that max{0, t} ≤softplus(t) ≤max{0, t} + log 2 and
+since −Si ≤sˆϕm,i(x<i, θ) ≤Si from (33), it follows that
+0 < σL
+i := softplus(−Si) ≤σˆϕm,i(x<i, θ) ≤softplus(Si) := σU
+i < ∞.
+(34)
+Since the softplus function has globally bounded first and second derivatives, namely
+∂softplus(t)
+∂t
+=
+1
+1+e−t ∈(0, 1),
+∂2softplus(t)
+∂t2
+=
+e−t
+(1+e−t)2 ≤1
+4,
+33
+
+=== PAGE 34 ===
+it follows by the chain rule that the first and second derivatives of σˆϕm,i are also bounded, i.e.
+
+∂kσ ˆϕm,i
+∂xk
+j
+ ≤˜Ck,
+for k = 1, 2.
+(35)
+Applying the bounds from (32),(34),(35) in the expressions in (30) and (31) we have that for
+some constant C′ < ∞:
+|zi| ≤|xi|+C
+σL
+i
+≤C′(1 + |xi|),
+ ∂zi
+∂xj
+ ≤
+
+
+
+
+
+
+
+
+
+1
+σL
+i
+if
+i = j
+1
+σL
+i C + |xi|+C
+(σL
+i )2 ˜C1
+if
+j < i
+0
+if
+j > i.
+and
+(36)
+
+∂2zi
+∂x2
+j
+ ≤
+1
+(σL
+i )2 C1 +
+1
+(σL
+i )C2 +
+1
+(σL
+i )2 ˜C1 + |xi|+C
+(σL
+i )2 ˜C2.
+(37)
+Substituting (36) in (27), it follows that for each j = 1, . . . , dX there exist constants C3, C4 < ∞
+depending on C, C1, ˜C1, σL
+i such that:
+ ∂
+∂xj log qˆϕm
+ ≤dX C3(1 + ∥x∥2) + dX C4.
+Setting C5 := max{dX C3, dX C4} it follows from (28) that:
+∇x log qˆϕm(x|θ)
+
+2 =
+
+PdX
+i=1 −zi ∂zi
+∂xj −
+1
+σ ˆϕm,i(x<i,θ)
+∂σ ˆϕm,i(x<i,θ)
+∂xj
+
+2
+≤C5
+1 + ∥x∥2
+2
+ .
+(38)
+Similarly, by substituting the bounds in (36), (37) into (29) we obtain:
+Tr∇2
+x log qˆϕm(x|θ)
+ ≤C6
+1 + ∥x∥2
+2
+
+for some constant C6 < ∞depending on dX , C′, C1, C2, ˜C1, ˜C2, σL
+i . To conclude, we have that:
+∇x log qˆϕm(x|θ)
+
+2 ≤C5
+1 + ∥x∥2
+2
+ ,
+Tr∇2
+x log qˆϕm(x|θ)
+ ≤dX C6
+1 + ∥x∥2
+2
+
+hence for any ζ ≤1 there exist C7, C8 < ∞such that for any x ∈RdX :
+∇x log qˆϕm(x|θ)
+
+2 ≤C7
+
+1 + ∥x∥
+2
+ζ
+2
+
+,
+Tr∇2
+x log qˆϕm(x|θ)
+ ≤C8
+
+1 + ∥x∥
+4
+ζ
+2
+
+.
+and the statement holds by noting that C7, and C8 are independent of θ (hence polynomial
+functions of zero degree).
+A.4.4
+Proof of Theorem 3
+Proof. By Proposition 1 we have that pNSM(θ|xo
+1:n, ˆϕm) ∝N(θ; µn,m, Σn,m) with µn,m, Σn,m as
+in (18) and (17). Similarly, we have that pNSM(θ|xc
+1:n, ˆϕm) ∝N(θ; µc
+n,m, Σc
+n,m) where:
+
+Σc
+n,m
+−1 := Σ−1 + 2βnM1(xc
+1:n)
+and
+µc
+n,m := Σc
+n,m
+Σ−1µ −2βnM2(xc
+1:n) −2βnℓ1(xc
+1:n)
+ .
+Let µ−
+n,m := (µc
+n,m −µn,m). Using the closed form of the KL divergence between Gaussian
+distributions (see e.g. Zhang et al., 2023), we hence have:
+PIFKL(xc
+j, Pn, LNSM) = 1
+2
+
+Tr
+
+(Σc
+n,m)−1Σn,m
+
+−dΘ
+|
+{z
+}
+(1)
++ (µ−
+n,m)⊤(Σc
+n,m)−1µ−
+n,m
+|
+{z
+}
+(2)
++ log
+ det(Σc
+n,m)
+det(Σn,m)
+
+|
+{z
+}
+(3)
+
+.
+34
+
+=== PAGE 35 ===
+For the first term, we have that:
+(1) = Tr
+
+(Σc
+n,m)−1Σn,m
+
+−dΘ ≤Tr
+
+(Σc
+n,m)−1
+Tr(Σn,m)
+= Tr
+Σ−1 + 2βnM1(xc
+1:n)
+ Tr
+(Σ−1 + 2βnM1(xo
+1:n))−1
+where in the inequality we used the fact that Tr(AB) ≤Tr(A)Tr(B) for two PSD matrices A
+and B and that dΘ > 0. Since Σ−1 + 2βnM1(xo
+1:n) does not depend on the contamination datum
+xc
+j, we write C1 := Tr
+(Σ−1 + 2βnM1(xo
+1:n))−1 and we have:
+(1) ≤Tr
+Σ−1 + 2βnM1(xc
+1:n)
+ C1 = (Tr(Σ−1) + Tr(2βnM1(xc
+1:n)))C1
+=
+
+Tr(Σ−1) + 2β Pn
+i̸=j w(xo
+i )2Tr
+
+∇xTˆϕm(xo
+i )∇xTˆϕm(xo
+i )⊤
++2βw(xc
+j)2Tr
+
+∇xTˆϕm(xc
+j)∇xTˆϕm(xc
+j)⊤
+C1.
+The first two terms in the bracket do not depend on xc
+j so let
+C2 := Tr(Σ−1) + 2β Pn
+i̸=j w(xo
+i )2Tr
+
+∇xTˆϕm(xo
+i )∇xTˆϕm(xo
+i )⊤
+.
+Then by noting that Tr
+
+∇xTˆϕm(x)∇xTˆϕm(x)⊤
+= ∥∇xTˆϕm(x)∥2
+F we have:
+(1) ≤
+
+C2 + 2βw(xc
+j)2∥∇xTˆϕm(xc
+j)∥2
+F
+
+C1 ≤
+
+C2 + 2β supx w(x)2∥∇xTˆϕm(x)∥2
+F
+
+C1.
+For the second term, since (Σc
+n,m)−1 is symmetric we have (see e.g. Horn and Johnson, 2012,
+Lemma 4.2.2):
+(2) = (µ−
+n,m)⊤
+Σc
+n,m
+−1 µ−
+n,m ≤λmax
+
+(Σc
+n,m)−1 µ−
+n,m
+
+2
+2
+where λmax
+
+(Σc
+n,m)−1
+denotes the maximum eigenvalue of (Σc
+n,m)−1. Then, using Weyl’s
+inequality (Horn and Johnson, 2012, Theorem 4.3.1) we obtain:
+λmax(Σc
+n,m)−1) = λmax(Σ−1 + 2βnM1(xc
+1:n)) ≤λmax(Σ−1) + λmax (2βnM1(xc
+1:n)) .
+Since 2βM1(xc
+1:n) is PSD we have that λmax(2βM1(xc
+1:n)) ≤Tr(2βM1(xc
+1:n)) (since the trace is
+equal to the sum of its eigenvalues). Hence, by letting
+C3 := λmax(Σ−1) + 2β
+n
+X
+i̸=j
+w(xo
+i )2∇xTˆϕm(xo
+i )∇xTˆϕm(xo
+i )⊤
+which does not depend on xc
+j, and using the same arguments as above we have:
+λmax((Σc
+n,m)−1) ≤C3 + 2β supx w(x)2 ∇xTˆϕm(x)
+
+2
+F := C4.
+Substituting into (2) we obtain:
+(2) ≤C4
+µ−
+n,m
+
+2
+2 = C4
+Σc
+n,m
+Σ−1µ −2βnM2(xc
+1:n) −2βnl1(xc
+1:n)
+
+−Σn,m
+Σ−1µ −2βnM2(xo
+1:n) −2βnl1(xo
+1:n)
+2
+2 .
+Now let vc := −2β[d(xc
+j) −d(xj) + h(xc
+j) −h(xj)] and Ac := 2β[M(xc
+j) −M(xj)] where
+h(x) := w(x)2∇xTˆϕm(x)∇xbˆϕm(x) ∈RdΘ,
+d(x) := ∇x ·
+
+w(x)2∇xTˆϕm(x)⊤⊤∈RdΘ,
+and
+M(x) = w(x)2∇xTˆϕm(x)∇xTˆϕm(x)⊤∈RdΘ×dΘ.
+35
+
+=== PAGE 36 ===
+By re-arranging terms, we have:
+µ−
+n,m
+
+2 =
+Σc
+n,m
+Σ−1µ −2βnM2(xc
+1:n) −2βnl1(xc
+1:n)
+
+−Σn,m
+Σ−1µ −2βnM2(xo
+1:n) −2βnl1(xo
+1:n)
+
+2
+=
+Σc
+n,mvc −Σc
+n,mAcµn,m
+
+2
+≤
+Σc
+n,m
+
+2 ∥vc −Acµn,m∥2 .
+Since (Σc
+n,m)−1 = Σ−1 + 2βnM1(xc
+1:n) and 2βnM1(xc
+1:n) is PSD we have (Σc
+n,m)−1 ⪰Σ−1 and
+hence Σ ⪰Σc
+n,m. For symmetric PSD matrices A, B, A ⪰B implies λmax(A) ≥λmax(B) from
+Weyl’s theorem, and ∥A∥2 = λmax(A) hence since Σ, Σc
+n,m are symmetric PSD matrices:
+Σc
+n,m
+
+2 = λmax
+
+Σc
+n,m
+
+≤λmax(Σ) = ∥Σ∥2.
+Now consider the term ∥vc −Acµn,m∥2. Since C6 := ∥µn,m∥2 does not depend on xc
+j we have,
+∥Acµn,m∥2 ≤C6∥Ac∥2 = C62β
+M(xc
+j) −M(xj)
+
+2 .
+Next, we have
+∥vc∥2 =
+−2β
+h
+d(xc
+j) −d(xj) + h(xc
+j) −h(xj)
+i
+2 ≤2β
+
+∥d(xc
+j)∥2 + ∥d(xj)∥2 + ∥h(xc
+j)∥2 + ∥h(xj)∥2
+
+≤C5 + 2β
+
+∥d(xc
+j)∥2 + ∥h(xc
+j)∥2
+
+where the first inequality follows from the triangle inequality and the second inequality follows
+from defining C5 := 2β(∥d(xj)∥2 + ∥h(xj)∥2), independent of xc
+j. Now,
+∥h(xc
+j)∥2 = w(xc
+j)2 ∇xTˆϕm(xc
+j)∇xbˆϕm(xc
+j)
+
+2 ≤w(xc
+j)2 ∇xTˆϕm(xc
+j)
+
+2
+∇xbˆϕm(xc
+j)
+
+2
+≤w(xc
+j)2 ∇xTˆϕm(xc
+j)
+
+F
+∇xbˆϕm(xc
+j)
+
+2 .
+On the other hand, for k ∈{1, . . . , dΘ}, the k-th entry of d(x) has the form:
+(d(x))k = PdX
+j=1
+∂
+∂xj
+
+w(x)2(∇xTˆϕm(x))kj
+
+= ∇w(x)2 ·
+
+∇xTˆϕm(x)
+⊤
+k,: + w(x)2Tr
+
+∇2
+x(Tˆϕm(x))k
+
+.
+Let d1(x) ∈RdΘ be such that (d1(x))k := ∇w(x)2 · (∇xTˆϕm(x))⊤
+k,: and d2(x) ∈RdΘ be such that
+(d2(x))k := w(x)2Tr(∇2
+x(Tˆϕm(x))k) for k ∈{1, . . . , dΘ}. Then d(x) = d1(x) + d2(x). By the
+triangle inequality it follows that ∥d(xc
+j)∥2 ≤∥d1(xc
+j)∥2 + ∥d2(xc
+j)∥2. By the Cauchy-Schwartz
+inequality, we have:
+d1(xc
+j)
+
+2 =
+PdΘ
+k=1
+
+d1(xc
+j)
+2
+k
+ 1
+2 ≤
+∇w(xc
+j)2
+2
+ 
+PdΘ
+k=1
+
+
+∇xTˆϕm(x)
+
+k,:
+
+2
+2
+! 1
+2
+=
+∇w(xc
+j)2
+2
+∇xTˆϕm(xc
+j)
+
+F .
+Similarly, for the second term, we have,
+∥d2(xc
+j)∥2 =
+PdΘ
+k=1
+
+w(xc
+j)2Tr(∇2
+x(Tˆϕm(xc
+j))k)
+2 1
+2 ≤w(xc
+j)2
+rPdΘ
+k=1 dX
+∇2x(Tˆϕm(xc
+j))k
+
+2
+F
+= w(xc
+j)2√dX
+∇2
+xTˆϕm(xc
+j)
+
+F .
+36
+
+=== PAGE 37 ===
+Putting these together, we obtain an upper bound for ∥d(xc
+j)∥2 as follows:
+d(xc
+j)
+
+2 ≤
+∇w(xc
+j)2
+2
+∇xTˆϕm(xc
+j)
+
+F + √dX w(xc
+j)2 ∇2
+xTˆϕm(xc
+j)
+
+F .
+And therefore, by defining C7 := ∥Σ∥2
+2, C8 := 4βC6 and C9 := dX we obtain:
+(2) ≤C4
+µ−
+n,m
+
+2
+2 ≤
+Σc
+n,m
+
+2
+2 ∥vc −Acµn,m∥2
+2
+≤∥Σ∥2
+2
+
+w(xc
+j)2 ∇xTˆϕm(xc
+j)
+
+F
+∇xbˆϕm(xc
+j)
+
+2 +
+∇w(xc
+j)2
+2
+∇xTˆϕm(xc
+j)
+
+F
++√dX w(xc
+j)2 ∇2
+xTˆϕm(xc
+j)
+
+F + C62β
+M(xc
+j) −M(xj)
+
+2
+2
+≤C7
+
+supx w(x)2 ∇xTˆϕm(x)
+
+F
+∇xbˆϕm(x)
+
+2 + supx
+∇w(x)2
+2
+∇xTˆϕm(x)
+
+F
++C9 supx w(x)2 ∇2
+xTˆϕm(x)
+
+F + C8 supx w(x)2 ∇xTˆϕm(x)
+
+2
+F
+2
+Finally, for the third term, we have:
+(3) = log
+ det(Σc
+n)
+det(Σn,m)
+
+= log
+
+det((Σ−1+2βnM1(xc
+1:n))−1)
+det((Σ−1+2βnM1(xo
+1:n))−1)
+
+,
+and
+(Σc
+n,m)−1 = Σ−1
+n,m −2βnM(xj)
+|
+{z
+}
+:=C(xo
+1:n)
++ 2βnM(xc
+j)
+|
+{z
+}
+:=C(xc
+j)
+where C(xo
+1:n) = Σ−1+2βnM1(xo
+1:n)−2βnM(xj) = Σ−1+2β Pn
+i=1,i̸=m w(xo
+i )2∇xTˆϕm(xo
+i )∇xTˆϕm(xo
+i )⊤.
+Since Σ−1 is positive definite and M(x) is positive semi-definite for all x, then C(xo
+1:n) is the sum
+of a positive semi-definite and a positive definite matrix and is hence positive definite. Moreover,
+C(xc
+j) := 2βnM(xc
+j) and is positive semi-definite. Let C(xj) := 2βnM(xj) then
+Σ−1
+n,m = C(xo
+1:n) + C(xj) = C(xo
+1:n)1/2(I + C(xo
+1:n)−1/2C(xj)C(xo
+1:n)−1/2)C(xo
+1:n)1/2
+and hence,
+det
+
+Σ−1
+n,m
+
+= det
+
+C(xo
+1:n)1/2
+det (I + C(xo
+1:n)−1/2 C(xj)C(xo
+1:n)−1/2) det
+
+C(xo
+1:n)1/2
+= det (C(xo
+1:n)) det
+
+I + C(xo
+1:n)−1/2C(xj)C(xo
+1:n)−1/2
+.
+Therefore,
+(3) = log
+
+det(Σ−1
+n,m)
+det(C(xo
+1:n)+C(xc
+j))
+
+= log
+
+det(I + C(xo
+1:n)−1/2C(xj)C(xo
+1:n)−1/2)
+det(C(xo
+1:n))
+det(C(xo
+1:n)+C(xc
+j))
+
+= log
+
+C10
+det(C(xo
+1:n))
+det(C(xo
+1:n)+C(xc
+j))
+
+where we defined C10 := det(I + C(xo
+1:n)−1/2C(xj)C(xo
+1:n)−1/2) as it does not depend on the
+contamination. Finally, det(C(xo
+1:n)) > 0 since it is the sum of two matrices, including a PD one
+(Σ−1), hence since C(x0
+1:n) + C(xc
+j) ⪰C(x0
+1:n) we have that det(C(x0
+1:n) + C(xc
+j)) ≥det(C(x0
+1:n))
+by monotonicity of the determinant and hence:
+det(C(xo
+1:n))
+det(C(xo
+1:n)+C(xc
+j)) ≤1
+and (3) ≤log C10 := C11. Therefore, under the assumptions of the Theorem, we have that:
+supxc
+j∈RdX PIFKL(xc
+j, Pn, LNSM) ≤1
+2
+C2 + 2βC2)C1 + C7(C2 + C′ + C9C2 + C8C2)2 + C11
+ < ∞.
+37
+
+=== PAGE 38 ===
+A.4.5
+Connection between Assumptions A4 and A5
+In this section, we prove the following Lemma which shows that under some simple additional
+conditions robustness in the PIFKL sense yields robustness in the PIF∆sense for NSM-Bayes-conj.
+Lemma 1. Suppose Assumptions A1, A3 and A5 hold and additionally that there exist ˜C1, ˜C2 <
+∞such that
+∇xbˆϕm(x)
+
+2 ≤˜C1 min{w(x)−1, ∥∇xw(x)2∥−1
+2 },
+∇2
+xbˆϕm(x)
+
+F ≤˜C2w(x)−2. Then,
+NSM-Bayes-conj is globally-bias-robust: supθ∈Θ,xc∈X PIF(xc, θ, Pn, LNSM) < ∞.
+Proof. From Assumption A3 we have that qˆϕm(x|θ) ∝exp(Tˆϕm(x)⊤θ+bˆϕm(x)), hence ∇x log qˆϕm(x|θ) =
+(∇xTˆϕm(x))⊤θ + ∇xbˆϕm(x) and under the assumptions:
+∇x log qˆϕm(x|θ)
+
+2 ≤
+(∇xTˆϕm(x))⊤θ
+
+2 +
+∇xbˆϕm(x)
+
+2 ≤
+
+C∥θ∥2 + ˜C1
+
+w(x)−1.
+and simultaneously (from the second bound of Assumption A5),
+∇x log qˆϕm(x|θ)
+
+2 ≤
+(∇xTˆϕm(x))⊤θ
+
+2 +
+∇xbˆϕm(x)
+
+2 ≤(C′∥θ∥2 + ˜C1)
+∇xw(x)2−1
+2
+.
+Hence choosing C3 := max{C, C′} we have that
+∇x log qˆϕm(x|θ)
+
+2 ≤
+
+C3∥θ∥2 + ˜C1
+
+min{w(x)−1, ∥∇xw(x)2∥−1
+2 }.
+Similarly,
+Tr∇2
+x log qˆϕm(x|θ)
+ =
+Tr
+
+∇2
+xTˆϕm(x)⊤θ + ∇2
+xbˆϕm(x)
+ ≤
+∇2
+xTˆϕm(x)
+
+F ∥θ∥2 +
+∇2
+xbˆϕm(x)
+
+F
+≤C2w(x)−2∥θ∥2 + ˜C2w(x)−2
+=
+
+C2∥θ∥2 + ˜C2
+
+w(x)−2.
+Take f(θ) := C3∥θ∥2 + ˜C1 and g(θ) := C2∥θ∥2 + ˜C2. Recall that for NSM-Bayes-conj we select
+π(θ) ∝N(θ; µ, Σ). Since both f, g have linear growth in θ and π has finite second moments
+it follows that f ∈L2(π), g ∈L1(π). Moreover, since π has exponential decay in θ and f and
+g have linear growth in θ it follows that supθ∈Θ
+f(θ)2 + f(θ) + g(θ)
+ π(θ) < ∞. Therefore,
+Assumption A4 holds and global-bias robustness follows from Theorem 2.
+B
+Experimental details and additional results
+Section B.1 provides further details on the algorithm we use to tune the learning rate in non-
+conjugate GBI methods such as NSM-Bayes. Implementation details for our methods and the
+baselines are in Section B.2 and Section B.3, respectively. Section B.4 contains the additional
+experiments and results from Section 5. In Section B.5, we analyse of the performance of certain
+baseline methods under increased simulation budget.
+B.1
+Setting the learning rate for non-conjugate GBI posteriors
+The Syring and Martin (2019) method for tuning the learning rate outlined in Algorithm 1
+algorithm requires the posterior (mean and covariance) to be computed T × B times, where B is
+the number of bootstrap samples and T is the number of stochastic steps. This is straightforward
+for NSM-Bayes-conj where the posterior is conjugate. However, for most GBI methods such
+as NSM-Bayes, running MCMC hundreds of times to tune β can be infeasible. Therefore, we
+first run MCMC once at an initial value of β, and use importance sampling (IS) to estimate the
+posterior for each bootstrapped sample. We also monitor the effective sample size (ESS) of the
+importance weights at each step and re-run MCMC with the current value of β if the ESS falls
+below 30%. The full algorithm is outlined in Algorithm 2.
+38
+
+=== PAGE 39 ===
+Algorithm 2 Learning-rate calibration for GBI methods via bootstrap re-weighting
+Require: Data xo
+1:n, initial β0, iterations T, bootstraps B, MCMC draws M, step-sizes {κt},
+target 1 −α, ESS threshold ESSmin
+Ensure: Calibrated learning rate β⋆
+1: Compute ˆθn = arg minθ L(θ; xo
+1:n) using gradient-based solvers
+2: Initialise β ←β0; draw {θ(i)}M
+i=1 ∼πβ
+L(θ|xo
+1:n) via MCMC
+3: Cache per-observation losses Lij ←L(θ(i); xo
+j) for all i = 1:M, j = 1:n
+4: for t = 1 to T do
+5:
+Draw bootstrap counts Nb ∼Multinomial
+
+n; 1
+n, . . . , 1
+n
+
+for b = 1:B
+6:
+for b = 1 to B do
+7:
+Compute self-normalised IS weights {Wb,i(β)}M
+i=1 using cached Lij and counts Nb
+8:
+Compute weighted mean/covariance (µ(β)
+b , Σ(β)
+b ) from {(θ(i), Wb,i(β))}M
+i=1
+9:
+Compute D2
+b,i = (θ(i) −ˆµ(b)
+βt )⊤(Σ(b)
+βt )−1(θ(i) −ˆµ(b)
+βt ) and
+10:
+Form the credible region: Cα,βt
+x⋆(b)
+1:n
+ =
+n
+θ :
+D2
+b,i ≤τb(βt)
+o
+for threshold τb(β)
+(weighted (1 −α)-quantile of {D2
+b,i}M
+i=1 under weights Wb,·(βt))
+11:
+Set indicator Ib(β) ←1
+n
+(ˆθn −µ(β)
+b )⊤(Σ(β)
+b )−1(ˆθn −µ(β)
+b ) ≤τb(β)
+o
+12:
+end for
+13:
+Estimate coverage: ˆc(β) ←1
+B
+PB
+b=1 Ib(β)
+14:
+Update β ←β + κt
+ˆc(β) −(1 −α)
+
+15:
+if mean ESS across bootstraps < ESSmin then
+16:
+Re-run MCMC at current β to obtain {θ(i)}M
+i=1 and refresh cache Lij
+17:
+end if
+18: end for
+19: return β⋆←β
+Closed-form estimation of ˆθn for NSM-Bayes-conj.
+In the case where qϕ is an energy-
+based model satisfying A3, we can solve ˆθn = arg minθ LNSM(θ; xo
+1:n, ˆϕm) in closed-form as the
+objective is quadratic in θ. Recall the loss expression:
+LNSM
+
+θ; xo
+1:n, ˆϕm
+
+= θ⊤Anθ + 2θ⊤Bn + Cn,
+where
+An = 1
+n
+n
+X
+i=1
+w(xo
+i )2∇xTˆϕm(xo
+i )∇xTˆϕm(xo
+i )⊤,
+Bn = 1
+n
+n
+X
+i=1
+h
+w(xo
+i )2∇xTˆϕm(xo
+i )∇xbˆϕm(xo
+i ) + ∇x ·
+w(xo
+i )2∇xTˆϕm(xo
+i )⊤⊤i
+,
+and Cn does not depend on θ. If An is positive definite, the minimiser of the optimisation
+problem is ˆθn = −A−1
+n Bn. However, in practice, especially for low-dimensional data, the matrix
+An can be severely ill-conditioned or nearly singular. To ensure numerical stability, we compute
+a ridge-stabilised estimator:
+ˆθ(λ)
+0
+:= arg min
+θ
+
+LNSM
+
+θ; xo
+1:n, ˆϕm
+
++ λ
+2 ∥θ∥2
+2
+
+= −(An + λIdΘ)−1Bn.
+For all the experiments, we set the ridge parameter as λ = 10−2Tr(An)/dΘ + 10−12. In principle,
+one could use an adaptive scheme which would compute eigenvalues of An and then set λ based
+on a target condition number κtarget, for example, λ ≥λmax(An) −κtargetλmin(An)/(κtarget −1).
+Selecting β for ACE and GBI-SR.
+Since neither Gao et al. (2023) or Pacchiardi et al. (2024)
+provide a method to select β for their methods, we use an approach similar to that described in
+39
+
+=== PAGE 40 ===
+Algorithm 3 Learning-rate calibration for ACE and GBI-SR
+Require: Data xo
+1:n, bootstraps B, iterations T, learning rates in descending order βlist, MCMC
+draws M.
+ˆθn ←arg minθ L(θ; xo
+1:n), β⋆←None, ∆⋆←+∞
+for β ∈βlist do
+Draw B bootstraps datasets x⋆(b)
+1:n and obtain M posterior draw from each
+Estimate coverage ˆc(β) using Algorithm 1
+if |ˆc(β) −(1 −α)| ≤∆⋆then ∆⋆←|ˆc(β) −(1 −α)|, β⋆←β end if
+end for
+return β⋆
+Syring and Martin (2019) that we use for our methods. As a direct application of Algorithm 1
+or Algorithm 2 to ACE and GBI-SR would require a substantially larger number of simulations
+than the fixed budget used in our experiments, we employ the method outlined in Algorithm 3.
+We set T = 200 and B = 20 for the both methods and set M = Npost for ACE, while for GBI-SR
+we select according to available simulation budget. We set βlist = {1, 10, 100, 1000, 10000} and
+βlist = {1, 10, 100} for ACE and GBI-SR, respectively. The grid of β values is less for GBI-SR
+due to limited simulation budget and numerical issues encountered for β = 1000, 10000. As
+the SIR model is non-differentiable, estimating ˆθn using gradient-based methods is infeasible
+for GBI-SR. We therefore replace ˆθn with the posterior mean obtained using the initial value
+β0 = 1, which requires additional simulation.
+B.2
+Implementation details
+For all the experiments with NSM-Bayes-conj, we parameterise the exponential family density
+estimator components Tϕ and bϕ using fully connected two-layer multilayer perceptrons with
+a single hidden layer of width 128, a tanh activation function, and linear output heads. Since
+tanh is bounded, the resulting Tϕ(x) and bϕ(x) are bounded in x, which ensures that qϕ(x|θ) is
+normalisable. All linear layers are initialised with Xavier/Glorot uniform weights, and biases are
+set to 0.01 to avoid near-zero initial activations. Following common practice, we standardise the
+simulated data to be zero-mean and identity covariance before training, and use a fixed learning
+rate of 5×10−4, weight decay 10−5, batch size 128, and a maximum of 1000 epochs. The training
+dataset is randomly split into 80% training and 20% validation subsets, with the training set
+shuffled each epoch. We apply early stopping with patience 20 based on the validation loss,
+saving the model parameters with the best validation performance and restoring them at the
+end of training. For all the baseline methods, we use the default setting of the original code
+unless stated otherwise. This includes the MCMC sampler, the neural network architecture, and
+the associated hyperparameters; see Section B.3 for more details.
+For our methods in Section 5, we select the learning rate β using the procedure described in
+Section B.1 with α = 0.05, which corresponds to 95% coverage. We set the number of bootstrap
+samples to B = 100, the number of stochastic approximation steps to T = 20, and the adaptive
+step-size to κt = 10/(t + 10) in all the experiments. We use a log-transform for β and set
+the initial learning rate β0 for NSM-Bayes to 1.0, 10−6, and 0.01 for g-and-k, SIR and radio
+propagation models. The corresponding values for NSM-Bayes-conj are 0.1, 0.01, and 0.01.
+The learning rate is clamped at β0/100 during the stochastic approximation. For the other
+GBI methods (ACE and GBI-SR), we select β using a strategy inspired by the procedure in
+Section B.1. We do not apply the exact same procedure, as it would require significantly more
+simulations for both ACE and GBI-SR than the assigned budget, making the comparison unfair.
+Instead of the stochastic approximation steps, we use a grid of β values; see Section B.3.
+40
+
+=== PAGE 41 ===
+Performance metrics.
+We use the MMD2 as one of the performance metric.
+Given a
+reproducing kernel, the MMD2 between distributions Q1, Q2 is:
+MMD2(Q1, Q2) = EY,Y ′∼Q1[k(Y, Y ′)] −2EY ∼Q1,Y ′∼Q2[k(Y, Y ′)] + EY,Y ′∼Q2[k(Y, Y ′)].
+We estimate this quantity using independent samples y1:n1 ∼Q1, ˜y1:n2 ∼Q2:
+MMD2(y1:n1, ˜y1:n2) : =
+1
+n2
+1
+Pn1
+i,j=1 k(yi, yj) −
+2
+n1n2
+Pn1
+i=1
+Pn2
+j=1 k(yi, ˜yj) + 1
+n2
+Pn2
+i,j=1 k(˜yi, ˜yj)
+Throughout, we use a Gaussian kernel defined as k(y, y′) = exp
+−∥y −y′∥2
+2/2l2 for MMD2
+ref and
+wherever MMD is used in the baseline methods. Thus, MMD2
+ref := MMD2(˜θ1:Npost, θ1:Npost),where
+˜θ1:Npost are samples from the reference NLE posterior. The lengthscale l is estimated using the
+median heuristic l =
+q
+median(∥xi −xj∥2/2, i, j ∈{1, . . . , n}). MSE is computed in closed-form
+for NSM-Bayes as MSE = ∥µn,m−θ⋆∥2
+2+tr(Σn,m), while for all the other methods, it is estimated
+using Monte Carlo samples from the posterior.
+B.3
+Description of the baseline methods
+RSNLE (Kelly et al., 2024).
+This method considers model misspecification in the space
+of summary statistics s ∈S ⊆RdS defined by a summary function s : X n →S.
+The
+model is said to be misspecified in the summary space if there exists no θ ∈Θ such that
+EX1:n∼Pθ[s(X1:n)] = EXo
+1:n∼P0[s(Xo
+1:n)]. To address this issue, RSNLE introduces an auxiliary
+variable Γ ∈RdS that explicitly captures the discrepancy between the observed summary
+statistics s(xo
+1:n) and the simulated statistics s(x1:n). Incorporating this discrepancy into the
+sequential NLE method consisting of R rounds yields the augmented posterior:
+πRSNLE
+
+θ, Γ
+s(xo
+1:n), ˆϕR
+m
+
+∝qˆϕR
+m(s(xo
+1:n) −Γ|θ) π(θ) πR (Γ|xo
+1:n) .
+The first round involves standard NLE training, yielding the estimator qˆϕ1m. At this stage, an
+independent Laplace prior is placed on each component of the discrepancy variable Γ. For
+subsequent rounds, the neural likelihood is retrained using parameters drawn from the posterior
+of the previous round, resulting in an updated estimator qˆϕr+1
+m , r = 1, . . . , R−1. The discrepancy
+prior is updated according to πr(γi|xo
+1:n) = Laplace(0, |0.3 ˜sr
+i (xo
+1:n)|), where ˜sr
+i denotes the
+standardized i-th summary statistic, with mean and standard deviation computed over the
+accumulated simulated data {{x(r′)
+1:n,i}m
+i=1}r
+r′=0. Following the original implementation, we use a
+RealNVP normalizing flow for qϕ and the NUTS sampler to obtain posterior samples. In the
+g-and-k experiments, we use the quantile based summary statistics: s1 = q50, s2 = q75 −q25, s3 =
+(q90 + q10 −2q50)/(q90 −q10), s4 = (q90 −q10)/(q75 −q25), which we verify to be informative. As
+this is a statistics-based method, we need to simulate n iid samples of x per sample of θ in order
+to compute s(x1:n). We therefore adjust the number of prior samples for RSNLE such that the
+total simulation budget is m; see Table 2 for the specific values. As RSNLE uses the observed
+data in each round, it is not amortised.
+NPE-RS (Huang et al., 2023).
+This method also considers model misspecification in the
+space of summary statistics, and aims to learn a summary network sψ : Rn×dX →Rk, with
+learnable parameter ψ ∈Ψ, jointly with the posterior network qϕ such that sψ(x1:n) is in the
+vicinity of sψ(xo
+1:n). To do that, NPE-RS penalises an NPE objective with the MMD2 between
+summary statistics of simulated data and observed data:
+ˆϕλ
+m := arg minϕ∈Φ −1
+m
+Pm
+i=1 log qϕ(θi|sψ(x1:n,i)) + λ Pm
+i=1 MMD2 (sψ(x1:n,i), sψ(xo
+1:n)) .
+The hyperparameter λ > 0 controls the relative weight of the penalisation term in the optimisation.
+Once trained, the NPE-RS posterior πNPE-RS(θ | xo
+1:n, ˆϕλ
+m, ˆψλ
+m) = qˆϕλm(θ | s ˆψλm(xo
+1:n)) is obtained
+41
+
+=== PAGE 42 ===
+by a simple forward pass. Following the original implementation, we use an MAF for the
+inference network and set λ = 1. We use a deep set architecture (Zaheer et al., 2017) for the
+summary network with 20 dimensional output. Similar to RSNLE, we adjust the number of
+prior samples used for NPE-RS in order to keep the total simulation budget fixed to m. Note
+that NPE-RS is also not amortised as it uses xo
+1:n during training.
+NPL-MMD (Dellaporta et al., 2022).
+NPL-MMD employs the Bayesian nonparametric
+learning approach with an MMD-based loss. Instead of using a prior on the parameters, this
+method sets a Dirichlet process (DP) prior on the true data-generating process P0 ∈P(X), with
+two prior hyperparameters: a concentration parameter α ≥0 and a centring measure F ∈P(X).
+The posterior conditioned on xo
+1:n ∼P0 is also Dirichlet process due to conjugacy. Following the
+original paper, we set the concentration parameter to α = 0, leading to a non-informative prior.
+In this case, (approximate) samples from the posterior are obtained through:
+Pj | xo
+1:n ∼DP-Posterior ⇔Pj = Pn
+i=1 wj,iδxo
+i ,
+wj,1:n ∼Dir(1, . . . , 1).
+Given a draw Pj from the DP posterior, a posterior sample in parameter space is obtained by
+solving ˆθj = arg minθ∈Θ MMD2(˜x1:n′, x1:n) ≈arg minθ∈Θ MMD2(Pj, Pθ). Thus, NPL-MMD is
+not amortised as it needs to be rerun from scratch for each new xo
+1:n. Each posterior draw requires
+n′ × Nstep simulator evaluations, where Nstep denotes the number of optimization iterations; see
+Table 2 for the exact values used in order to keep the simulation budget the same.
+ACE (Gao et al., 2023).
+ACE trains a neural network NNϕ to approximate the loss function
+in GBI. Specifically they learn the MMD between each simulated dataset x1:n,i, i = 1, . . . , m,
+and a target dataset x′
+1:n,j, j = 1, . . . , m′. The target dataset consists of (i) m simulated
+datasets, (ii) maug = 100 noise augmented samples, and (iii) K independent observation datasets
+xo
+1:n,1, . . . , xo
+1:n,K, such that m′ := m + maug + K is the total number of target samples. Then,
+the neural network is trained by solving:
+ˆϕm′ := arg minϕ∈Φ
+1
+mm′
+Pm
+i=1
+Pm′
+j=1 NNϕ(θi, x′
+1:n,j) −MMD2(x1:n,i, x′
+1:n,j)2.
+Once trained, the ACE posterior πACE(θ | xo
+1:n,k, ˆϕm′) ∝exp(−βNNˆϕm′(θ, xo
+1:n,k))π(θ) can be
+obtained via MCMC, making it partially amortised. As the loss computation is amortised,
+implementing Algorithm 3 for ACE does not require additional simulations.
+GBI-SR (Pacchiardi et al., 2024).
+GBI-SR is a GBI method for simulators based on scoring
+rules. The original paper considers an energy score and a kernel score, with the latter giving a
+generalised posterior equivalent to MMD-Bayes (Chérief-Abdellatif and Alquier, 2020). In this
+paper, we only consider the kernel score, which gives robustness guarantees with a bounded
+kernel. In contrast, the energy score does not in fact lead to robustness beyond trivial settings
+(e.g. bounded domains) where even standard Bayesian posteriors are robust. Using the kernel
+score ˆS(Pθ, xo
+i ), the GBI-SR posterior is πGBI−SR(θ|xo
+1:n) ∝exp(−β Pn
+i=1 ˆS(Pθ, xo
+i ))π(θ), where
+ˆS(Pθ, xo
+i ) =
+1
+n′(n′−1)
+Pn′
+j,k=1,j̸=k k(xj, xk) −2
+n′
+Pn′
+j=1 k(xj, xo
+i ),
+x1:n′ ∼Pθ.
+For differentiable simulators, as is the case with the g-and-k distribution, they propose using
+stochastic gradient MCMC, specifically adaptive stochastic gradient Langevin dynamics (adS-
+GLD) (Jones and Leimkuhler, 2011). For non-differentiable simulators such as the SIR and
+the radio propagation model where gradients cannot be computed, we use the pseudo-marginal
+MCMC (Andrieu and Roberts, 2009), as per their recommendation. As the kernel score compu-
+tation requires the observed data, GBI-SR is not amortised. Obtaining one posterior sample
+in GBI-SR requires n′ simulation. Assuming Nwarm warm-up steps in MCMC and total Npost
+42
+
+=== PAGE 43 ===
+Table 2: Simulation budget formulas, parameter configurations, and total forward simulations
+for all methods on the g-and-k and SIR, and Turin simulators.
+Method
+Formula
+Value
+Budget
+g-and-k
+Our methods m
+m = 100,000
+100,000
+RSNLE
+Rmn
+R = 2, m = 500, n = 100
+100,000
+NPE-RS
+mn
+m = 1000, n = 100
+100,000
+NPL-MMD
+Npost n′ Nstep
+Npost = 500, n′ = 20, Nstep = 10
+100,000
+ACE
+mn
+m = 1000, n = 100
+100,000
+GBI-SR
+Tn′
+b + |βlist| B M n′
+b + (Nwarm +
+Npost) n′
+T = 200, n′
+b = 7, |βlist| = 3, B = 20 M =
+200 , Nwarm = Npost = 500, n′ = 15
+100,400
+SIR / Turin
+Our methods -
+m = 50,000
+50,000
+ACE
+-
+m = 500, n = 100
+50,000
+GBI-SR
+(only SIR)
+Npost,ˆθn′
+b
++
+|βlist| B M n′
+b
++
+(Nwarm + Npost) n′
+Npost,ˆθ = 200, n′
+b = 4, M = 172, n′ = 8
+(others same as g-and-k)
+50,080
+0
+10
+Iteration
+1.0
+1.2
+1.4
+1.6
+β
+NSM-Bayes
+0
+10
+Iteration
+0.02
+0.04
+0.06
+0.08
+β
+NSM-Bayes-conj
+0.00
+0.25
+0.50
+0.75
+1.00
+Coverage
+0.0
+0.5
+1.0
+Coverage
+Figure 7: Trace plots obtained across the 20 runs during
+the stochastic approximation of the learning rate in the
+g-and-k experiment.
+Table 3: Training and inference times
+for different methods in the SIR ex-
+periment with undercounting con-
+tamination model.
+Training time
+[s]
+Inference time
+[s]
+NLE
+92 (12)
+63 (71)
+ACE
+545 (39)
+390 (6)
+GBI-SR
+-
+92 (2)
+NSM-Bayes
+92 (12)
+167 (1)
+NSM-Bayes-conj
+1312 (117)
+19 (0.1)
+posterior samples, GBI-SR requires n′(Nwarm + Npost) simulations. Additionally, simulation
+budget is spent on in computing ˆθn and tuning the learning rate using Algorithm 3; see Table 2
+for the exact values used in our experiments. M denotes the number of posterior draws for the
+bootstrap samples as before, n′
+b denotes n′ in the bootstrap setting, and Npost,ˆθ denotes the
+number of posterior samples used to estimate ˆθn for non-differentiable simulators.
+B.4
+Additional results
+We now present additional results from our experiments in Section 5.
+B.4.1
+The g-and-k simulator
+Calibrating β for g-and-k distribution.
+In Figure 7, we show the trace plots from estimating
+the learning rate β for NSM-Bayes and NSM-Bayes-conj using the method described in Section B.1.
+We observe that the starting value β0 for NSM-Bayes was low, which resulted in 100% coverage.
+As the stochastic steps proceed, β keeps increasing until the coverage drops towards the target
+of 95%. For NSM-Bayes-conj, the reverse occurs: starting value of β is too high, leading to near
+50% coverage. So the β value increases over the iterations, until they reach 95% coverage, after
+which the values stabilise. In some of the runs for NSM-Bayes-conj, the coverage is much lower.
+This occurs when the matrix inversion in the closed-form expression for ˆθn becomes numerically
+unstable, leading to ˆθn being far from the true parameter value θ⋆.
+43
+
+=== PAGE 44 ===
+0
+10
+20
+NLE
+0
+5
+10
+Reference
+True θ
+Prior
+0
+5
+10
+0
+2
+4
+6
+0.0
+2.5
+5.0
+7.5
+NSM-Bayes
+0.0
+0.5
+1.0
+1.5
+0
+5
+10
+0
+1
+2
+3
+0.0
+2.5
+5.0
+7.5
+NSM-Bayes-conj
+0.0
+0.5
+1.0
+1.5
+0
+5
+10
+0
+1
+2
+3
+0.0
+2.5
+5.0
+7.5
+ACE
+0
+1
+2
+3
+0
+5
+10
+0
+1
+2
+3
+−2
+0
+θ1
+0
+10
+20
+GBI-SR
+−5.0
+−2.5
+0.0
+θ2
+0
+10
+20
+0
+5
+10
+θ3
+0
+5
+10
+0
+5
+θ4
+0
+10
+20
+30
+Figure 8: Kernel density estimates of the marginal posterior plots of NLE ( ), NSM-Bayes ( ),
+NSM-Bayes-conj ( ), ACE ( ), and and GBI-SR ( ) in the SIR undercounting experiment.
+B.4.2
+The SIR simulator
+The marginal posterior plots from the SIR undercounting experiment in the main text are
+shown in Figure 8. Here, NLE catastrophically fails, yielding very confident but heavily biased
+posteriors. In contrast, NSM-Bayes and NSM-conj posteriors are accurately concentrating around
+the true θ. ACE and GBI-SR do not perform well in this case, mainly because the simulation
+budget is not large enough for them. We report the training and inference times in Table 3. In
+this higher dimensional case, NSM-Bayes-conj takes 19 seconds to calibrate β. Its training time
+is also large, as the network keeps training for all 1000 epochs. The validation loss keeps going
+down and so the stopping criterion does not get activated.
+Varying learning rate β.
+In Figure 9, we analyse the behaviour of NSM-Bayes-conj as the
+learning rate varies. The learning rate β controls the coverage of the GBI posterior. As β
+increases, the posterior gets concentrated around the loss minimising parameter estimate ˆθn.
+When β is low, the posterior becomes less impacted by the NSM loss and resembles the prior.
+Table 4: Ablation study on NSM-
+Bayes-conj method involving the
+estimators used in the IMQ weight
+function w(x).
+MSE
+MMD2
+ref
+Robust ˆνn, ˆΞn
+0.42 (0.05)
+0.26 (0.06)
+Sample ˆνn, ˆΞn
+2.27 (0.00)
+0.41 (0.04)
+Ablation study.
+We now analyse the impact of our choice
+of robust mean (i.e. median) ˆνn and robust covariance ˆΞn
+estimators on the performance of NSM-Bayes-conj. To that
+end, we replace them with their non-robust, sample-based
+estimators, i.e., sample mean and sample covariance in the
+SIR undercounting experiment. The performance metrics
+are reported in Table 4. We observe that the performance
+degrades across both metrics when choosing the non-robust
+44
+
+=== PAGE 45 ===
+−1
+0
+1
+θ1
+0
+2
+4
+6
+Density
+−3
+−2
+−1
+0
+θ2
+0.0
+0.5
+1.0
+1.5
+−1
+0
+1
+2
+θ3
+0
+2
+4
+6
+1
+2
+3
+4
+θ4
+0
+1
+2
+3
+4
+Prior
+β = 0.001
+β = 0.01
+β = 0.05
+β = 0.1
+True θ
+ˆθn
+Figure 9: Varying the learning rate β for NSM-Bayes-conj in the SIR undercounting experiment.
+Table 5: Inference times for the radio propagation example shown in Figure 5.
+NLE
+ACE
+NSM-Bayes
+NSM-Bayes-conj
+Inference time [s]
+13.7
+589.0
+198.3
+19.8
+estimators for ν and Ξ in the IMQ weight function.
+B.4.3
+The radio propagation simulator
+Finally, the inference times for all the methods in the radio propagation experiment are reported
+in Table 5. Note that the MCMC in NLE is much faster in this case due to the conditional
+density being a mixture density network instead of the normalising flow. NSM-Bayes takes
+longer in this case due to repeated MCMC needed during learning rate tuning, as the effective
+sample size of the importance sample kept going below 30%. When the data-dimension is higher,
+tuning β takes longer in NSM-Bayes-conj.
+B.5
+Analysis of baseline methods
+NPL-MMD.
+This method places a non-informative Dirichlet process prior on the data-
+generating measure, whereas all the other methods place a prior on the parameter space, which
+is informative in the g-and-k experiment. Thus, forcing NPL-MMD to have the same simulation
+budget as the other methods is somewhat unfair to it, considering it needs to learn the posterior
+without knowledge of the prior. As shown in Figure 10(a), increasing the budget substantially
+improves accuracy, particularly for θ1 and θ2, with θ4 also moving closer to the true value.
+However, the posterior for θ3 remains biased and an even much larger budget would likely be
+required to improve on this.
+ACE.
+Although ACE achieves competitive performance in the g-and-k and the radio propa-
+gation experiments, it fails to yield robust posteriors in the SIR experiment. This is primarily
+due to the limited simulation budget, which leads to a poor approximation of the loss function
+with the neural network. Doubling the simulation budget to m = 105 substantially improves its
+performance, as shown in Figure 10(b). This indicates that NSM-Bayes and NSM-Bayes-conj are
+more sample-efficient than ACE, requiring less simulation budget to achieve similar performance.
+GBI-SR.
+While stochastic gradient MCMC could be used for the g-and-k experiment, the
+non-differentiability of the SIR simulator forced us to use pseudo-marginal MCMC. Given the
+slower convergence and poorer mixing of pseudo-marginal MCMC (Pacchiardi et al., 2024), 500
+posterior samples were insufficient for adequate mixing. We therefore increase the simulation
+budget for GBI-SR to more than 4× the original budget and draw 10,000 posterior samples.
+This leads to a substantial improvement in its performance, as shown in Figure 10(c). Once
+45
+
+=== PAGE 46 ===
+again, this shows that NSM-Bayes and NSM-Bayes-conj are more sample-efficient (in terms of
+the number of simulations).
+−2
+0
+2
+4
+θ1
+0
+1
+2
+3
+Density
+0
+2
+θ2
+0
+1
+2
+3
+0
+10
+20
+θ3
+0.0
+0.5
+1.0
+Reference
+True θ
+Prior
+−2
+0
+2
+θ4
+0
+1
+2
+(a) Marginal NPL-MMD ( ) posterior for the g-and-k model using 500 posterior samples. We set
+n′ = 29, Nstep = 1000, and step size to 0.1, leading to a total simulation budget of 2.56 × 107.
+−2
+−1
+0
+θ1
+0
+5
+Density
+Reference
+True θ
+Prior
+−4
+−2
+0
+θ2
+0
+1
+2
+−2
+0
+2
+θ3
+0
+5
+10
+0
+2
+4
+θ4
+0
+2
+4
+(b) Marginal ACE ( ) posterior for the SIR undercounting experiment. We set m = 1000 with fixed
+β = 100, resulting in a simulation budget of 100,000, which is twice the budget used in Section 5.2.
+−2
+−1
+0
+θ1
+0
+5
+Density
+Reference
+True θ
+Prior
+−4
+−2
+0
+θ2
+0
+1
+2
+−2
+0
+2
+θ3
+0
+5
+10
+0
+2
+4
+θ4
+0
+2
+4
+(c) Marginal GBI-SR ( ) posterior for the SIR undercounting experiment. We set Npost = 10,000,
+Nwarmup = 1000, n′ = 200, and fix β = 1, such that total simulation budget is 2.2 × 106.
+Figure 10: Performance of NPL-MMD, ACE and GBI-SR under increased simulation budget.
+−0.5
+0.0
+0.5
+s3
+2
+3
+4
+5
+s4
+Figure 11: Analysing sum-
+mary statistics in RSNLE.
+RSNLE.
+Finally, we investigate the poor performance of
+RSNLE in estimating the θ3 parameter of the g-and-k distri-
+bution. To that end, we look at the scatter plot of the third and
+fourth simulated statistics ( ), s3 and s4, used for RSNLE in
+Figure 11. We also plot the observed statistics from the 20 runs
+of the g-and-k experiment ( ), and the statistic corresponding
+to the uncorrupted data ( ) obtained from θ⋆with ϵ = 0. We
+see that the outliers cause a shift in both the observed s3 and s4.
+Note that while the observed s4 go out of the simulated statistics
+distribution, this does not happen for s3. Thus, the simulator can
+produce statistics that match the observed s3, and so the posterior
+RSNLE yields for θ3 (which is determined by s3) becomes biased.
+This points to a failure mode of RSNLE, wherein contamination in the data biases the observed
+statistic away from the uncorrupted statistic, but still within the training distribution that
+RSNLE sees.
+46

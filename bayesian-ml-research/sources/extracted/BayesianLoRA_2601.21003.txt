@@ -1,0 +1,3624 @@
+=== PAGE 1 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Moule Lin 1 Shuhao Guan 2 Andrea Patane 1 David Gregg 1 Goetz Botterweck 1
+Abstract
+Large language models are typically optimized
+for accuracy and, therefore, will guess even when
+uncertain about their predictions.
+This prob-
+lem becomes especially pronounced when the
+model is fine-tuned on small datasets, which of-
+ten causes overfitting and results in a tendency
+toward miscalibration. In this work, we intro-
+duce Bayesian-LoRA, which reformulates the
+deterministic LoRA update as a probabilistic
+low-rank representation inspired by Sparse Gaus-
+sian Processes (SGP). We identify a structural
+isomorphism between LoRA’s factorization and
+Kronecker-factored SGP posteriors, and show that
+LoRA emerges as a limiting case when posterior
+uncertainty collapses. We conduct extensive ex-
+periments on various LLM architectures across
+commonsense reasoning, language modeling, and
+mathematical reasoning benchmarks. With only
+approximately 0.42M additional parameters and
+≈1.2× training cost relative to standard LoRA,
+Bayesian-LoRA significantly improves calibra-
+tion across models from 7B up to 30B, achieving
+up to 84% Expected Calibration Error (ECE) and
+76% Negative Log-Likelihood (NLL) reduction
+while maintaining competitive accuracy for both
+in-distribution and out-of-distribution (OoD) eval-
+uations.
+Code: https://github.com/moulelin/Bayesian-LoRA
+1. Introduction
+Fine-tuning large language models (LLMs) with parameter-
+efficient methods such as Low-Rank Adaptation (LoRA)
+(Hu et al., 2022) is now standard practice for adapting pre-
+trained models to downstream tasks (Ding et al., 2023; Xu
+1School of Computer Science and Statistics, Trinity College
+Dublin, Dublin, Ireland and Lero the Research Ireland Centre
+for Software, Ireland 2School of Computer Science, University
+College Dublin, Dublin, Ireland. Correspondence to: Goetz Bot-
+terweck <goetz.botterweck@tcd.ie>.
+Proceedings of the 43 rd International Conference on Machine
+Learning, Seoul, South Korea. PMLR 306, 2026. Copyright 2026
+by the author(s).
+et al., 2021; Malladi et al., 2023; Hu et al., 2024; Wang et al.,
+2024a; Shorinwa et al., 2025; Li et al., 2025). By updating
+only a small set of low-rank matrices, LoRA achieves strong
+task accuracy with lower computational cost, memory foot-
+print, and data requirements (Yin et al., 2024; Lin et al.,
+2024; Liu et al., 2025; Ye et al., 2024).
+Although pre-trained models are reasonably well calibrated
+out of the box (Zhou et al., 2024; Wang, 2023), calibration
+often deteriorates after domain-specific fine-tuning, and as
+a result, models tend to become systematically overconfi-
+dent (Liu et al., 2024; Mai et al., 2024; Zhou et al., 2023).
+Such degradation poses problems when LLMs are applied
+in safety-critical domains, such as autonomous driving (Tu
+et al., 2025; Wu et al., 2021), medical diagnosis (Savage
+et al., 2025), and others (Liu et al., 2025; Kim et al., 2025;
+Chuang et al., 2025). This motivates calibration-aware fine-
+tuning methods that can maintain or improve probability
+calibration during LLM training.
+Limitations of existing approaches.
+Probabilistic meth-
+ods can improve calibration through Bayesian neural net-
+works (Yang et al., 2024), stochastic formulations (Lin
+et al., 2025), and Sparse Gaussian Processes (Titsias, 2009;
+Burt et al., 2020). However, full Bayesian inference is
+computationally infeasible at LLM scale (Xue et al., 2021;
+Sankararaman et al., 2022), while efficient approximations
+like Laplace methods (Yang et al., 2024) apply calibration
+corrections after training. BLoB (Wang et al., 2024b) trains
+Bayesian LoRA weights via backpropagation but requires
+mean-field assumptions over the full LoRA parameter space.
+We propose BAYESIAN-LORA, a calibration-aware fine-
+tuning framework derived from a structural observation:
+the Kronecker-factored conditional distribution in Sparse
+Gaussian Process (SGP) inference produces weight up-
+dates MW (U) = Tr U Tc, which exhibit a structural iso-
+morphism (in the functional sense of shared bilinear form,
+not strict algebraic equivalence) with LoRA’s factorization
+∆W = α
+r BA. The projectors Tr, Tc play analogous roles
+to LoRA’s B, A matrices, and the inducing variable U re-
+places the deterministic core with a stochastic one. In prac-
+tice, we place such an inducing-weight posterior on each
+LoRA factor A and B, so the update keeps LoRA’s fac-
+torized form. This suggests that LoRA can be naturally
+embedded within a probabilistic framework, where deter-
+1
+arXiv:2601.21003v4  [cs.AI]  27 Sep 2026
+
+=== PAGE 2 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+ministic LoRA emerges as a limiting case. By maintaining
+a non-degenerate variational posterior over U, enriched by
+a normalizing flow (Lin et al., 2026), we obtain a prob-
+abilistic generalization with calibrated uncertainty. This
+design offers three advantages: (i) uncertainty is modeled in
+a low-rank inducing space, keeping overhead minimal; (ii)
+a closed-form KL term avoids expensive Hessian computa-
+tions; and (iii) calibration is optimized end-to-end during
+training.
+We evaluate BAYESIAN-LORA on six commonsense rea-
+soning benchmarks with Llama-2-7B, generative language
+modeling on WikiText-2, and mathematical reasoning with
+Qwen2.5-14B-Instruct and Qwen3-30B-A3B-Instruct-2507.
+Our work provides the following contributions:
+• Structural Isomorphism. We identify a structural iso-
+morphism (shared bilinear functional form, not strict al-
+gebraic equivalence) between Kronecker-factored SGP
+posteriors and LoRA’s factorization. Under limiting con-
+ditions (point-mass posterior and vanishing conditional
+noise), BAYESIAN-LORA reduces to a deterministic
+LoRA update, motivating our probabilistic generaliza-
+tion.
+• Flow-Augmented Variational Inference. We improve
+the expressiveness of the posterior by applying normal-
+izing flows in the inducing space and derive an Evidence
+Lower Bound (ELBO) with a closed-form conditional
+KL term. This enables calibration-aware training with
+minimal overhead (≈1.2× training time, ≈0.42M ad-
+ditional parameters).
+• Evaluation. Tested across commonsense reasoning, text
+generation, and math tasks (including 14B dense and
+30B Mixture-of-Experts (MoE) models), BAYESIAN-
+LORA improves NLL (Negative Log-Likelihood) and
+achieves strong calibration under distribution shift while
+maintaining competitive accuracy.
+2. Related Work
+Model calibration matters for trustworthy machine learning.
+Although modern neural networks can achieve high predic-
+tive accuracy, they are often poorly calibrated and produce
+overconfident predictions (Guo et al., 2017).
+Post-hoc methods improve calibration by scaling model
+predictions after training (Kull et al., 2019; Guo et al.,
+2017). However, they cannot prevent weight-level uncer-
+tainty degradation, and under distribution shift, post-hoc
+calibration often becomes less effective (Desai & Durrett,
+2020).
+Bayesian methods quantify uncertainty by using BNNs (Iz-
+mailov et al., 2021; Lin et al., 2025; Kweon et al., 2025),
+Laplace approximations (Yang et al., 2024), and Gaussian
+Processes (Rankovi´c & Schwaller, 2025), but they incur
+high costs at LLM scale. Full-model methods require ap-
+proximate inference over entire parameter spaces (Graves,
+2011; Blundell et al., 2015); Laplace methods depend on
+Hessians whose cost grows with model size (Daxberger
+et al., 2021; Ritter et al., 2018); GPs scale cubically in data
+(Seeger, 2004; Qui˜nonero-Candela & Rasmussen, 2005;
+Ritter et al., 2021); and ensembles multiply inference cost
+(Lakshminarayanan et al., 2017). Fully Factorized Gaus-
+sian over inducing weights (FFG-U) (Ritter et al., 2021)
+introduces inducing weights via a Kronecker-factorized de-
+composition of SGP weights, yielding a low-dimensional
+inducing weight matrix U. We are therefore inspired by
+FFG-U to model uncertainty within the low-rank subspace
+of LoRA. We further combine this with normalizing flows to
+enrich the posterior over ∆W, improving its expressiveness
+with low overhead.
+Parameter-Efficient Fine-Tuning (PEFT) introduces a small
+set of additional parameters while keeping the base LLM
+frozen, reducing fine-tuning cost and memory footprint.
+Methods include adapter-based tuning (Houlsby et al., 2019;
+Pfeiffer et al., 2021), prompt/prefix tuning (Lester et al.,
+2021; Li & Liang, 2021), and low-rank adaptation (LoRA
+and its variants) (Hu et al., 2022; Zhang et al., 2023;
+Dettmers et al., 2023). However, PEFT techniques em-
+ploy deterministic updates and do not model uncertainty or
+optimize calibration objectives within the adapter subspace.
+We integrate Sparse Gaussian Processes with LoRA by ex-
+ploiting a structural isomorphism (shared bilinear form) be-
+tween Kronecker-factored SGP posteriors and LoRA’s fac-
+torization, bringing probabilistic inference to LLMs while
+maintaining PEFT-level efficiency.
+3. Preliminaries
+This section reviews LoRA (§3.1) and introduces the varia-
+tional sparse inducing weight model (§3.2).
+3.1. LoRA: Low-Rank Adaptation
+Low-Rank Adaptation (LoRA) (Hu et al., 2022) parame-
+terizes the weight update ∆W as a low-rank factorization
+α
+r BA with rank r ≪min(din, dout), where α is a fixed scal-
+ing factor. The pre-trained weight Wpre ∈Rdout×din remains
+frozen during training; only B and A are optimized:
+∆W = α
+r BA,
+B ∈Rdout×r, A ∈Rr×din
+(1)
+y =
+Wpre + ∆W
+
+x = Wpre x + α
+r B
+Ax
+
+(2)
+where x ∈Rdin is the layer input and y is the output. This
+reduces the number of trainable parameters from dindout (full
+fine-tuning) to r(din + dout), and the adapter can be merged
+2
+
+=== PAGE 3 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+into Wpre at inference time with no added latency. LoRA
+is typically applied to Transformer projection layers (e.g.,
+query, key, value, and output projections; Wq, Wk, Wv, Wo).
+However, the update ∆W is deterministic: it provides a
+single point estimate of the weight perturbation, capturing
+no information about uncertainty.
+3.2. Variational Sparse Inducing Weight Model
+Core idea.
+Rather than placing a distribution directly on
+W ∈Rdout×din, we introduce a compact inducing matrix
+U ∈Rr×c with r ≪dout, c ≪din that controls the distribu-
+tion over W (Ritter et al., 2021; Yang et al., 2024; Snelson &
+Ghahramani, 2005). As in Sparse GPs, the low-dimensional
+U acts as a sufficient statistic for the posterior over W, keep-
+ing inference tractable. We describe the model for a generic
+weight matrix W; §4 applies it to each LoRA factor.
+Prior and variational posterior on U.
+We place a Gaus-
+sian (matrix-normal) prior on U:
+p(U) = N
+vec(U) | 0, KU
+
+, KU = Kc ⊗Kr
+(3)
+where Kr ∈Rr×r and Kc ∈Rc×c are learnable row and
+column covariance factors, and ⊗denotes the Kronecker
+product. The variational posterior is:
+q(U) = N
+vec(U) | m, S
+
+(4)
+where m and S are the variational mean and covariance.
+Whitening can be applied so that the prior on U becomes
+standard normal, simplifying the KL computation.
+Conditional distribution of W given U.
+Given the induc-
+ing variables U, the weight matrix W follows a Gaussian
+conditional (Lin et al., 2025):
+p(W | U) = N
+W | MW (U), ΣW
+
+(5)
+where ΣW ∈Rdoutdin×doutdin is the prior conditional covari-
+ance. The covariance factors are parameterized as:
+Kr = ZrZ⊤
+r + D2
+r,
+Kc = ZcZ⊤
+c + D2
+c
+(6)
+with Zr ∈Rr×dout, Zc ∈Rc×din learnable, and Dr ∈Rr×r,
+Dc ∈Rc×c diagonal noise matrices. The projection opera-
+tors are
+Tr = Z⊤
+r K−1
+r ,
+Tc = K−1
+c Zc
+(7)
+where the subscripts r and c denote row and column, indi-
+cating that Tr acts on the row space and Tc on the column
+space of U. Together they define the conditional mean of
+W as a bilinear projection (derivation in Appendix A):
+MW (U) = Tr U Tc
+(8)
+Marginal distribution and ELBO.
+The marginal distri-
+bution over W is obtained by integrating out U:
+q(W) =
+Z
+p(W | U) q(U) dU
+(9)
+Optimizing only the low-dimensional variational parameters
+of U thus suffices to approximate the high-dimensional
+posterior over W. The variational evidence lower bound
+takes the form:
+L = Eq(W )
+
+log p(D | W)
+
+−KL
+q(U) ∥p(U)
+
+−
+Eq(U)
+h
+KL
+q(W | U) ∥p(W | U)
+i
+(10)
+where the three terms are: expected log-likelihood, KL over
+inducing variables, and conditional KL. The variational con-
+ditional has the same mean MW (U) as the prior conditional
+but a scaled covariance:
+q(W | U) = N
+W | MW (U), λ2ΣW
+
+(11)
+where λ > 0 is a learnable scale. Because q(W | U) and
+p(W | U) share the same mean and differ only by λ, the con-
+ditional KL admits a closed-form expression independent
+of U (Appendix Eq. (32)).
+4. Methodology: BAYESIAN-LORA
+BAYESIAN-LORA replaces the deterministic low-rank up-
+date of LoRA with a probabilistic formulation. The LoRA
+weight matrices B and A are treated as random variables,
+each with its own per-layer inducing matrix whose poste-
+rior is enriched by a normalizing flow; this architecture is
+illustrated in Figure 1. We describe how LoRA maps to
+this Bayesian formulation (§4.1), then derive the training
+objective (§4.2).
+4.1. From LoRA to BAYESIAN-LORA
+Probabilistic low-rank update.
+Recall that LoRA uses a
+deterministic rank-r update:
+∆WLoRA =
+α
+r BA,
+B ∈Rdout×r, A ∈Rr×din (12)
+In BAYESIAN-LORA, we keep this factorization but make
+both factors stochastic. For each target layer, we introduce
+two independent inducing matrices U A, U B ∈Rr×c, one
+per LoRA factor, and “diffuse” each into its factor through
+the conditional Gaussian of §3.2 (Eqs. (5)–(11), with W
+replaced by A or B):
+A | U A ∼N
+T A
+r U A T A
+c , λ2ΣA
+
+,
+B | U B ∼N
+T B
+r U B T B
+c , λ2ΣB
+
+(13)
+where (T A
+r , T A
+c ) and (T B
+r , T B
+c ) are the projection operators
+of Eq. (7), built from factor-specific inducing locations and
+3
+
+=== PAGE 4 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+U
+W
+W'
+weight
+Inducing
+Space
+Posterior
+h
+x
+Pretrained
+Weight
+B
+r
+A
+(a) LoRA
+(b) Bayesian-LoRA
+Figure 1. BAYESIAN-LORA overview. (a) Standard LoRA decomposes the weight update into low-rank matrices B and A. (b)
+BAYESIAN-LORA places a Sparse Gaussian Process prior over the LoRA subspace. For each LoRA factor, base samples U0 are
+transformed by a factor-specific normalizing flow (T A
+ϕ or T B
+ϕ ) into inducing variables (U A or U B), which are projected via conditional
+Gaussians to produce the stochastic LoRA matrices A and B. The effective weight Wmerged = Wpre + α
+r BA is used for the forward pass;
+Monte Carlo samples capture epistemic uncertainty.
+covariance factors, and ΣA, ΣB are the corresponding prior
+conditional covariances. The update ∆W =
+α
+r BA thus
+becomes random: each Monte Carlo sample of (U A, U B)
+produces a different weight realization, and the spread of
+these realizations encodes epistemic uncertainty.
+Normalizing flow for posterior flexibility.
+A purely
+Gaussian posterior on the inducing matrices may be too
+restrictive for capturing weight-space uncertainty of LLMs.
+Following (Lin et al., 2026), we enrich the variational family
+while keeping the parameter count small by placing a nor-
+malizing flow (Rezende & Mohamed, 2015; Papamakarios
+et al., 2017) on top of a diagonal-Gaussian base distribu-
+tion. Each inducing matrix has its own base distribution and
+its own flow (T A
+ϕ for U A, T B
+ϕ for U B; parameters are not
+shared). We write the construction for a generic inducing
+matrix U ∈{U A, U B} with flow Tϕ ∈{T A
+ϕ , T B
+ϕ } and drop
+the superscript whenever a statement applies to both:
+q0(U0) = N
+vec(U0) | m, diag(σ2)
+
+, σ ∈Rrc
+>0,
+U = Tϕ(U0)
+(14)
+Here, Tϕ is an invertible, differentiable map; in practice, we
+use a lightweight row-wise Masked Autoregressive Flow
+(MAF). When Tϕ is the identity, qϕ(U) reduces to the
+diagonal-Gaussian baseline; increasing flow capacity im-
+proves posterior expressiveness and downstream calibra-
+tion. The Gaussian prior on U follows Eq. (3): p(U) =
+N
+vec(U) | 0, Kc ⊗Kr
+
+.
+4.2. Training Objective: Flow-Augmented ELBO
+By the change-of-variables formula, the flow-transformed
+density of U is:
+log qϕ(U) = log q0
+T −1
+ϕ (U)
+
+−log
+ det JTϕ
+T −1
+ϕ (U)
+ (15)
+Evaluating the KL over inducing variables through Eq. (15)
+would require inverting Tϕ. The following result shows that
+it can instead be computed from base samples.
+Proposition 4.1 (KL invariance under Tϕ). Let Tϕ : Rrc →
+Rrc be a C1 diffeomorphism, qϕ := Tϕ#q0 the flow poste-
+rior, and p0 := (T −1
+ϕ )# p the prior pulled back to the base
+space. Then
+KL
+qϕ ∥p
+
+= KL
+q0 ∥p0
+
+= EU0∼q0
+h
+log q0(U0)
+−log
+ det JTϕ(U0)
+ −log p
+Tϕ(U0)
+i (16)
+Proof. See Appendix A.1.
+Substituting qϕ(U) into the standard SGP ELBO (Eq. (10))
+and using Proposition 4.1 yields:
+LELBO = EU0∼q0, ε
+
+log p(D | W)
+
+−EU0∼q0
+h
+log q0(U0) −log
+ det JTϕ(U0)
+
+−log p
+Tϕ(U0)
+i
+−D
+2
+
+λ2 −1 −2 log λ
+
+(17)
+where the second term is written for a single inducing ma-
+trix and is summed over all U A
+ℓand U B
+ℓ, ℓ∈L, in the
+full objective. Here dℓ= r (dout,ℓ+ din,ℓ) is the number
+of entries of the stochastic factors Aℓand Bℓin the ℓ-th re-
+placed layer, and D = P
+ℓ∈L dℓis the total across all such
+layers. The three terms correspond to: (1) the expected log-
+likelihood, approximated via Monte Carlo sampling; (2) the
+KL divergence over inducing variables KL(qϕ(U) ∥p(U)),
+estimated from base samples via Proposition 4.1; and (3)
+the conditional KL between the variational and prior con-
+ditionals of A and B (Eq. (13)), which has a closed form
+that is independent of U. Although the map from U to the
+high-dimensional weights is not invertible, no such invert-
+ibility is needed: the KL chain rule (Appendix Eq. (28))
+splits the joint KL over inducing variables and weights into
+terms (2) and (3), so maximizing Eq. (17) in the compact
+U-space maximizes a valid lower bound on the evidence.
+See Appendix A.6 for detailed interpretations.
+The Jacobian determinant log | det JTϕ(U0)| is computed
+efficiently by the autoregressive structure of the MAF.
+4
+
+=== PAGE 5 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Structural isomorphism with LoRA.
+The Kronecker de-
+composition KU = Kc ⊗Kr generates the conditional
+mean MW (U) = Tr U Tc (Eq. (8)), which exhibits a
+structural isomorphism with LoRA’s ∆W = α
+r BA in the
+sense of shared bilinear functional form: the left projector
+Tr ∈Rdout×r plays an analogous role to B, the right projec-
+tor Tc ∈Rc×din to A, and the inducing variable U ∈Rr×c
+replaces the deterministic product with a stochastic low-
+rank core. When the inducing dimensions match the LoRA
+rank (r = c = LoRA rank), BAYESIAN-LORA produces
+weight updates in the same low-rank subspace while adding
+uncertainty quantification. We emphasize that this is a func-
+tional isomorphism (both produce low-rank bilinear weight
+updates), not a claim of strict algebraic equivalence. Stan-
+dard LoRA directly optimizes (B, A) as free parameters,
+whereas BAYESIAN-LORA optimizes inducing variables
+with projection operators Tr, Tc derived from the covariance
+structure. In our implementation, this bilinear conditional is
+applied to each LoRA factor (Eq. (13)), so that ∆W retains
+exactly LoRA’s rank-r factorization.
+At the level of the posterior mean, BAYESIAN-LORA and
+LoRA share the same function class: the mean update α
+r ¯B ¯A,
+with ¯A = T A
+r E[U A] T A
+c
+and ¯B = T B
+r E[U B] T B
+c , is a
+rank-r product with the same shapes as LoRA’s BA, so any
+function that LoRA can fit at rank r can also be fitted by the
+posterior mean of BAYESIAN-LORA. What changes is how
+the parameters are learned. LoRA trains B and A directly
+with standard gradient descent. BAYESIAN-LORA instead
+learns posteriors over the inducing matrices U A and U B by
+maximizing the ELBO, whose KL term pulls them toward
+the GP prior p(U). This is why the two methods reach
+similar accuracy but produce different confidence estimates:
+they fit functions from the same family, but follow different
+training paths.
+Corollary 4.2 (Deterministic limit). Let q(U A) = δ(U A −
+U A∗) and q(U B) = δ(U B−U B∗) be point-mass posteriors
+and λ →0. Then the BAYESIAN-LORA weight update
+reduces to ∆W = α
+r B∗A∗with A∗= T A
+r U A∗T A
+c and
+B∗= T B
+r U B∗T B
+c , i.e., a deterministic LoRA update.
+Proof. Under point-mass posteriors, sampling generates
+U A∗and U B∗with probability one, and the conditional
+means (Eq. (13)) are A∗and B∗. As λ →0, the conditional
+noise terms λ Σ1/2
+A εA and λ Σ1/2
+B εB vanish, so A = A∗and
+B = B∗deterministically and ∆W = α
+r B∗A∗, which has
+exactly the form of Eq. (12).
+As illustrated in Figure 1, each Monte Carlo sample of
+(U A, U B) produces a different weight realization through
+this bilinear structure, and the spread of realizations encodes
+epistemic uncertainty. The complete training procedure is
+given in Algorithm 1.
+5. Experiments
+We empirically evaluate BAYESIAN-LORA along three di-
+mensions: (1) accuracy under a compute budget compara-
+ble to standard LoRA; (2) calibration and likelihood im-
+provements; and (3) cost-effectiveness relative to existing
+Bayesian and post-hoc methods.
+We use Llama-2-7B, Qwen2.5-14B-Instruct, and Qwen3-
+30B-A3B-Instruct-2507 as base backbones. For the com-
+monsense reasoning experiments, we apply adapters to the
+query (Q), key (K), and language model head weight matri-
+ces through the PEFT library (Mangrulkar et al., 2022); the
+corresponding linear layers are replaced with our Bayesian
+implementation (details in §4). The MATH configuration
+is listed separately in Appendix Table 22. We evaluate on
+six commonsense reasoning benchmarks (dataset details in
+Appendix C). All comparison methods share the same data
+splits, compute budget, and decoding settings. We apply la-
+bel smoothing (Szegedy et al., 2016) with smoothing factor
+ϵls = 0.1 during training, which provides mild regulariza-
+tion and complements the Bayesian uncertainty modeling.
+Early stopping selects the checkpoint with the lowest valida-
+tion NLL, following standard practice.1 Each configuration
+is run with three random seeds; we report mean ± std for
+Accuracy (ACC ↑), Expected Calibration Error (ECE ↓; 15
+bins), and Negative Log-Likelihood (NLL ↓) (definitions in
+Appendix D). For a fair comparison, all methods (including
+BAYESIAN-LORA) share the same fixed hyperparameters
+in Table 9; Bayesian optimization of BAYESIAN-LORA’s
+learning rate and weight decay is a separate appendix analy-
+sis (Table 12).
+5.1. In-Distribution Evaluation
+Table 1 compares BAYESIAN-LORA against eight baselines
+on six commonsense reasoning benchmarks. BAYESIAN-
+LORA achieves the highest accuracy on five of six bench-
+marks, with improvements of up to +4.0 points over stan-
+dard LoRA. It also obtains the best ECE on two benchmarks
+(WinoGrande-S with an 84% reduction over Maximum A
+Posteriori (MAP), and WinoGrande-M) and the best NLL
+on four benchmarks. These improvements come from prob-
+abilistic training rather than post-hoc rescaling. Metric in-
+terpretations are in Appendix D.
+Generative language modeling.
+Table 2 evaluates
+BAYESIAN-LORA on generative language modeling
+(WikiText-2). BAYESIAN-LORA (N = 2) matches or ex-
+ceeds all baselines across NLL, Brier, and ECE on both
+validation and test splits. The improvement is pronounced
+on the top-5% most uncertain tokens, where BAYESIAN-
+LORA reduces test ECE from 1.60 (MAP) to 1.26. Unlike
+1NLL-based early stopping is applied uniformly to all methods.
+5
+
+=== PAGE 6 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Algorithm 1 BAYESIAN-LORA (replace B, A): One Training Step
+1: Input: Batch B, target layers L, rank r, scale α, MC samples N, noise scale λ, flows T A/B
+ϕ
+and base distributions qA/B
+0
+(one per inducing matrix U A
+ℓ, U B
+ℓ), per-layer inducing locations (ZA/B
+r
+, ZA/B
+c
+) and covariance factors (KA/B
+r
+, KA/B
+c
+)
+2: Precompute: For each layer ℓ∈L, compute:
+3:
+T A
+r = (ZA
+r )⊤(KA
+r )−1,
+T A
+c = (KA
+c )−1ZA
+c
+▷Projection operators for A, Eq. (7)
+4:
+T B
+r = (ZB
+r )⊤(KB
+r )−1,
+T B
+c = (KB
+c )−1ZB
+c
+▷Projection operators for B, Eq. (7)
+5:
+Σ1/2
+A,ℓ, Σ1/2
+B,ℓ
+▷Covariance factors, Eq. (13)
+6: for ℓ∈L do
+7:
+Sample inducing variables: U A,(n)
+0
+∼qA
+0 , U B,(n)
+0
+∼qB
+0 for n = 1, . . . , N
+▷Base Gaussians, Eq. (14)
+8:
+Apply flow transform: U A,(n) ←T A
+ϕ (U A,(n)
+0
+), U B,(n) ←T B
+ϕ (U B,(n)
+0
+)
+▷Normalizing flow, Eq. (14)
+9:
+for n = 1 to N do
+10:
+Compute conditional means:
+11:
+¯A(n)
+ℓ
+= T A
+r,ℓU A,(n) T A
+c,ℓ
+▷Mean of A given U A, Eq. (13)
+12:
+¯B(n)
+ℓ
+= T B
+r,ℓU B,(n) T B
+c,ℓ
+▷Mean of B given U B, Eq. (13)
+13:
+Sample Gaussian noise: ε(n)
+A , ε(n)
+B
+∼N(0, I)
+14:
+Add conditional variance:
+15:
+A(n)
+ℓ
+= ¯A(n)
+ℓ
++ λ Σ1/2
+A,ℓε(n)
+A
+▷Sample from q(A | U A), Eq. (13)
+16:
+B(n)
+ℓ
+= ¯B(n)
+ℓ
++ λ Σ1/2
+B,ℓε(n)
+B
+▷Sample from q(B | U B), Eq. (13)
+17:
+Form LoRA update: ∆W (n)
+ℓ
+= α
+r B(n)
+ℓ
+A(n)
+ℓ
+▷Low-rank update, Eq. (1)
+18:
+Effective weight: W (n)
+merged,ℓ= Wpre,ℓ+ ∆W (n)
+ℓ
+▷Eq. (2)
+19:
+end for
+20: end for
+21: Compute ELBO:
+22:
+Likelihood: Ldata = 1
+N
+PN
+n=1 log p(B | {W (n)
+merged,ℓ}ℓ∈L)
+▷Expected log-likelihood, Eq. (17)
+23:
+KL (inducing): KLU = P
+ℓ∈L
+P
+k∈{A,B} KL(qϕ(U k
+ℓ) ∥p(U k
+ℓ))
+▷KL in U-space, Eq. (16)
+24:
+KL (conditional): KLW = D
+2 (λ2 −1 −2 log λ) where D = P
+ℓ∈L r (dout,ℓ+ din,ℓ)
+▷Closed-form, Eq. (32)
+25:
+LELBO = Ldata −KLU −KLW
+▷Eq. (17)
+26: Output: LELBO for gradient-based optimization
+LA/LLLA, which require Hessian computation in generative
+settings, BAYESIAN-LORA estimates uncertainty end-to-
+end.
+Practical impact on downstream decisions.
+Calibrated
+confidences directly affect any policy that uses model prob-
+abilities. In selective prediction, a better-calibrated model
+is more willing to skip examples that it is likely to get
+wrong, thereby improving the risk-coverage trade-off with-
+out changing the classifier. In confidence-based routing,
+low confidence can trigger a more expensive call, such as
+a larger model or verifier. This can help to reduce overcon-
+fidence, which would otherwise lead to wrong answers or
+silent failures. In safety-critical applications such as medical
+question answering, overconfident errors are far more costly
+than uncertain ones. Hence, the calibration gains in Tables 1
+and 6 improve real decision quality, not just metrics.
+5.2. Scaling to Larger Architectures
+To demonstrate BAYESIAN-LORA’s benefits beyond the 7B
+scale, we evaluate on mathematical reasoning (MATH) with
+Qwen2.5-14B-Instruct (a dense 14B model) and Qwen3-
+30B-A3B-Instruct-2507 (hereafter Qwen3-30B-A3B; an
+MoE model with 30B total parameters but ≈3B active pa-
+rameters per token).
+Table 3 compares BAYESIAN-LORA against Baseline FT,
+Dropout (Qwen2.5-14B-Instruct only), Temperature Scal-
+ing, LA (post-hoc), and BLoB. On Qwen2.5-14B-Instruct,
+BAYESIAN-LORA achieves CoT-NLL of 0.513 and CoT-
+ECE of 5.81, outperforming all baselines while improving
+accuracy to 51.1%. On Qwen3-30B-A3B, both NLL and
+ECE improve with no accuracy loss, confirming the O(rc)
+overhead remains negligible at scale.
+6
+
+=== PAGE 7 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 1. Results on six commonsense reasoning benchmarks. We report Accuracy (ACC ↑), Expected Calibration Error (ECE ↓; 15
+bins), and Negative Log-Likelihood (NLL ↓) at the early-stop checkpoint of each method. Values are mean ± std over three seeds.
+Inducing-point dimensions are set to r = c = 9 (matching the LoRA rank) for a fair parameter-count comparison.
+Metrics
+Methods
+WinoGrande-S
+ARC-C
+ARC-E
+WinoGrande-M
+OBQA
+BoolQ
+ACC ↑
+MAP (Hu et al., 2022)
+68.00 ± 0.21
+64.90 ± 1.10
+85.20 ± 0.60
+73.70 ± 0.90
+77.70 ± 0.80
+85.80 ± 0.40
+Dropout (Gal & Ghahramani, 2016)
+66.70 ± 0.30
+64.90 ± 1.90
+85.10 ± 0.50
+73.50 ± 0.90
+77.70 ± 0.20
+85.90 ± 0.40
+Ckpt Ens (Huang et al., 2017)
+66.70 ± 0.30
+64.90 ± 1.10
+85.20 ± 0.60
+73.80 ± 1.00
+78.20 ± 0.20
+85.40 ± 0.30
+Temp (Guo et al., 2017)
+67.00 ± 0.60
+64.90 ± 1.10
+85.20 ± 0.60
+73.70 ± 0.90
+77.70 ± 0.80
+85.80 ± 0.40
+BBB (Blundell et al., 2015)
+56.54 ± 7.87
+68.13 ± 1.27
+77.06 ± 0.27
+73.63 ± 2.44
+77.02 ± 0.23
+83.17 ± 0.53
+LLLA (post-hoc) (Yang et al., 2024)
+66.90 ± 0.50
+66.10 ± 0.60
+84.80 ± 0.50
+73.70 ± 0.90
+77.60 ± 0.70
+85.80 ± 0.40
+LA (post-hoc) (Yang et al., 2024)
+66.90 ± 0.60
+66.90 ± 1.10
+85.40 ± 0.40
+73.70 ± 1.00
+78.10 ± 0.70
+85.80 ± 0.40
+BLoB (N = 10) (Wang et al., 2024b)
+69.07 ± 0.34
+68.81 ± 1.09
+85.56 ± 0.35
+73.69 ± 0.17
+81.52 ± 0.74 86.99 ± 0.24
+BAYESIAN-LORA (N = 4) (End-to-End) 70.90 ± 0.10 68.90 ± 0.20 85.90 ± 0.30 74.30 ± 0.20 81.60 ± 0.10 86.10 ± 0.20
+ECE ↓
+MAP (Hu et al., 2022)
+30.80 ± 1.80
+26.10 ± 1.40
+8.90 ± 0.30
+24.90 ± 1.30
+9.80 ± 1.00
+7.40 ± 0.10
+Dropout (Gal & Ghahramani, 2016)
+29.50 ± 1.60
+25.60 ± 0.70
+8.80 ± 0.60
+23.50 ± 1.20
+8.80 ± 0.80
+7.50 ± 0.10
+Ckpt Ens (Huang et al., 2017)
+25.20 ± 1.60
+26.10 ± 1.40
+8.90 ± 0.30
+22.80 ± 1.40
+4.70 ± 0.50
+3.20 ± 0.50
+Temp (Guo et al., 2017)
+12.80 ± 0.90
+4.60 ± 1.00
+4.70 ± 0.80
+6.30 ± 1.60
+7.20 ± 2.60
+2.50 ± 0.30
+BBB (Blundell et al., 2015)
+21.81 ± 12.95
+26.23 ± 1.47
+12.28 ± 0.58
+15.76 ± 4.71
+11.38 ± 1.07
+3.74 ± 0.10
+LLLA (post-hoc) (Yang et al., 2024)
+11.60 ± 1.30
+5.60 ± 2.10
+4.20 ± 0.30
+3.80 ± 1.40
+5.40 ± 0.40
+1.70 ± 0.50
+LA (post-hoc) (Yang et al., 2024)
+7.80 ± 1.90
+7.50 ± 1.20
+3.40 ± 0.80
+4.80 ± 1.60
+3.50 ± 0.40
+1.90 ± 0.30
+BLoB (N = 10) (Wang et al., 2024b)
+9.35 ± 1.37
+9.59 ± 1.88
+3.64 ± 0.53
+3.01 ± 0.12
+3.77 ± 1.47
+1.41 ± 0.19
+BAYESIAN-LORA (N = 4) (End-to-End)
+4.90 ± 0.20
+9.20 ± 0.70
+5.30 ± 0.10
+3.00 ± 0.10
+5.70 ± 0.20
+2.10 ± 0.60
+NLL ↓
+MAP (Hu et al., 2022)
+2.75 ± 0.57
+1.64 ± 0.19
+0.54 ± 0.03
+2.43 ± 0.50
+0.71 ± 0.03
+0.43 ± 0.01
+Dropout (Gal & Ghahramani, 2016)
+2.54 ± 0.49
+1.55 ± 0.16
+0.52 ± 0.04
+2.12 ± 0.35
+0.71 ± 0.04
+0.43 ± 0.01
+Ckpt Ens (Huang et al., 2017)
+1.31 ± 0.04
+1.64 ± 0.18
+0.54 ± 0.03
+1.89 ± 0.24
+0.65 ± 0.02
+0.35 ± 0.01
+Temp (Guo et al., 2017)
+0.68 ± 0.01
+0.90 ± 0.01
+0.43 ± 0.02
+0.58 ± 0.01
+0.67 ± 0.02
+0.35 ± 0.00
+BBB (Blundell et al., 2015)
+1.40 ± 0.55
+2.23 ± 0.04
+0.91 ± 0.06
+0.84 ± 0.15
+0.66 ± 0.05
+0.31 ± 0.00
+LLLA (post-hoc) (Yang et al., 2024)
+0.68 ± 0.01
+0.94 ± 0.02
+0.44 ± 0.01
+0.56 ± 0.01
+0.66 ± 0.02
+0.35 ± 0.00
+LA (post-hoc) (Yang et al., 2024)
+0.66 ± 0.02
+0.86 ± 0.02
+0.41 ± 0.02
+0.55 ± 0.01
+0.62 ± 0.01
+0.34 ± 0.00
+BLoB (N = 10) (Wang et al., 2024b)
+0.63 ± 0.01
+0.78 ± 0.02
+0.40 ± 0.01
+0.54 ± 0.00
+0.50 ± 0.01
+0.31 ± 0.00
+BAYESIAN-LORA (N = 4) (End-to-End)
+0.79 ± 0.01
+0.77 ± 0.05
+0.38 ± 0.09
+0.62 ± 0.11
+0.49 ± 0.02
+0.29 ± 0.01
+Table 2. Language modeling on WikiText-2 (validation/test). We report NLL ↓, Brier score ↓, and ECE ↓(15 bins) for both all tokens and
+the top 5% most uncertain tokens (selected by MAP predictive entropy).
+All tokens
+Top 5% entropy tokens
+Validation
+Test
+Validation
+Test
+Method
+NLL ↓
+Brier ↓
+ECE ↓
+NLL ↓
+Brier ↓
+ECE ↓
+NLL ↓
+Brier ↓
+ECE ↓
+NLL ↓
+Brier ↓
+ECE ↓
+LoRA (MAP)
+1.76
+0.52
+1.68
+1.75
+0.52
+1.48
+5.16
+0.97
+0.82
+5.16
+0.97
+1.60
+LoRA + Temp
+1.78
+0.51
+1.62
+1.77
+0.50
+1.54
+5.22
+0.92
+0.81
+5.25
+0.92
+1.49
+Dropout (N = 4)
+1.77
+0.50
+1.54
+1.70
+0.50
+1.59
+5.21
+0.94
+0.79
+5.19
+0.95
+1.51
+BAYESIAN-LORA (N = 1)
+1.73
+0.51
+1.46
+1.71
+0.51
+1.51
+5.14
+0.95
+0.80
+5.14
+0.92
+1.31
+BAYESIAN-LORA (N = 2)
+1.70
+0.48
+1.36
+1.66
+0.48
+1.41
+5.13
+0.91
+0.79
+5.12
+0.90
+1.26
+5.3. Efficiency Analysis
+Table 4 compares computational overhead, normalized to
+standard LoRA (MAP):
+• Training memory. Deep Ensembles require ∼3× peak
+memory to train multiple independent models, which be-
+comes prohibitive for 30B+ LLMs. BAYESIAN-LORA
+requires only 1.003× peak memory to quantify uncer-
+tainty under the strict memory budget of a single model.
+• Training time. BAYESIAN-LORA requires 1.229×
+the training time of MAP, compared to BBB (4.19×),
+Dropout (4×), and Deep Ensembles (3×).
+• Inference.
+BAYESIAN-LORA supports two modes:
+(1) deterministic mode merges the posterior mean
+Wmerged=Wpre+ α
+r ¯B ¯A,
+with
+¯A=T A
+r E[U A]T A
+c
+and
+¯B=T B
+r E[U B]T B
+c , into the base weights with zero la-
+tency overhead, identical to standard LoRA; (2) uncer-
+tainty mode uses N samples when calibrated confidence
+estimates are required. With N = 2, latency is 1.516×
+MAP. All measurements were performed on the hard-
+ware described in Appendix E, Table 9.
+• Parameters. BAYESIAN-LORA adds only 0.42M ad-
+7
+
+=== PAGE 8 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 3. Performance on the MATH dataset with large-scale models. We report Chain-of-Thought NLL (CoT-NLL), CoT Expected
+Calibration Error (CoT-ECE), and final answer accuracy. Dropout was evaluated only on Qwen2.5-14B-Instruct. Training hyperparameters
+are in Table 22.
+Model (Zero-shot)
+Method
+CoT-NLL ↓
+CoT-ECE ↓
+Answer Acc. ↑
+Qwen2.5-14B-Instruct
+Baseline FT
+2.165
+12.2
+49.8
+Dropout (Gal & Ghahramani, 2016)
+2.103
+11.9
+50.0
+Temp (Guo et al., 2017)
+1.96
+10.7
+49.9
+LA (post-hoc) (Yang et al., 2024)
+0.81
+7.12
+49.8
+BLoB (N = 10) (Wang et al., 2024b)
+1.21
+8.41
+47.2
+BAYESIAN-LORA (N = 4)
+0.513
+5.81
+51.1
+Qwen3-30B-A3B-Instruct-2507
+Baseline FT
+1.096
+8.96
+61.8
+Temp (Guo et al., 2017)
+1.021
+8.94
+61.7
+LA (post-hoc) (Yang et al., 2024)
+0.904
+7.08
+61.8
+BLoB (N = 10) (Wang et al., 2024b)
+0.993
+7.15
+60.4
+BAYESIAN-LORA (N = 4)
+0.721
+6.32
+61.9
+Table 4. Efficiency comparison normalized to standard LoRA (MAP) on WinoGrande-M. All baseline results are reproduced from
+open-source code. Inference-cost comparisons use a comparable sample budget (N = 4) across sampling-based methods; the accuracy
+and calibration tables report BLoB at its recommended N = 10. KFAC denotes Kronecker-Factored Approximate Curvature.
+Method
+Trainable
+Params
+Train time
+(×MAP)
+Peak mem.
+(×MAP)
+Inference
+(×MAP)
+Samples
+(Val)
+MAP (LoRA) (Hu et al., 2022)
+4.48M
+1.00
+1.00
+1.00
+1
+Dropout (Gal & Ghahramani, 2016)
+4.48M
+≈4×
+≈1×
+≈4×
+4
+Ckpt Ens (3) (Huang et al., 2017)
+1× MAP
+≈1×
+≈1×
+≈3×
+3
+Deep Ens (3) (Lakshminarayanan et al., 2017)
+3× MAP
+≈3×
+≈3×
+≈3×
+3
+BBB (Blundell et al., 2015)
+≈2× MAP
+≈4.19×
+≈1.05×
+≈4.6×
+4
+BLoB (N = 4) (Wang et al., 2024b)
+≈1.5×MAP
+≈1.11×
+≈0.95×
+≈6.3×
+4
+LLLA (post-hoc) (Yang et al., 2024)
+4.48M + KFAC (≈0.36M)
+≈1.052×
+≈1.002×
+≈1.9×
+-
+LA (post-hoc) (Yang et al., 2024)
+4.48M + KFAC (≈4.98M)
+≈1.117×
+≈1.004×
+≈4.36×
+-
+BAYESIAN-LORA
+4.9M
+≈1.229×
+≈1.003×
+≈1.516×
+≈2.790×
+2
+4
+ditional parameters (4.9M vs. 4.48M), far below the
+other training-time weight-space posteriors (BBB ≈2×,
+BLoB ≈1.5×, Deep Ensembles 3× MAP).
+5.4. Ablation Study
+Flow depth.
+Table 5 ablates the normalizing flow depth
+L on OBQA. Without any flow (L=0, pure SGP), accu-
+racy drops by 2.6 points relative to L=1, confirming that
+the flow improves posterior expressiveness. A single flow
+layer (L=1) provides the best accuracy and a good accuracy–
+calibration trade-off. Deeper flows (L = 2, 4) further im-
+prove ECE at the cost of increased training time, while NLL
+is already near-optimal at L = 1. Hence, we adopt L=1 as
+the default.
+Figure 2 varies the inducing-point dimension r=c while
+keeping other hyperparameters fixed. The commonsense
+reasoning experiments use r=c=9 to match the LoRA rank
+for a fair comparison. Increasing the inducing dimension im-
+proves calibration with diminishing returns beyond r=16;
+the parameter counts for each rank are compared in Ap-
+pendix G, Table 14.
+0.9 
+0.8 
+0.7 
+0.6 
+0.5
+20 
+15 
+10 
+5
+0
+Inducing Points
+ACC & NLL
+ECE
+acc (mean)
+ece (mean)
+nll (mean)
+4
+9
+16
+32
+64
+128
+Figure 2. Ablation on inducing-point dimension r = c. Increasing
+the dimension improves calibration (lower ECE) with diminishing
+returns beyond r=16. The dashed line shows the default r = c =
+9 used in the main-paper BAYESIAN-LORA experiments.
+8
+
+=== PAGE 9 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 5. Ablation on flow depth L in the posterior transform Tϕ (OBQA). Values are mean ± std over three seeds. ∆denotes the change
+from the L=1 baseline. Efficiency is relative to standard LoRA (MAP).
+Flow depth L
+ACC ↑
+ECE ↓
+NLL ↓
+Efficiency (× MAP)
+value
+∆vs. L=1
+value
+∆vs. L=1
+value
+∆vs. L=1
+train time
+peak mem.
+0 (pure SGP)
+79.0 ± 0.21
+-2.6
+5.8 ± 0.13
++0.1
+0.58 ± 0.08
++0.09
+1.19
+1.002
+1
+81.6 ± 0.10
+0.0
+5.7 ± 0.20
+0.0
+0.49 ± 0.02
+0.00
+1.23
+1.003
+2
+80.8 ± 0.14
+-0.8
+5.6 ± 0.09
+-0.1
+0.52 ± 0.06
++0.03
+1.30
+1.008
+4
+80.9 ± 0.08
+-0.7
+4.9 ± 0.03
+-0.8
+0.48 ± 0.13
+-0.01
+1.38
+1.010
+Table 6. Robustness under distribution shift. We evaluate on the in-distribution OBQA test set and six out-of-distribution datasets spanning
+small shifts (ARC-C, ARC-E) and large shifts (CS, Eng, Law, Health from MMLU). Experimental settings follow (Yang et al., 2024).
+ID
+Smaller Distribution Shift
+Larger Distribution Shift
+Metrics
+Methods
+OBQA
+ARC-C
+ARC-E
+CS
+Eng
+Law
+Health
+ACC ↑
+MAP (Hu et al., 2022)
+77.7 ± 0.8
+67.9 ± 1.4
+77.7 ± 0.3
+42.0 ± 3.2
+41.2 ± 2.0
+37.4 ± 0.4
+48.3 ± 0.3
+Dropout (Gal & Ghahramani, 2016)
+77.7 ± 0.2
+67.7 ± 0.6
+77.2 ± 0.6
+41.9 ± 2.2
+39.6 ± 1.7
+37.9 ± 0.4
+48.2 ± 0.9
+Ckpt Ens (Huang et al., 2017)
+78.2 ± 0.2
+67.9 ± 0.8
+77.4 ± 0.8
+41.1 ± 2.0
+38.7 ± 1.2
+37.7 ± 0.2
+48.2 ± 0.6
+Temp (Guo et al., 2017)
+77.7 ± 0.8
+68.0 ± 0.2
+76.7 ± 1.0
+43.5 ± 0.9
+44.4 ± 2.0
+37.4 ± 0.1
+47.7 ± 0.8
+BBB (Blundell et al., 2015)
+77.0 ± 0.2
+67.3 ± 1.2
+75.8 ± 0.8
+40.5 ± 0.3
+36.7 ± 0.2
+36.1 ± 0.2
+47.6 ± 0.5
+BLoB(N = 10) (Wang et al., 2024b)
+81.5 ± 0.7
+67.7 ± 1.1
+76.3 ± 0.8
+44.6 ± 0.4
+42.3 ± 1.7
+37.4 ± 1.2
+47.3 ± 1.5
+LLLA (post-hoc) (Yang et al., 2024)
+77.6 ± 0.7
+68.1 ± 0.0
+78.1 ± 0.0
+45.6 ± 0.0
+38.9 ± 0.0
+37.1 ± 0.0
+48.5 ± 0.0
+LA (post-hoc) (Yang et al., 2024)
+78.1 ± 0.7
+69.2 ± 0.0
+78.5 ± 0.0
+45.1 ± 0.0
+39.1 ± 0.0
+37.3 ± 0.0
+49.1 ± 0.0
+BAYESIAN-LORA (N = 4) (End-to-End) 81.6 ± 0.1 69.5 ± 0.1 78.9 ± 0.2 46.3 ± 0.1
+37.5 ± 0.2
+37.9 ± 0.1 50.6 ± 0.1
+ECE ↓
+MAP (Hu et al., 2022)
+9.80 ± 1.0
+22.2 ± 1.2
+15.8 ± 1.0
+34.2 ± 3.1
+38.4 ± 1.7
+35.2 ± 0.7
+34.2 ± 0.8
+Dropout (Gal & Ghahramani, 2016)
+8.80 ± 0.8
+21.4 ± 0.4
+15.5 ± 1.0
+33.7 ± 2.0
+38.6 ± 2.9
+34.2 ± 0.6
+33.5 ± 0.2
+Ckpt Ens (Huang et al., 2017)
+4.70 ± 0.5
+17.7 ± 0.7
+12.1 ± 0.6
+29.1 ± 2.3
+32.5 ± 1.8
+32.1 ± 0.1
+29.0 ± 0.3
+Temp (Guo et al., 2017)
+7.20 ± 2.6
+9.41 ± 3.5
+6.33 ± 1.3
+16.4 ± 5.5
+16.1 ± 4.6
+22.7 ± 5.8
+17.4 ± 6.0
+BBB (Blundell et al., 2015)
+11.4 ± 1.1
+19.9 ± 0.7
+13.4 ± 0.9
+18.6 ± 1.6
+22.4 ± 3.1
+28.1 ± 2.5
+27.4 ± 1.8
+BLoB (N = 10) (Wang et al., 2024b)
+3.77 ± 1.5
+9.55 ± 0.4
+5.48 ± 1.3
+12.6 ± 1.7
+22.3 ± 1.9
+25.3 ± 2.1
+16.4 ± 1.6
+LLLA (post-hoc) (Yang et al., 2024)
+5.40 ± 0.4
+21.3 ± 0.0
+14.8 ± 0.0
+30.3 ± 0.0
+39.7 ± 0.0
+33.6 ± 0.0
+33.5 ± 0.0
+LA (post-hoc) (Yang et al., 2024)
+3.50 ± 0.4 5.50 ± 0.0 3.10 ± 0.0
+14.5 ± 0.0
+12.8 ± 0.0
+23.9 ± 0.0
+17.6 ± 0.0
+BAYESIAN-LORA (N = 4) (End-to-End)
+5.70 ± 0.2
+8.10 ± 0.1
+5.21 ± 0.1
+11.1 ± 0.0
+20.4 ± 0.1
+16.5 ± 0.0 12.9 ± 0.0
+NLL ↓
+MAP (Hu et al., 2022)
+0.71 ± 0.03
+1.30 ± 0.07
+1.04 ± 0.10
+1.90 ± 0.12
+2.19 ± 0.15
+2.12 ± 0.03
+2.09 ± 0.08
+Dropout (Gal & Ghahramani, 2016)
+0.71 ± 0.04
+1.24 ± 0.06
+1.01 ± 0.09
+1.86 ± 0.10
+2.14 ± 0.13
+2.09 ± 0.02
+2.05 ± 0.07
+Ckpt Ens (Huang et al., 2017)
+0.65 ± 0.02
+1.03 ± 0.03
+0.80 ± 0.03
+1.55 ± 0.04
+1.72 ± 0.01
+1.94 ± 0.01
+1.74 ± 0.02
+Temp (Guo et al., 2017)
+0.67 ± 0.02
+0.90 ± 0.05
+0.66 ± 0.01
+1.31 ± 0.06
+1.32 ± 0.07
+1.65 ± 0.16
+1.36 ± 0.10
+BBB (Blundell et al., 2015)
+0.66 ± 0.05
+1.06 ± 0.01
+0.79 ± 0.02
+1.49 ± 0.05
+1.83 ± 0.08
+1.65 ± 0.20
+1.29 ± 0.12
+BLoB (N = 10) (Wang et al., 2024b)
+0.50 ± 0.01
+0.83 ± 0.01 0.60 ± 0.01 1.38 ± 0.01
+1.81 ± 0.10
+2.01 ± 0.09
+1.94 ± 0.08
+LLLA (post-hoc) (Yang et al., 2024)
+0.66 ± 0.02
+0.88 ± 0.00
+0.64 ± 0.00
+1.28 ± 0.00
+1.27 ± 0.00
+1.49 ± 0.00
+1.31 ± 0.00
+LA (post-hoc) (Yang et al., 2024)
+0.62 ± 0.01
+0.85 ± 0.00
+0.62 ± 0.00
+1.26 ± 0.00
+1.27 ± 0.00
+1.68 ± 0.00
+1.35 ± 0.00
+BAYESIAN-LORA (N = 4) (End-to-End) 0.49 ± 0.02 0.82 ± 0.04 0.80 ± 0.04 1.22 ± 0.04 1.26 ± 0.02 1.42 ± 0.04 1.20 ± 0.02
+Empirical validation of MAP recovery (Corollary 4.2).
+Corollary 4.2 predicts that BAYESIAN-LORA reduces to
+standard LoRA when the posterior collapses to a point
+mass and the conditional noise vanishes.
+We verify
+this empirically on OBQA by training BAYESIAN-LORA
+with near-degenerate settings: λinit=10−4, λmax=10−4,
+σU,max=10−3, and flow depth L=0 (identity transform).
+Table 7 compares this configuration against standard LoRA
+with MAP estimation.
+The degenerate configuration matches standard LoRA, con-
+firming that LoRA lies on the boundary of the BAYESIAN-
+LORA posterior family. The full model improves all metrics
+by using calibrated uncertainty that the MAP limit discards.
+5.5. Out-of-Distribution Robustness
+Table 6 evaluates robustness under distribution shift (small:
+ARC-C/E; large: CS, Eng, Law, Health from MMLU).
+9
+
+=== PAGE 10 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 7.
+MAP recovery validation on OBQA. Degenerate
+BAYESIAN-LORA uses near-zero posterior variance and no flow,
+approximating the MAP limit of Corollary 4.2.
+Results are
+mean ± std over three seeds.
+Method
+ACC ↑
+ECE ↓
+NLL ↓
+LoRA (MAP)
+77.70 ± 0.80
+9.80 ± 1.00
+0.71 ± 0.03
+Degenerate BAYESIAN-LORA
+77.81 ± 0.71
+9.77 ± 1.02
+0.70 ± 0.02
+BAYESIAN-LORA (full)
+81.60 ± 0.10
+5.70 ± 0.20
+0.49 ± 0.02
+BAYESIAN-LORA achieves the best OoD accuracy on 5 of
+6 shifted datasets.
+For ECE, LA (post-hoc) leads in-distribution (ID) and under
+small shifts (ARC-C, ARC-E) by precise temperature tuning.
+Under large shifts, BAYESIAN-LORA achieves the best
+ECE on 3 of 4 domains (CS, Law, Health); LA retains an
+advantage on Engineering. Post-hoc calibration learns a
+fixed rescaling that becomes stale under severe shift, while
+end-to-end training embeds uncertainty into the weights.
+BAYESIAN-LORA achieves the best NLL on 6 of 7 sets.
+BAYESIAN-LORA and post-hoc methods are complemen-
+tary: post-hoc excels when test data resembles the calibra-
+tion set, while end-to-end Bayesian training is more robust
+under distributional mismatch.
+See Appendix B for details on the analysis and Appendix G
+for hyperparameter optimization.
+6. Conclusion
+We identified a structural isomorphism (shared bilinear func-
+tional form) between Kronecker-factored SGP posteriors
+and LoRA’s factorization, with BAYESIAN-LORA reducing
+to deterministic LoRA in the limit. Our method replaces
+LoRA’s point estimate with a flow-augmented variational
+posterior for calibration-aware training. Across common-
+sense reasoning, language modeling, and math benchmarks
+at scales up to 14B (dense) and 30B (MoE), BAYESIAN-
+LORA achieves competitive accuracy with improved NLL.
+ECE gains are largest under distribution shift; post-hoc
+methods remain effective for small shifts.
+Limitations.
+Our per-layer inducing matrices are mod-
+eled independently; hierarchical priors could capture inter-
+layer correlations. The Bayesian optimization analysis (Ta-
+ble 12) shows accuracy-calibration trade-offs with objective-
+dependent optimal hyperparameters. Extensions to other
+modalities and instruction-tuning/RLHF remain future work,
+as do tighter theoretical bounds on the sparse inducing ap-
+proximation.
+Acknowledgements
+This publication is based on research funded by the Euro-
+pean Union’s Horizon Europe 2021–2027 framework pro-
+gramme, Marie Skłodowska-Curie Actions, Grant Agree-
+ment No. 101072456; Taighde ´Eireann – Research Ireland
+under grant number 13/RC/2094 2 to Lero the Research Ire-
+land Centre for Software and grant number 12/RC/2289 P2
+to Insight Centre for Data Analytics; and the European Re-
+search Council (ERC) under the Horizon 2020 research and
+innovation programme (Grant Agreement No. 884951).
+Impact Statement
+This work improves calibration and uncertainty quantifica-
+tion for fine-tuned LLMs. Well-calibrated models are es-
+sential for safe deployment in high-stakes domains such as
+medical diagnosis and autonomous systems, helping users
+identify when model outputs may be unreliable. We do not
+foresee negative societal consequences unique to this work.
+References
+Blundell, C., Cornebise, J., Kavukcuoglu, K., and Wierstra,
+D. Weight uncertainty in neural networks. In Proceed-
+ings of the 32nd International Conference on Machine
+Learning, volume 37, pp. 1613–1622. PMLR, 2015.
+Burt, D. R., Rasmussen, C. E., and Van Der Wilk, M. Con-
+vergence of sparse variational inference in Gaussian pro-
+cesses regression. Journal of Machine Learning Research,
+21(131):1–63, 2020.
+Chuang, Y.-N., Yu, L., Wang, G., Zhang, L., Liu, Z., Cai,
+X., Sui, Y., Braverman, V., and Hu, X. Confident or
+seek stronger: Exploring uncertainty-based on-device
+LLM routing from benchmarking to generalization. arXiv
+preprint arXiv:2502.04428, 2025.
+Daxberger, E., Kristiadi, A., Immer, A., Eschenhagen, R.,
+Bauer, M., and Hennig, P. Laplace redux—effortless
+Bayesian deep learning. In Advances in Neural Informa-
+tion Processing Systems, volume 34, pp. 20089–20103,
+2021.
+Desai, S. and Durrett, G. Calibration of pre-trained trans-
+formers. In Conference on Empirical Methods in Natural
+Language Processing (EMNLP), pp. 295–302, 2020.
+Dettmers, T., Pagnoni, A., Holtzman, A., and Zettlemoyer,
+L. QLoRA: Efficient finetuning of quantized LLMs. In
+Advances in Neural Information Processing Systems, vol-
+ume 36, pp. 10088–10115, 2023.
+Ding, N., Qin, Y., Yang, G., Wei, F., Yang, Z., Su, Y., Hu,
+S., Chen, Y., Chan, C.-M., Chen, W., et al. Parameter-
+efficient fine-tuning of large-scale pre-trained language
+10
+
+=== PAGE 11 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+models.
+Nature Machine Intelligence, 5(3):220–235,
+2023.
+Gal, Y. and Ghahramani, Z. Dropout as a Bayesian approxi-
+mation: Representing model uncertainty in deep learning.
+In Proceedings of the 33rd International Conference on
+Machine Learning, volume 48, pp. 1050–1059. PMLR,
+2016.
+Graves, A. Practical variational inference for neural net-
+works. In Advances in Neural Information Processing
+Systems, volume 24, pp. 2348–2356, 2011.
+Guo, C., Pleiss, G., Sun, Y., and Weinberger, K. Q. On
+calibration of modern neural networks. In Proceedings of
+the 34th International Conference on Machine Learning,
+volume 70, pp. 1321–1330. PMLR, 2017.
+Hendrycks, D., Burns, C., Basart, S., Zou, A., Mazeika, M.,
+Song, D., and Steinhardt, J. Measuring massive multitask
+language understanding. In International Conference on
+Learning Representations, 2021.
+Houlsby, N., Giurgiu, A., Jastrzebski, S., Morrone, B.,
+De Laroussilhe, Q., Gesmundo, A., Attariyan, M., and
+Gelly, S. Parameter-efficient transfer learning for NLP.
+In Proceedings of the 36th International Conference on
+Machine Learning, volume 97, pp. 2790–2799. PMLR,
+2019.
+Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang,
+S., Wang, L., Chen, W., et al. LoRA: Low-rank adaptation
+of large language models. In International Conference
+on Learning Representations, 2022.
+Hu, J., Xu, X., and Zou, Z. LoRA-MedSAM: Efficient med-
+ical image segmentation. In International Conference on
+Medical Imaging and Computer-Aided Diagnosis, vol-
+ume 1372, pp. 154–164. Springer, 2024.
+Huang, G., Li, Y., Pleiss, G., Liu, Z., Hopcroft, J. E., and
+Weinberger, K. Q. Snapshot ensembles: Train 1, get
+M for free. In International Conference on Learning
+Representations, 2017.
+Izmailov, P., Vikram, S., Hoffman, M. D., and Wilson, A. G.
+What are Bayesian neural network posteriors really like?
+In Proceedings of the 38th International Conference on
+Machine Learning, volume 139, pp. 4629–4640. PMLR,
+2021.
+Kim, Y., Jeong, H., Chen, S., Li, S. S., Park, C., Lu, M.,
+Alhamoud, K., Mun, J., Grau, C., Jung, M., et al. Medical
+hallucinations in foundation models and their impact on
+healthcare. arXiv preprint arXiv:2503.05777, 2025.
+Kull, M., Perello Nieto, M., K¨angsepp, M., Silva Filho,
+T., Song, H., and Flach, P. Beyond temperature scaling:
+Obtaining well-calibrated multi-class probabilities with
+Dirichlet calibration. In Advances in Neural Information
+Processing Systems, volume 32, pp. 12316–12326, 2019.
+Kweon, W., Jang, S., Kang, S., and Yu, H. Uncertainty quan-
+tification and decomposition for LLM-based recommen-
+dation. In Proceedings of the ACM on Web Conference
+2025, pp. 4889–4901, 2025.
+Lakshminarayanan, B., Pritzel, A., and Blundell, C. Simple
+and scalable predictive uncertainty estimation using deep
+ensembles. In Advances in Neural Information Process-
+ing Systems, volume 30, pp. 6402–6413, 2017.
+Lester, B., Al-Rfou, R., and Constant, N. The power of scale
+for parameter-efficient prompt tuning. In Proceedings
+of the 2021 Conference on Empirical Methods in Natu-
+ral Language Processing. Association for Computational
+Linguistics, 2021.
+Li, K., Han, S., Su, Q., Li, W., Cai, Z., and Ji, S. Uni-
+LoRA: One vector is all you need. Advances in Neural
+Information Processing Systems, 38:43816–43841, 2025.
+Li, X. L. and Liang, P. Prefix-tuning: Optimizing continu-
+ous prompts for generation. In Proceedings of the 59th
+Annual Meeting of the Association for Computational Lin-
+guistics and the 11th International Joint Conference on
+Natural Language Processing (Volume 1: Long Papers),
+pp. 4582–4597, 2021.
+Lin, M., Guan, S., Jing, W., Botterweck, G., and Patane,
+A. Stochastic weight sharing for Bayesian neural net-
+works. In Proceedings of the 28th International Confer-
+ence on Artificial Intelligence and Statistics, volume 258,
+pp. 4519–4527. PMLR, 2025.
+Lin, M., Patane, A., Jing, W., Guan, S., and Botterweck, G.
+Flow-induced diagonal Gaussian Processes. In Proceed-
+ings of the AAAI Conference on Artificial Intelligence,
+volume 40, pp. 23550–23558, 2026.
+Lin, X., Wang, W., Li, Y., Yang, S., Feng, F., Wei, Y., and
+Chua, T.-S. Data-efficient fine-tuning for LLM-based rec-
+ommendation. In Proceedings of the 47th International
+ACM SIGIR Conference on Research and Development
+in Information Retrieval, pp. 365–374, 2024.
+Liu, H., Huang, H., Gu, X., Wang, H., and Wang, Y. On cal-
+ibration of LLM-based guard models for reliable content
+moderation. In International Conference on Learning
+Representations, 2024.
+Liu, X., Chen, T., Da, L., Chen, C., Lin, Z., and Wei, H.
+Uncertainty quantification and confidence calibration in
+large language models: A survey. In Proceedings of the
+31st ACM SIGKDD Conference on Knowledge Discovery
+and Data Mining V. 2, pp. 6107–6117, 2025.
+11
+
+=== PAGE 12 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Mai, Z., Chowdhury, A., Zhang, P., Tu, C.-H., Chen, H.-Y.,
+Pahuja, V., Berger-Wolf, T., Gao, S., Stewart, C., Su, Y.,
+et al. Fine-tuning is fine, if calibrated. In Advances in
+Neural Information Processing Systems, volume 37, pp.
+136084–136119, 2024.
+Malladi, S., Gao, T., Nichani, E., Damian, A., Lee, J. D.,
+Chen, D., and Arora, S. Fine-tuning language models
+with just forward passes. In Advances in Neural Informa-
+tion Processing Systems, volume 36, pp. 53038–53075,
+2023.
+Mangrulkar, S., Gugger, S., Debut, L., Belkada, Y., and Paul,
+S. PEFT: State-of-the-art parameter-efficient fine-tuning
+methods. https://github.com/huggingface/
+peft, 2022. Accessed: 2026-05-13.
+Papamakarios, G., Pavlakou, T., and Murray, I. Masked
+autoregressive flow for density estimation. In Advances
+in Neural Information Processing Systems, volume 30,
+2017.
+Pfeiffer, J., Kamath, A., R¨uckl´e, A., Cho, K., and Gurevych,
+I. AdapterFusion: Non-destructive task composition for
+transfer learning. In Conference of the European Chapter
+of the Association for Computational Linguistics: Main
+Volume, pp. 487–503, 2021.
+Qui˜nonero-Candela, J. and Rasmussen, C. E. A unifying
+view of sparse approximate Gaussian process regression.
+Journal of Machine Learning Research, 6(Dec):1939–
+1959, 2005.
+Rahmati, A. H., Jantre, S., Zhang, W., Wang, Y., Yoon, B.-J.,
+Urban, N., and Qian, X. C-LoRA: Contextual low-rank
+adaptation for uncertainty estimation in large language
+models.
+Advances in Neural Information Processing
+Systems, 38:67459–67485, 2025.
+Rankovi´c, B. and Schwaller, P. GOLLuM: Gaussian process
+optimized LLMs—reframing LLM finetuning through
+Bayesian optimization. In ICLR 2025 Workshop on World
+Models: Understanding, Modelling and Scaling, 2025.
+Rezende, D. and Mohamed, S. Variational inference with
+normalizing flows. In Proceedings of the 32nd Interna-
+tional Conference on Machine Learning, volume 37 of
+Proceedings of Machine Learning Research, pp. 1530–
+1538. PMLR, 2015.
+Ritter, H., Botev, A., and Barber, D. A scalable Laplace
+approximation for neural networks. In International Con-
+ference on Learning Representations, 2018.
+Ritter, H., Kukla, M., Zhang, C., and Li, Y. Sparse un-
+certainty representation in deep learning with inducing
+weights. Advances in Neural Information Processing
+Systems, 34:6515–6528, 2021.
+Sankararaman, K. A., Wang, S., and Fang, H. Bayesformer:
+Transformer with uncertainty estimation. arXiv preprint
+arXiv:2206.00826, 2022.
+Savage, T., Wang, J., Gallo, R., Boukil, A., Patel, V., Safavi-
+Naini, S. A. A., Soroush, A., and Chen, J. H. Large
+language model uncertainty proxies: Discrimination and
+calibration for medical diagnosis and treatment. Journal
+of the American Medical Informatics Association, 32(1):
+139–149, 2025.
+Seeger, M. Gaussian processes for machine learning. In-
+ternational Journal of Neural Systems, 14(02):69–106,
+2004.
+Shi, H., Wang, Y., Han, L., Zhang, H., and Wang, H.
+Training-free Bayesianization for low-rank adapters of
+large language models. Advances in Neural Information
+Processing Systems, 38:41663–41700, 2025.
+Shorinwa, O., Mei, Z., Lidard, J., Ren, A. Z., and Majum-
+dar, A. A survey on uncertainty quantification of large
+language models: Taxonomy, open research challenges,
+and future directions. ACM Computing Surveys, 2025.
+Snelson, E. and Ghahramani, Z. Sparse Gaussian processes
+using pseudo-inputs. Advances in Neural Information
+Processing Systems, 18, 2005.
+Szegedy, C., Vanhoucke, V., Ioffe, S., Shlens, J., and Wojna,
+Z. Rethinking the Inception architecture for computer
+vision. In Proceedings of the IEEE Conference on Com-
+puter Vision and Pattern Recognition, pp. 2818–2826,
+2016.
+Titsias, M. Variational learning of inducing variables in
+sparse Gaussian processes. In Proceedings of the 12th
+International Conference on Artificial Intelligence and
+Statistics, volume 5, pp. 567–574. PMLR, 2009.
+Tu, J., Ji, W., Zhao, H., Zhang, C., Zimmermann, R., and
+Qian, H. DriveDiTFit: Fine-tuning diffusion transformers
+for autonomous driving data generation. ACM Transac-
+tions on Multimedia Computing, Communications and
+Applications, 21(3):1–29, 2025.
+Wang, C. Calibration in deep learning: A survey of the
+state-of-the-art. arXiv preprint arXiv:2308.01222, 2023.
+Wang, Y., Huang, Z., Liu, Q., Zheng, Y., Hong, J., Chen, J.,
+Xiong, L., Gao, B., and Chen, H. Drive as veteran: Fine-
+tuning of an onboard large language model for highway
+autonomous driving. In 2024 IEEE Intelligent Vehicles
+Symposium (IV), pp. 502–508. IEEE, 2024a.
+Wang, Y., Shi, H., Han, L., Metaxas, D., and Wang, H.
+BLoB: Bayesian low-rank adaptation by backpropagation
+12
+
+=== PAGE 13 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+for large language models. In Advances in Neural Infor-
+mation Processing Systems, volume 37, pp. 67758–67794,
+2024b.
+Wu, S., Hadachi, A., Vivet, D., and Prabhakar, Y. This is the
+way: Sensors auto-calibration approach based on deep
+learning for self-driving cars. IEEE Sensors Journal, 21
+(24):27779–27788, 2021.
+Xu, R., Luo, F., Zhang, Z., Tan, C., Chang, B., Huang, S.,
+and Huang, F. Raise a child in large language model:
+Towards effective and generalizable fine-tuning. In Pro-
+ceedings of the 2021 Conference on Empirical Methods
+in Natural Language Processing, pp. 9514–9528, 2021.
+Xue, B., Yu, J., Xu, J., Liu, S., Hu, S., Ye, Z., Geng, M.,
+Liu, X., and Meng, H. Bayesian transformer language
+models for speech recognition. In ICASSP 2021—2021
+IEEE International Conference on Acoustics, Speech and
+Signal Processing (ICASSP), pp. 7378–7382. IEEE, 2021.
+Yang, A. X., Robeyns, M., Wang, X., and Aitchison, L.
+Bayesian low-rank adaptation for large language models.
+In International Conference on Learning Representations,
+2024.
+Ye, F., Yang, M., Pang, J., Wang, L., Wong, D., Yilmaz,
+E., Shi, S., and Tu, Z. Benchmarking LLMs via uncer-
+tainty quantification. Advances in Neural Information
+Processing Systems, 37:15356–15385, 2024.
+Yin, F., Ye, X., and Durrett, G. LoFiT: Localized fine-
+tuning on LLM representations. In Advances in Neural
+Information Processing Systems, volume 37, pp. 9474–
+9506, 2024.
+Zhang, Q., Chen, M., Bukharin, A., He, P., Cheng, Y.,
+Chen, W., and Zhao, T. Adaptive budget allocation for
+parameter-efficient fine-tuning. In International Confer-
+ence on Learning Representations, 2023.
+Zhou, N., Chen, J., and Huang, D. DR-Tune: Improving
+fine-tuning of pretrained visual models by distribution
+regularization with semantic calibration. In Proceedings
+of the IEEE Conference on Computer Vision and Pattern
+Recognition, pp. 1547–1556, 2023.
+Zhou, Z., Sha, C., and Peng, X. On calibration of pre-
+trained code models. In Proceedings of the IEEE/ACM
+46th International Conference on Software Engineering,
+pp. 1–13, 2024.
+A. Derivations for the Variational Sparse
+Inducing Weight Model
+A.1. Model Specification and Joint Density
+The derivation below is written for a single weight ma-
+trix W with inducing matrix U. In BAYESIAN-LORA it
+is applied to each LoRA factor (W ∈{A, B}, with inde-
+pendent inducing matrices U A and U B), and the resulting
+KL terms are summed over factors and layers. We define
+W ∈Rdout×din as the layer weight matrix and U ∈Rr×c
+the low-dimensional inducing matrix with r ≪dout and
+c ≪din. We place a Gaussian (equivalently, matrix-normal)
+prior on U:
+p(U) = N
+vec(U) | 0, KU
+
+, KU = Kc ⊗Kr
+(18)
+which is equivalent to U ∼MN(0, Kr, Kc). Given U, the
+prior conditional distribution of W is Gaussian
+p(W | U) = N
+W | MW (U), ΣW
+
+(19)
+where MW (U) is linear in U. The variational conditional
+shares the same mean but has a scaled covariance,
+q(W | U) = N
+W | MW (U), λ2ΣW
+
+,
+(20)
+where λ > 0 is a learnable scale parameter. The row and
+column covariance factors are parameterized as
+Kr = ZrZ⊤
+r + D2
+r,
+Kc = ZcZ⊤
+c + D2
+c
+(21)
+The likelihood factorizes over data D = {(xn, yn)}N
+n=1 as
+p(D | W) = QN
+n=1 p(yn | f(xn; W)). The joint density is:
+p(U, W, D) = p(U) p(W | U) p(D | W)
+(22)
+A.2. Variational Family and Factorization
+We posit a Gaussian variational posterior on U,
+q(U) = N
+vec(U) | m, S
+
+(23)
+As a starting point, we first adopt the classical SGP choice
+of keeping the model conditional p(W | U) inside the
+variational family:
+q(U, W) = q(U) p(W | U)
+We later relax this to the scaled variational conditional
+q(W | U) = N(MW (U), λ2ΣW ) of Eq. (20), which re-
+instates the conditional KL term (see Eq. (27) and the dis-
+cussion thereafter). Marginalizing U gives the variational
+distribution over W:
+q(W) =
+Z
+p(W | U) q(U) dU
+(24)
+13
+
+=== PAGE 14 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+A.3. ELBO Derivation
+Starting from log p(D) = log
+R
+p(U, W, D) dU dW and in-
+serting q(U, W) (Ritter et al., 2021):
+log p(D) =
+log
+Z
+q(U, W) p(U) p(W | U) p(D | W)
+q(U) p(W | U)
+dU dW
+(25)
+Jensen’s inequality yields the ELBO
+L = Eq(U)p(W |U)
+h
+log p(D | W)
+i
+−
+Eq(U)
+h
+log q(U)
+p(U)
+i
+(26)
+i.e.
+L = Eq(W )
+h
+log p(D | W)
+i
+−KL
+q(U) ∥p(U)
+
+(27)
+The form in Eq. (27) corresponds to the classical SGP set-
+ting in which q(W | U) = p(W | U), so the conditional
+contribution vanishes. In our case the variational and prior
+conditionals share the same mean but differ by the scale λ,
+i.e. q(W | U) = N(MW (U), λ2ΣW ) versus p(W | U) =
+N(MW (U), ΣW ), so this term no longer cancels and must
+be retained. To make it explicit we use the KL chain rule
+for the joint distribution q(W, U) = q(U) q(W | U):
+KL
+q(W, U) ∥p(W, U)
+
+= KL
+q(U) ∥p(U)
+
++ Eq(U)
+h
+KL
+q(W | U) ∥p(W | U)
+i
+(28)
+Substituting this decomposition into Eq. (27), i.e. adding
+and subtracting Eq(U)[log p(W | U)] inside the expectation,
+separates the joint KL into a marginal term over U and a
+conditional term over W | U:
+L = Eq(W )
+h
+log p(D | W)
+i
+−KL
+q(U) ∥p(U)
+
+−Eq(U)
+h
+KL
+q(W | U) ∥p(W | U)
+i
+(29)
+which matches the presentation in the main text. The condi-
+tional KL in the last line is closed-form and independent of
+U, as shown in Eq. (32).
+A.4. Closed-Form Terms
+KL between Gaussians for q(U) and p(U).
+Define dU =
+rc and denote m ∈RdU , S ∈RdU×dU , and KU = Kc⊗Kr.
+Then
+KL
+q(U) ∥p(U)
+
+= 1
+2
+
+tr(K−1
+U S)+
+m⊤K−1
+U m −dU + log |KU|
+|S|
+
+(30)
+Using log |Kc ⊗Kr| = c log |Kr| + r log |Kc| simplifies
+evaluation. In the whitened case with p(U) = N(0, IdU ),
+KL
+q(U) ∥p(U)
+
+=
+1
+2
+
+tr(S) + m⊤m −dU −log |S|
+
+(31)
+Conditional KL for q(W | U) vs. p(W | U).
+Both
+share the same mean MW (U). The variational conditional
+has covariance Σq = λ2ΣW (from Eq. (20)), and the prior
+conditional has covariance Σp = ΣW (from Eq. (19)). Set
+dW = doutdin. Then
+KL
+q(W | U) ∥p(W | U)
+
+= 1
+2
+
+tr(Σ−1
+p Σq) −dW + log |Σp|
+|Σq|
+
+= 1
+2
+
+λ2dW −dW −2dW log λ
+
+= dW
+2
+λ2 −1 −2 log λ
+
+(32)
+This is independent of U and thus the expectation Eq(U)[·]
+in (29) is trivial.
+A.5. Form of q(W): Mean and Covariance
+Vectorizing W and using vec(TrUTc) = (T ⊤
+c ⊗Tr) vec(U),
+one obtains
+Eq[ vec(W) ] = (T ⊤
+c ⊗Tr) m,
+Eq[ W ] = Tr M Tc
+(33)
+where M is the matricized version of m. Moreover, since
+Σq(W | U) = λ2ΣW is independent of U,
+Covq[ vec(W) ] = λ2ΣW + (T ⊤
+c ⊗Tr) S (Tc⊗T ⊤
+r ) (34)
+Thus q(W) is Gaussian with the above mean and covariance
+whenever q(U) is Gaussian and MW (U) is linear in U.
+Finally,
+log p(D) = L + KL
+q(U) ∥p(U | D)
+
+,
+(35)
+So maximizing L minimizes the divergence from the varia-
+tional posterior to the exact posterior over U.
+Proposition A.1 (KL invariance under the flow Tϕ). Let
+U0, U ∈RdU (with dU = rc), and let Tϕ : RdU →RdU be
+a C1 diffeomorphism (the normalizing flow) with Jacobian
+JTϕ. Let q0 be the base distribution, qϕ := Tϕ#q0 the flow
+posterior over U = Tϕ(U0), p(U) the prior, and p0 :=
+(T −1
+ϕ )# p the prior pulled back to the base space. Then
+KL
+qϕ ∥p
+
+= KL
+q0 ∥p0
+
+(36)
+and this quantity can be estimated from base samples as
+KL
+qϕ ∥p
+
+= EU0∼q0
+h
+log q0(U0) −log
+ det JTϕ(U0)
+
+−log p
+Tϕ(U0)
+i
+(37)
+When Tϕ is the identity, qϕ = q0 and the KL reduces to the
+closed-form Gaussian expression of Eq. (30).
+14
+
+=== PAGE 15 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Proof. By the change-of-variables formula, with U
+=
+Tϕ(U0), qϕ(U) = q0(U0) | det JTϕ(U0)|−1 and, by defi-
+nition of the pullback, p(U) = p0(U0) | det JTϕ(U0)|−1.
+Hence
+KL(qϕ∥p) =
+Z
+qϕ(U) log qϕ(U)
+p(U) dU
+=
+Z
+q0(U0) log q0(U0)
+p0(U0) dU0
+= KL(q0∥p0)
+(38)
+since the Jacobian determinants cancel inside the logarithm
+and dU = | det JTϕ(U0)| dU0. Substituting log p0(U0) =
+log p(Tϕ(U0)) + log | det JTϕ(U0)| gives Eq. (37).
+Remark (no invertibility needed from U to the weights).
+The map from U to the LoRA factors, U 7→TrUTc fol-
+lowed by Gaussian noise, goes from rc to far more dimen-
+sions and is not invertible, so Proposition A.1 is not applied
+to it. Instead, the validity of optimizing in U-space follows
+from the KL chain rule, Eq. (28): the joint KL over induc-
+ing variables and weights decomposes exactly into the KL
+over U (evaluated via Proposition A.1) plus the closed-form
+conditional KL (Eq. (32)), so Eq. (29) is a lower bound on
+log p(D).
+A.6. Interpretation of ELBO Terms
+The ELBO in Eq. (17) consists of three terms with the
+following interpretations:
+1. Expected
+log-likelihood.
+The
+first
+term
+EU0∼q0, ε[log p(D | W)] represents the expected data
+fit. This is approximated by Monte Carlo sampling:
+we draw N base samples of each inducing matrix
+from its base distribution, transform them with the
+corresponding flow (T A
+ϕ or T B
+ϕ ), map each through
+the conditional mean MW (U) of its LoRA factor and
+add scaled Gaussian noise (controlled by λ) to obtain
+weight realizations, then average the log-likelihoods
+over these samples.
+2. KL over inducing variables. The second term
+EU0∼q0
+h
+log q0(U0) −log
+ det JTϕ(U0)
+
+−log p
+Tϕ(U0)
+i
+(39)
+computes KL(qϕ(U) ∥p(U)) via the flow density (us-
+ing the change-of-variables formula).
+By Proposi-
+tion 4.1, this KL is invariant under the flow Tϕ and
+can be estimated from base samples without inverting
+Tϕ. It is summed over all inducing matrices U A
+ℓand
+U B
+ℓ.
+3. Conditional KL (closed-form).
+The third term
+D
+2 (λ2 −1−2 log λ) represents KL(q(W | U) ∥p(W |
+U)), summed over the stochastic factors Aℓand Bℓof
+all replaced layers (D = P
+ℓr (dout,ℓ+ din,ℓ)). Since
+q(W | U) and p(W | U) share the same conditional
+mean and differ only in their covariances (λ2ΣW vs.
+ΣW ), the conditional KL reduces to this closed form,
+which is independent of U and requires no sampling
+or Hessian computation. The derivation is given in
+Eq. (32).
+B. Analysis of Out-of-Distribution Robustness
+Table 6 evaluates robustness under distribution shift, cover-
+ing small shifts (ARC-C, ARC-E) and large shifts (CS, Eng,
+Law, Health from MMLU). We highlight three key findings:
+Accuracy under shift.
+BAYESIAN-LORA achieves the
+best OoD accuracy on 5 of 6 shifted datasets (ARC-C, ARC-
+E, CS, Law, Health) and the best ID accuracy (OBQA).
+The largest OoD accuracy gain is +1.5 points on Health
+over the next-best method (LA). This suggests that the end-
+to-end Bayesian training acts as a form of distributional
+regularization that prevents overfitting to the in-distribution
+data.
+Calibration under shift.
+While LA achieves the best
+ECE in-distribution (ID) and under small shifts (ARC-C/E),
+BAYESIAN-LORA achieves the best ECE on three of four
+large-shift domains: CS (11.1), Law (16.5), and Health
+(12.9). However, LA retains an advantage on Engineering
+(12.8 vs. 20.4), indicating that the relative benefit of end-to-
+end Bayesian training varies across OoD domains. This is a
+critical distinction: post-hoc methods calibrate well on data
+similar to the training set but degrade under severe distribu-
+tion shift, whereas end-to-end Bayesian training produces
+more robust uncertainty estimates.
+Likelihood under shift.
+BAYESIAN-LORA achieves the
+best NLL on 6 of 7 evaluation sets (all except ARC-E OoD).
+The NLL improvements under large shifts are substantial:
+e.g., 1.20 vs. 1.29 (BBB) on Health, 1.42 vs. 1.49 (LLLA)
+on Law. Combined with the efficiency results (Table 4),
+BAYESIAN-LORA achieves OoD performance compara-
+ble to or better than computationally heavy ensembles at a
+fraction of the cost.
+C. Datasets and Preprocessing
+This appendix details the six benchmarks used in our evalu-
+ation, together with the scoring rules, prompting templates,
+and implementation choices shared across datasets.
+15
+
+=== PAGE 16 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+C.1. Task Overview
+All tasks are cast as closed-set prediction to avoid generation
+artifacts. For multiple-choice datasets (ARC-C/E, OBQA)
+and cloze-style coreference (WinoGrande S/M), we com-
+pute option probabilities without free decoding; for BoolQ,
+we map to a binary verbalizer. Table 8 summarizes formats.
+Common evaluation protocol.
+Unless otherwise noted:
+(i) we use the official training/validation/test splits; (ii) Ac-
+curacy (ACC ↑), Expected Calibration Error (ECE ↓, 15
+bins on [0, 1] using the model’s predicted probability for the
+chosen label), and Negative Log-Likelihood (NLL ↓) are
+reported; (iii) probabilities are computed from normalized
+option log-likelihoods as detailed below; (iv) casing and
+punctuation are preserved.
+Tokenizer and limits.
+We use the backbone’s native to-
+kenizer (SentencePiece for Llama-2). Inputs are truncated
+to a maximum of Lmax tokens (default 1024) by trimming
+long contexts first while keeping all answer options intact.
+Padding is on the right; the BOS/EOS usage follows the
+backbone defaults.
+Scoring rule for multiple-choice/cloze.
+Given a pre-
+fix prompt x and an option string yj tokenized as
+(yj,1, . . . , yj,Tj), we score
+sj =
+1
+Tj
+Tj
+X
+t=1
+log pθ(yj,t | x, yj,<t)
+i.e., length-normalized log-likelihood to mitigate option-
+length bias. Predicted label ˆy = arg maxj sj; option proba-
+bilities are πj ∝exp(sj) and are used for ECE/NLL. NLL is
+−log πy⋆for gold label y⋆. In the case of ties, we choose the
+option with the larger unnormalized (sum) log-likelihood,
+then lexicographically.
+C.2. Prompting Templates
+To minimize prompt sensitivity, we use deterministic tem-
+plates without instructions or chain-of-thought prompting.
+Placeholders are written as <...>.
+WinoGrande (S/M).
+Each instance contains a sentence
+with a blank and two candidate fillers.
+Sentence:
+<sentence>
+Option A: <sentence with option1>
+Option B: <sentence with option2>
+We compare the completion likelihoods as in the scoring
+rule.
+ARC-C / ARC-E.
+Question:
+<question>
+Options:
+A. <choice A>
+B. <choice B>
+C. <choice C>
+D. <choice D> [E. <choice E> if
+present]
+Answer:
+Each option is scored by appending its text after Answer:.
+OpenBookQA (OBQA).
+Same as ARC; four options (A–
+D). We omit the provided “facts” in the main results for
+parity.
+BoolQ.
+Binary QA with verbalizers Yes/No.
+Passage:
+<passage>
+Question:
+<question>
+Answer:
+We score Yes and No as the two candidates.
+C.3. Preprocessing and Normalization
+• Unicode/whitespace.
+Normalize
+Unicode
+quotes/dashes;
+strip
+leading/trailing
+whitespace;
+collapse repeated spaces inside fields without altering
+semantics.
+• Deduplication. Remove exact duplicate training ex-
+amples (rare in these corpora); evaluation splits remain
+untouched.
+• Invalid items. For ARC items with empty or mal-
+formed options, we drop the instance from training
+only and keep evaluation intact; such cases are logged
+(< 0.1% in our runs).
+• Context truncation. When sequences exceed Lmax,
+we retain the full question and all options and truncate
+supporting passages from the left (BoolQ) or auxil-
+iary fields (if used), preserving the end of the passage,
+which often contains the answer evidence.
+• Label integrity. All label letters (A/B/...) are taken
+from the official annotations; we do not remap or re-
+order options.
+C.4. Dataset-specific Notes
+WinoGrande S/M.
+We use the official S and M partitions.
+Following common practice, we evaluate on the validation
+set for early stopping and report test numbers using the offi-
+cial held-out split when available. No external coreference
+resources are used.
+16
+
+=== PAGE 17 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 8. Task formats and primary metrics.
+Dataset
+Task type
+Candidates
+Primary metric(s)
+WinoGrande-S/M (WG-S/M)
+Cloze coreference (2-way)
+2
+ACC, ECE, NLL
+ARC-Challenge (ARC-C)
+Multiple-choice science QA
+3–5 (mostly 4)
+ACC, ECE, NLL
+ARC-Easy (ARC-E)
+Multiple-choice science QA
+3–5 (mostly 4)
+ACC, ECE, NLL
+OpenBookQA (OBQA)
+Multiple-choice science QA
+4
+ACC, ECE, NLL
+BoolQ
+Yes/No reading comprehension
+2
+ACC, ECE, NLL
+ARC-Challenge / ARC-Easy.
+We use the AI2 ARC v1
+format. Some questions have three or five options; our scor-
+ing rule handles variable cardinality. We do not incorporate
+retrieval or external knowledge in the main comparison.
+OpenBookQA.
+We use the main OBQA v1.1 multiple-
+choice set. The “open book” facts are omitted in the main
+results for parity; adding them can increase accuracy, but
+does not change the calibration trends observed.
+BoolQ.
+We keep case and punctuation in passages. Ex-
+tremely long passages are truncated from the left to re-
+spect Lmax while keeping the full question. Verbalizers are
+fixed as Yes/No; alternative synonyms (e.g., True/False)
+yield similar results.
+D. Metrics for Uncertainty Quantification
+NLL and ECE are two common metrics for quantifying
+model uncertainty. We note that ECE with a fixed number
+of bins provides a coarse summary of calibration. We use 15-
+bin ECE throughout for consistency with prior work (Yang
+et al., 2024; Guo et al., 2017).
+Expected Calibration Error (ECE).
+We compute ECE
+over B = 15 equal-width bins on [0, 1] for the predicted
+confidences ci. Let Ib = ((b −1)/B, b/B] and Bb = { i :
+ci ∈Ib }. Then:
+ECE =
+B
+X
+b=1
+|Bb|
+N
+acc(Bb) −conf(Bb)
+
+(40)
+acc(Bb) =
+1
+|Bb|
+X
+i∈Bb
+1{ˆyi = yi}
+(41)
+conf(Bb) =
+1
+|Bb|
+X
+i∈Bb
+ci, ci = max
+k
+pθ(y=k | xi) (42)
+Negative Log-Likelihood (NLL).
+For instance i with
+gold label yi and predicted distribution ˆpi,
+NLL = −1
+N
+X
+i
+log ˆpi,yi
+(43)
+where ˆpi,yi is the probability the model assigns to the gold
+label yi. For datasets with variable option counts, ˆpi is
+always the softmax of length-normalized scores across the
+present options.
+E. Hyperparameters
+Hyperparameters are crucial for reproducibility; therefore,
+we list all hyperparameters used in BAYESIAN-LORA. See
+Table 9. We also expose these hyperparameters as config-
+urable options to support reproducibility studies.
+Table 9. Hyperparameters used in the commonsense reasoning and
+OoD experiments. The MATH configuration is given in Table 22.
+Hyperparameter
+Value
+Optimizer
+AdamW
+Learning rate
+5 × 10−4
+Betas
+(0.9, 0.999)
+Epsilon (ϵ)
+1 × 10−5
+Weight decay
+0.1
+Scheduler
+MultiStepLR (milestones = [4, 6], γ = 0.1)
+Epochs
+10
+Batch size (train)
+16 (WG-S/M, BoolQ), 8 (ARC-C/E,
+OBQA)
+Batch size (eval)
+32 (all datasets)
+MC samples (N)
+4 (commonsense, OoD, and math); 2
+(WikiText-2); configurable in cfg.eval
+KL scaling
+0.2/steps per epoch
+Label smoothing
+(ϵls)
+0.1
+Evaluation
+frequency
+Every 2 epochs
+GPU
+NVIDIA H100
+The core settings of the Sparse Gaussian Process are listed in
+Table 10. Inducing rows and columns are set to 9, matching
+the LoRA rank for a comparable parameter count. The
+attention Q and K matrices, together with the language
+model head weight matrices, are replaced by the Bayesian
+17
+
+=== PAGE 18 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+framework (SGP).
+Table 10. Inducing hyperparameters.
+Hyperparameter
+Value
+inducing rows
+9
+inducing cols
+9
+whitened u
+True
+q inducing
+diagonal
+learn lambda
+True
+init lambda
+0.001
+max lambda
+0.03
+max sd u
+0.1
+cache cholesky
+True
+prior sd
+0.1
+sqrt width scaling
+True
+key layers
+{q proj, k proj, lm head}
+F. Out-of-Distribution Dataset
+Following (Yang et al., 2024), we use the Computer Science
+(CS), Engineering (Eng), Law, and Health subsets of the
+MMLU dataset as out-of-distribution data to evaluate the
+robustness of BAYESIAN-LORA. Table 11 summarizes the
+MMLU subjects used for OoD evaluation. Following the
+Table 11. MMLU subjects and tasks.
+Subject
+Tasks
+Computer Science
+(CS)
+college computer science, computer
+security,
+high school computer science, machine
+learning
+Engineering (Eng)
+electrical engineering
+Law
+international law, jurisprudence,
+professional law
+Health
+anatomy, clinical knowledge, college
+medicine, human aging,
+nutrition, professional medicine, virology
+HuggingFace description of the MMLU dataset (Hendrycks
+et al., 2021), we split college computer science, computer
+security, high school computer science, and machine learn-
+ing into the CS category, electrical engineering into the Eng
+category, international law, jurisprudence, and professional
+law into the Law category, and anatomy, clinical knowl-
+edge, college medicine, human aging, nutrition, professional
+medicine, and virology into the Health category.
+G. Constrained Bayesian Optimization
+In this section, we report the constrained Bayesian optimiza-
+tion results across all datasets. Figure 3 presents the rela-
+tionship between Negative Log-Likelihood and Expected
+Calibration Error with the optimal choice explicitly marked.
+WinoGrande-M (NLL vs ECE)
+X (NLL)
+Y (ECE)
+Figure 3. Pareto analysis on the WinoGrande-M dataset (NLL vs.
+ECE). Each point denotes a hyperparameter pair (lr, wd). Gray
+regions show dominated solutions, and the cross marks the “Best
+choice” near the Pareto front.
+We additionally present the ARC-Easy Pareto charts in Fig-
+ure 4 (left: ACC vs. NLL; right: ACC vs. ECE).
+Table 13 lists non-dominated candidates (w.r.t. ACC↑,
+NLL↓, ECE↓) returned by constrained BO for all datasets.
+We select the final operating point by proximity to the em-
+pirical Pareto front (ties broken by lower NLL).
+We tune learning rate η and weight decay λwd on a bounded
+domain X ⊂R2:
+min
+x∈X f(x) =
+f1(x), f2(x), f3(x)
+
+=
+ECE, NLL, −ACC
+
+(44)
+with inequality constraints
+cj(x) ≤0,
+j = 1, . . . , J.
+(45)
+ym(x) = fm(x) + εm,
+εm ∼N(0, σ2
+m),
+˜yj(x) = cj(x) + ˜εj, ˜εj ∼N(0, ˜σ2
+j )
+(46)
+For each objective/constraint:
+fm ∼GP
+µm, km
+
+,
+cj ∼GP
+µ(c)
+j , k(c)
+j
+
+(47)
+18
+
+=== PAGE 19 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 12. Metrics before vs. after constrained Bayesian optimization. “Before” uses Table 1 settings (BAYESIAN-LORA, N = 4, early
+stop); “After (BO)” are results under constrained BO.
+ACC ↑
+ECE ↓
+NLL ↓
+Hyperparams (BO)
+Dataset
+Before
+After (BO)
+Before
+After (BO)
+Before
+After (BO)
+LR (BO)
+WD (BO)
+WinoGrande-S
+70.90
+72.94
+4.90
+2.74
+0.79
+0.55
+9.792 × 10−5
+9.339 × 10−2
+ARC-C
+68.90
+69.60
+9.20
+6.10
+0.77
+0.86
+4.955 × 10−5
+2.056 × 10−1
+ARC-E
+85.90
+88.38
+5.30
+4.97
+0.38
+0.40
+5.456 × 10−4
+2.707 × 10−2
+WinoGrande-M
+74.30
+76.34
+3.00
+7.92
+0.62
+0.53
+4.280 × 10−4
+1.000 × 10−2
+OBQA
+81.60
+82.80
+5.70
+5.84
+0.49
+0.54
+2.135 × 10−4
+2.025 × 10−1
+BoolQ
+86.10
+86.41
+2.10
+3.10
+0.29
+0.28
+5.421 × 10−4
+3.582 × 10−1
+(a) ACC vs NLL
+(b) ACC vs ECE
+X (ACC)
+X (ACC)
+Y (ECE)
+Y (ECE)
+Figure 4. Pareto analysis on the ARC-Easy dataset (ACC vs. NLL and ACC vs. ECE). Each point denotes a hyperparameter pair (lr, wd).
+Gray regions show dominated solutions, and the cross marks the “Best choice” near the Pareto front.
+Given data D and a candidate batch X = {x(q)}Q
+q=1,
+fm(X) | D ∼N
+µm|n(X), Σm|n(X)
+
+,
+(48)
+µm|n(X) = µm(X) + Km(X, X1:n)
+×
+Km + σ2
+mI
+−1ym −µm(X1:n)
+
+(49)
+Σm|n(X) = Km(X, X) −Km(X, X1:n)
+×
+Km + σ2
+mI
+−1Km(X1:n, X)
+(50)
+and analogously for constraints.
+With independent constraints,
+PoF(X) ≈
+Q
+Y
+q=1
+J
+Y
+j=1
+Φ
+
+
+−µ(c)
+j|n(x(q))
+q
+Σ(c)
+j|n(x(q), x(q))
+
+
+(51)
+where Φ is the standard normal CDF.
+q-NEHVI acquisition (constrained).
+Let r be the refer-
+ence point and HV(·; r) the dominated hypervolume. Define
+αq-NEHVI(X) = E
+hHV( ˜P ∪F(X); r) −HV( ˜P; r)
+
++
+I{C(X) ≤0}
+ D
+i
+(52)
+where ˜P is a sample of the posterior Pareto set (feasible
+and non-dominated), F(X) stacks the objective draws, and
+C(X) the constraint draws.
+With Cholesky factors Lm|n(X) of (50),
+F(t)
+m (X) = µm|n(X) + Lm|n(X)z(t)
+m ,
+z(t)
+m ∼N(0, I)
+(53)
+and similarly C(t)(X). Sampling ˜P(t) from the posterior
+19
+
+=== PAGE 20 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 13. Full Pareto candidates after constrained BO (all datasets combined).
+Dataset
+Cand.
+Acc
+NLL
+ECE (%)
+LR
+Weight Decay
+WinoGrande-M
+1
+0.7753
+0.6010
+12.29
+6.319 × 10−4
+4.635 × 10−1
+WinoGrande-M
+2
+0.7682
+0.5499
+8.34
+6.904 × 10−4
+1.000 × 10−2
+WinoGrande-M
+3
+0.7634
+0.5260
+7.92
+4.280 × 10−4
+1.000 × 10−2
+WinoGrande-M
+4
+0.7342
+0.5354
+3.71
+3.434 × 10−4
+1.152 × 10−2
+WinoGrande-S
+1
+0.7342
+0.5870
+9.90
+7.832 × 10−5
+8.091 × 10−2
+WinoGrande-S
+2
+0.7294
+0.5474
+2.74
+9.792 × 10−5
+9.339 × 10−2
+WinoGrande-S
+3
+0.7033
+0.5740
+2.42
+8.810 × 10−5
+7.783 × 10−2
+ARC-C
+1
+0.6959
+0.8616
+6.10
+4.955 × 10−5
+2.056 × 10−1
+ARC-C
+2
+0.6858
+0.8556
+9.16
+9.581 × 10−5
+5.000 × 10−1
+ARC-C
+3
+0.6014
+1.0015
+4.41
+6.081 × 10−5
+3.141 × 10−1
+ARC-E
+1
+0.8891
+0.4184
+5.89
+4.921 × 10−4
+5.000 × 10−1
+ARC-E
+2
+0.8838
+0.3996
+4.97
+5.456 × 10−4
+2.707 × 10−2
+ARC-E
+3
+0.8680
+0.4495
+4.39
+7.394 × 10−4
+5.000 × 10−1
+ARC-E
+4
+0.8556
+0.4797
+2.99
+6.319 × 10−4
+4.635 × 10−1
+OBQA
+1
+0.8380
+0.5499
+7.18
+1.180 × 10−3
+4.635 × 10−1
+OBQA
+2
+0.8280
+0.5411
+5.84
+2.135 × 10−4
+2.025 × 10−1
+BoolQ
+1
+0.8641
+0.2841
+3.10
+5.421 × 10−4
+3.582 × 10−1
+BoolQ
+2
+0.8572
+0.3025
+2.54
+4.987 × 10−4
+2.041 × 10−1
+BoolQ
+3
+0.8490
+0.3152
+1.86
+6.103 × 10−4
+5.000 × 10−1
+of historical designs, the MC estimator is
+bαq-NEHVI(X) = 1
+T
+T
+X
+t=1
+
+HV( ˜P(t)∪F(t)(X); r)
+−HV( ˜P(t); r)
+
++ I{C(t)(X) ≤0}
+(54)
+A PoF-weighted variant:
+bα(PoF)
+q-NEHVI(X) =
+"
+1
+T
+T
+X
+t=1
+
+HV
+ ˜P(t)∪F(t)(X); r
+
+−HV
+ ˜P(t); r
+
++
+#
+× PoF(X)
+(55)
+Since all objectives are minimized, the reference point must
+be dominated by every feasible observation:
+r = (r1, r2, r3),
+rm >
+max
+historical feasible fm
+(56)
+Table 14. Trainable parameters corresponding to different ranks.
+Rank
+4
+9
+16
+32
+64
+128
+Trainable Parameters
+3.4M
+4.9M
+7.0M
+12M
+22M
+43M
+H. Additional Experiments on Qwen3-14B
+To further verify that the benefits of BAYESIAN-LORA
+extend to more recent backbones, we conduct additional
+experiments on Qwen3-14B, a newer-generation dense
+14B model that is distinct from the Qwen2.5-14B-Instruct
+backbone used for the MATH experiments in Section 5.2;
+the two are different models evaluated on separate tasks.
+These Qwen3-14B experiments are reported only in this
+appendix and are not part of the main-paper results, which
+foreground Qwen2.5-14B-Instruct and Qwen3-30B-A3B-
+Instruct-2507. We evaluate on the multiple-choice classi-
+fication benchmarks ARC-Challenge (ARC-C) and Open-
+BookQA (OBQA), as well as on the mathematical reason-
+ing benchmark AIME 2024. The number of Monte Carlo
+samples is set to N = 4. The classification results are sum-
+20
+
+=== PAGE 21 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+marized in Table 15, and the AIME 2024 results in Table 16.
+On ARC-C and OBQA, BAYESIAN-LORA matches or ex-
+ceeds all LoRA-style baselines in accuracy while substan-
+tially improving calibration: ECE drops from 4.30 (LoRA)
+to 3.30 on ARC-C and from 5.04 to 3.40 on OBQA, and
+NLL improves by a similar margin. These results are con-
+sistent with the Llama-2-7B trends reported in the main
+paper and show that the structured Kronecker-factored
+posterior continues to deliver well-calibrated predictions
+when scaled to a more recent 14B-parameter backbone. A
+matched-regularization comparison against LoRA with MC-
+Dropout (Gal & Ghahramani, 2016)—which injects stochas-
+ticity without any Bayesian formulation—is provided on
+Llama-2-7B in Table 1, where BAYESIAN-LORA achieves
+consistently lower ECE and NLL across all six benchmarks;
+this isolates the calibration gain to the structured posterior
+rather than to noise injection alone.
+Overall, these additional Qwen3-14B experiments corrob-
+orate our main findings: BAYESIAN-LORA provides con-
+sistent gains in calibration and likelihood across both clas-
+sification and mathematical reasoning tasks, and the im-
+provements are not specific to the backbones used in the
+main experiments (Llama-2-7B, Qwen2.5-14B-Instruct, and
+Qwen3-30B-A3B).
+I. Comparison with Recent Bayesian LoRA
+Baselines
+To position BAYESIAN-LORA against the most recent
+uncertainty-aware LoRA methods, we compare against two
+concurrent works: C-LoRA (Rahmati et al., 2025), which
+models uncertainty through contextual low-rank adapta-
+tion, and TFB (Shi et al., 2025), a post-hoc, training-free
+Bayesianization procedure applied on top of an existing
+LoRA adapter. These approaches were published after the
+initial ICML submission deadline; we include them here for
+completeness.
+Comparison with C-LoRA on Llama-2-7B.
+C-LoRA
+uses the same backbone as our main experiments, allow-
+ing a direct comparison on all six commonsense reasoning
+benchmarks. Table 17 reports ACC, ECE, and NLL for both
+methods.
+BAYESIAN-LORA outperforms C-LoRA on accuracy
+across all 6 benchmarks (with a gain of +1.1 on ARC-C
+and a maximum gain of +4.69 on WinoGrande-S), on ECE
+in 2 of 6 benchmarks, and on NLL in 4 of 6 benchmarks.
+Comparison with TFB on Llama-3.1-8B.
+TFB uses
+Llama-3.1-8B as its backbone in the original paper, so we
+additionally ran BAYESIAN-LORA on the same backbone to
+enable a matched comparison. TFB is a post-hoc procedure
+applied on top of a BLoB-Mean checkpoint; we report the
+numbers directly from Table 1 of (Shi et al., 2025). Results
+are in Table 18.
+On Llama-3.1-8B, the two methods reach very similar
+accuracy (within 0.7 points on both datasets), with TFB
+marginally higher; however, BAYESIAN-LORA achieves
+substantially better calibration: ECE drops by roughly 50%
+on ARC-C (6.48 →3.23) and 25% on ARC-E (2.44 →
+1.83), and NLL is lower on both datasets. This is consistent
+with the conceptual difference between the two approaches:
+TFB applies a training-free Bayesian transformation after
+standard fine-tuning, whereas BAYESIAN-LORA optimizes
+the ELBO end-to-end, so calibration shapes the posterior
+throughout training rather than being added as a post-hoc
+correction.
+Summary.
+We view C-LoRA, TFB, and BAYESIAN-
+LORA as complementary contributions that approach
+uncertainty-aware LoRA from different angles—contextual
+conditioning, training-free post-hoc Bayesianization, and
+end-to-end variational inference with a GP-inspired pos-
+terior, respectively. Collectively, the comparisons in Ta-
+bles 17–18 indicate that BAYESIAN-LORA delivers com-
+petitive or higher accuracy and lower NLL on six of the eight
+benchmark comparisons; ECE is lower in four of the eight,
+with C-LoRA achieving lower ECE on ARC-C, ARC-E,
+OBQA, and BoolQ.
+J. Visual Comparison with Bayesian and
+Post-hoc PEFT Baselines
+To make the positioning of BAYESIAN-LORA relative to
+existing Bayesian and post-hoc calibration methods more
+intuitive, Figures 5 and 6 plot Accuracy against Expected
+Calibration Error for all baselines on Llama-2-7B. In both
+plots the ECE axis is reversed (low ECE on the right), so the
+upper-right corner corresponds to the ideal regime—high
+accuracy with low calibration error—and a method that
+dominates another lies strictly closer to that corner.
+Figure 5 summarizes the average performance across the
+six commonsense reasoning benchmarks (WinoGrande-
+S, WinoGrande-M, ARC-C, ARC-E, OBQA, BoolQ).
+BAYESIAN-LORA (red star) lies on the upper-right Pareto
+frontier, achieving the highest average accuracy with an
+average ECE (5.0) close to the lowest (4.8, LA). Training-
+time Bayesian baselines—BLoB (Wang et al., 2024b), MC
+Dropout (Gal & Ghahramani, 2016), checkpoint ensem-
+bles, and BBB (Blundell et al., 2015)—trade off either ac-
+curacy or calibration; post-hoc calibration methods (Tem-
+perature Scaling (Guo et al., 2017), Laplace Approxima-
+tion (Daxberger et al., 2021; Yang et al., 2024)) reduce ECE
+but do not improve accuracy: LA reaches a slightly lower av-
+erage ECE than BAYESIAN-LORA, but at 1.8 points lower
+21
+
+=== PAGE 22 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 15. Qwen3-14B on classification benchmarks N = 4. ACC (↑), ECE (↓), NLL (↓). Best results in each column are in bold.
+ARC-C
+OBQA
+Method
+ACC ↑
+ECE ↓
+NLL ↓
+ACC ↑
+ECE ↓
+NLL ↓
+LoRA
+90.70
+4.30
+0.4259
+88.80
+5.04
+0.3942
+LoRA+
+90.71
+4.12
+0.4494
+89.20
+4.43
+0.3855
+AdaLoRA
+90.61
+4.48
+0.5962
+89.80
+4.77
+0.5087
+BAYESIAN-LORA
+90.78
+3.30
+0.2681
+90.40
+3.40
+0.3137
+Table 16. Qwen3-14B on AIME 2024 (N = 4; train: AIME 1983–
+2023, test: 30 problems). We report accuracy (ACC, %) together
+with ECE and NLL of the chain-of-thought predictive distribution.
+Best results are in bold.
+Method
+ACC ↑
+ECE ↓
+NLL ↓
+Qwen3-14B base (4-shot)
+76.7
+9.07
+0.2856
+Standard LoRA
+80.0
+11.26
+0.2982
+BAYESIAN-LORA (epoch 5)
+80.0
+5.26
+0.1144
+average accuracy.
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+20.0
+ECE (%, 
+ lower is better)
+72
+73
+74
+75
+76
+77
+78
+79
+ACC (%, 
+ higher is better)
+Accuracy vs. Calibration 
+ Average across 6 Benchmarks (LLaMA-2-7B)
+MAP (LoRA)
+Dropout
+Ckpt Ens
+BBB
+Bayesian-LoRA (Ours)
+BLoB (N=10)
+LA (post-hoc)
+Temp Scaling
+LLLA (post-hoc)
+Figure 5. Accuracy (ACC, ↑) vs. Expected Calibration Error (ECE,
+↓) on Llama-2-7B, averaged across six commonsense reasoning
+benchmarks. Each marker is a method. BAYESIAN-LORA (red
+star) is Pareto-optimal, with the highest accuracy of all methods;
+among the baselines, only LA (post-hoc) attains a slightly lower
+average ECE, at a clear cost in accuracy. The ECE axis is reversed
+(low ECE on the right), so the ideal region, with high ACC and
+low ECE, is the upper-right corner.
+Figure 6 shows the same comparison restricted to the
+WinoGrande-S benchmark, which is the smallest and most
+prone to overconfidence after fine-tuning.
+BAYESIAN-
+LORA again sits in the upper-right region, while BBB col-
+lapses to near-chance accuracy (consistent with the high
+variance reported in the main paper), and post-hoc methods
+reduce ECE relative to MAP but remain both less accurate
+and less calibrated than BAYESIAN-LORA.
+0
+5
+10
+15
+20
+25
+30
+ECE (%, 
+ lower is better)
+55.0
+57.5
+60.0
+62.5
+65.0
+67.5
+70.0
+72.5
+ACC (%, 
+ higher is better)
+Accuracy vs. Calibration 
+ WG-S (LLaMA-2-7B)
+MAP (LoRA)
+Dropout
+Ckpt Ens
+BBB
+Bayesian-LoRA (Ours)
+BLoB (N=10)
+Temp Scaling
+LLLA (post-hoc) LA (post-hoc)
+Figure 6. Accuracy (ACC, ↑) vs. Expected Calibration Error (ECE,
+↓) on the WinoGrande-S (WG-S) benchmark with Llama-2-7B.
+BAYESIAN-LORA (red star) lies on the upper-right Pareto fron-
+tier, achieving both the highest accuracy and the lowest ECE.
+BBB collapses to near-chance accuracy on this small binary task,
+and post-hoc methods (Temperature Scaling, Laplace, Last-Layer
+Laplace) reduce ECE relative to MAP but remain less accurate and
+less calibrated than BAYESIAN-LORA.
+Together, these two figures provide a visual summary of the
+quantitative comparisons in Table 1 and complement the
+conceptual contrast between three families of methods: post-
+hoc methods operate on a fixed point estimate after training,
+BBB-style approaches place a mean-field Gaussian over
+every LoRA parameter, while BAYESIAN-LORA places a
+structured GP-inspired posterior over a low-dimensional
+inducing matrix and optimizes the ELBO end-to-end. The
+resulting joint position in (ACC, ECE) space reflects this
+design choice.
+22
+
+=== PAGE 23 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 17. Comparison with C-LoRA (Rahmati et al., 2025) on Llama-2-7B across six commonsense reasoning benchmarks. BAYESIAN-
+LORA uses N = 4 MC samples; C-LoRA results are reported with M = 10. Best results in each row are in bold.
+Metric
+Method
+WinoGrande-S
+ARC-C
+ARC-E
+WinoGrande-M
+OBQA
+BoolQ
+ACC ↑
+C-LoRA (M = 10)
+66.21
+67.79
+84.38
+70.48
+78.26
+84.64
+BAYESIAN-LORA (N = 4)
+70.90
+68.90
+85.90
+74.30
+81.60
+86.10
+ECE ↓
+C-LoRA (M = 10)
+6.86
+8.83
+4.27
+3.71
+4.00
+1.62
+BAYESIAN-LORA (N = 4)
+4.90
+9.20
+5.30
+3.00
+5.70
+2.10
+NLL ↓
+C-LoRA (M = 10)
+0.63
+0.88
+0.48
+0.57
+0.59
+0.35
+BAYESIAN-LORA (N = 4)
+0.79
+0.77
+0.38
+0.62
+0.49
+0.29
+Table 18. Comparison with TFB (Shi et al., 2025) on Llama-3.1-
+8B. TFB numbers are taken from Table 1 of (Shi et al., 2025). Best
+results in each row are in bold.
+Metric
+Method
+ARC-C
+ARC-E
+ACC ↑
+BLoB-Mean + TFB
+83.33 ± 0.19
+91.76 ± 0.48
+BAYESIAN-LORA
+83.01
+91.12
+ECE ↓
+BLoB-Mean + TFB
+6.48 ± 0.36
+2.44 ± 0.50
+BAYESIAN-LORA
+3.23
+1.83
+NLL ↓
+BLoB-Mean + TFB
+0.530 ± 0.04
+0.230 ± 0.02
+BAYESIAN-LORA
+0.503
+0.217
+K. Stability of BAYESIAN-LORA: Seeds,
+Adapter Placement, and Inducing-Matrix
+Shape
+To show that the reported gains of BAYESIAN-LORA are
+not driven by a particular random seed, a particular choice
+of adapter modules, or a particular shape of the inducing
+matrix, we conduct three robustness studies on ARC-Easy.
+All runs in this section use N = 4 Monte Carlo samples on
+Qwen3-14B.
+Seed stability.
+Table 19 reports ACC, ECE, and NLL
+across five random seeds {42, 123, 456, 789, 2024} with all
+other settings fixed to the default configuration (Tables 9
+and 10). The standard deviation of accuracy is 0.01 points,
+of ECE 0.06, and of NLL 0.0001, indicating that the cal-
+ibration gains over LoRA-style baselines are statistically
+meaningful and do not depend on seed choice.
+Adapter placement.
+Table 20 varies which modules re-
+ceive BAYESIAN-LORA adapters, ranging from the default
+attention slice (q, k, lm head) to LoRA-style (q, v, lm head),
+full attention (q, k, v, o, lm head), MLP-only (gate, up,
+down, lm head), and all linear layers. Accuracy stays at
+∼94.5% and ECE in [0.71, 0.93] across all five placements,
+showing that calibration gains are not specific to the default
+attention configuration used in the main experiments.
+Table 19.
+Seed stability of BAYESIAN-LORA on ARC-Easy
+(Qwen3-14B, N = 4). The last row reports mean ± standard
+deviation over five seeds.
+Seed
+ACC ↑
+ECE ↓
+NLL ↓
+42
+94.59
+0.76
+0.1347
+123
+94.57
+0.88
+0.1345
+456
+94.57
+0.88
+0.1348
+789
+94.57
+0.81
+0.1349
+2024
+94.57
+0.76
+0.1347
+mean ± std
+94.57 ± 0.01
+0.82 ± 0.06
+0.1347 ± 0.0001
+Table 20. Adapter placement ablation on ARC-Easy (Qwen3-14B,
+seed = 42, N = 4). Rows differ only in the set of target modules
+to which BAYESIAN-LORA adapters are attached.
+Placement
+Target modules
+ACC ↑
+ECE ↓
+NLL ↓
+A (default)
+q, k, lm head
+94.59
+0.76
+0.1347
+B (LoRA-style)
+q, v, lm head
+94.57
+0.74
+0.1347
+C (Attention)
+q, k, v, o, lm head
+94.57
+0.71
+0.1348
+D (MLP)
+gate, up, down, lm head
+94.49
+0.93
+0.1348
+E (All)
+all linear + lm head
+94.53
+0.74
+0.1348
+Inducing-matrix shape (r ̸= c).
+Throughout the main
+paper we set the inducing dimensions r = c to match the
+LoRA rank for a fair parameter-count comparison. To con-
+firm that this is a convenience rather than a requirement,
+Table 21 sweeps r and c independently on Qwen3-14B.
+Performance is essentially flat across symmetric, mildly
+asymmetric, and strongly asymmetric configurations, with
+ACC differing by at most 0.06 points and ECE by at most
+0.11.
+Collectively, Tables 19–21 indicate that the gains reported
+in the main paper are stable across random initialization,
+adapter placement, and inducing-matrix shape, and are not
+artifacts of a single hyperparameter configuration.
+23
+
+=== PAGE 24 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 21. Ablation over the inducing-matrix shape (r, c) on ARC-
+Easy (Qwen3-14B, seed = 42, N = 4). Performance is robust to
+the choice of r versus c and does not require r = c.
+Configuration
+r
+c
+ACC ↑
+ECE ↓
+NLL ↓
+r = c (default)
+9
+9
+94.59
+0.76
+0.1347
+r < c
+4
+9
+94.57
+0.80
+0.1347
+r > c
+9
+4
+94.57
+0.72
+0.1349
+r < c (larger)
+9
+16
+94.53
+0.82
+0.1349
+r > c (larger)
+16
+9
+94.53
+0.83
+0.1349
+L. Training Hyperparameters on the MATH
+Dataset
+For completeness, Table 22 lists the full training config-
+uration used for the MATH experiments in Section 5.2,
+covering both deterministic LoRA and BAYESIAN-LORA
+fine-tuning. BAYESIAN-LORA uses a structured Bayesian
+low-rank update with inducing rank r = c = 9 (the MATH
+LoRA baseline uses rank 8).
+24
+
+=== PAGE 25 ===
+Bayesian-LoRA: Probabilistic Low-Rank Adaptation of Large Language Models
+Table 22. Training hyperparameters for deterministic LoRA and BAYESIAN-LORA fine-tuning on the MATH dataset.
+Category
+Hyperparameter (value)
+Model & tokenizer
+Model name
+Qwen/Qwen2.5-14B-Instruct, Qwen/Qwen3-30B-A3B-Instruct-2507
+Max input length
+1024
+BF16 precision
+True
+FP16 precision
+False
+Load in 8-bit
+False
+Gradient checkpointing
+Optional (default: disabled)
+Pad token
+EOS token
+Training
+Epochs
+1
+Batch size (per device)
+1
+Gradient accumulation steps
+1
+Learning rate
+1 × 10−5
+Warmup steps
+100
+Optimizer
+AdamW (PyTorch)
+Max grad norm
+1.0
+Logging steps
+50
+Save strategy
+Per epoch
+Save total limit
+4
+Dataset & prompt
+Dataset
+DigitalLearningGmbH/MATH-lighteval
+Split
+train
+Prompt type
+qwen25-math-cot
+Apply chat template
+True
+Max tokens per call
+1534
+Deterministic LoRA
+LoRA rank r
+8
+LoRA α
+16
+LoRA dropout
+0.05
+Target modules
+q proj, v proj
+Bias
+none
+Task type
+Causal LM
+BAYESIAN-LORA
+BAYESIAN-LORA layer
+BayesianLoRALayer
+Bayesian rank (rbayes)
+9
+Linear layer override
+nn.Linear →BayesianLoRALayer
+Posterior treatment
+Variational / structured low-rank
+Uncertainty sampling
+Enabled (Bayesian forward samples)
+Merge for inference
+Supported via merge and unload
+Evaluation
+Temperature
+0
+Top-p
+1.0
+Number of samples
+1
+vLLM eval
+Optional
+Eval batch size
+1
+25
