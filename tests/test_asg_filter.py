@@ -1,6 +1,8 @@
 """Unit tests for final locked M2_asg_nis_dz and B8_nis_iae_simple filters."""
 import numpy as np
-from src.asg_filter import compute_nis, m2_asg_nis_dz_step, b8_nis_iae_simple_step
+from src.filters.asg_filter import b8_nis_iae_simple_step, m2_asg_nis_dz_step
+from src.utils.metrics import compute_nis, mean_euclidean_error
+from src.utils.paths import load_config
 
 
 def test_clean_deadzone_exact_bayes():
@@ -103,3 +105,13 @@ def test_d8_wolf_pred_vs_minr_under_uniform_shift():
     alpha_minr = np.clip(1.0 / (1.0 + r_fast / 4.0), 0.05, 1.0)
     alpha_pred = np.clip(1.0 / (1.0 + z2 / 4.0), 0.05, 1.0)
     assert alpha_pred < alpha_minr  # predictive NIS captures full surprise without min-particle optimism
+
+
+def test_config_and_mean_euclidean_error():
+    cfg = load_config()
+    m = cfg["method"]
+    assert m["name"] == "M2_asg_nis_dz"
+    assert m["tau_fast"] == 3.0 and m["tau_slow"] == 1.8
+    est = np.array([[0.0, 0.0], [3.0, 4.0]])
+    true = np.array([[0.0, 0.0], [0.0, 0.0]])
+    assert np.isclose(mean_euclidean_error(est, true), 2.5)

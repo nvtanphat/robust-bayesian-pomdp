@@ -1,0 +1,623 @@
+{
+  "Bissiri2016": {
+    "source": "openalex",
+    "doi": "10.1111/rssb.12158",
+    "title": "A General Framework for Updating Belief Distributions",
+    "authors": [
+      "Pier Giovanni Bissiri",
+      "Chris C. Holmes",
+      "Stephen Graham Walker"
+    ],
+    "year": 2016,
+    "venue": "Journal of the Royal Statistical Society Series B (Statistical Methodology)"
+  },
+  "Grunwald2017": {
+    "source": "openalex",
+    "doi": "10.1214/17-BA1085",
+    "title": "Inconsistency of Bayesian Inference for Misspecified Linear Models, and a Proposal for Repairing It",
+    "authors": [
+      "Peter Grünwald",
+      "Thijs van Ommen"
+    ],
+    "year": 2017,
+    "venue": "Bayesian Analysis"
+  },
+  "Holmes2017": {
+    "source": "openalex",
+    "doi": "10.1093/biomet/asx010",
+    "title": "OUP accepted manuscript",
+    "authors": [
+      "Holmes, C",
+      "Walker, S"
+    ],
+    "year": 2017,
+    "venue": "Biometrika"
+  },
+  "Jewson2018": {
+    "source": "openalex",
+    "doi": "10.3390/e20060442",
+    "title": "Principles of Bayesian Inference Using General Divergence Criteria",
+    "authors": [
+      "Jack Jewson",
+      "Jim Q. Smith",
+      "Chris C. Holmes"
+    ],
+    "year": 2018,
+    "venue": "Entropy"
+  },
+  "Lyddon2019": {
+    "source": "openalex",
+    "doi": "10.1093/biomet/asz006",
+    "title": "General Bayesian updating and the loss-likelihood bootstrap",
+    "authors": [
+      "Simon Lyddon",
+      "Chris C. Holmes",
+      "Stephen Graham Walker"
+    ],
+    "year": 2019,
+    "venue": "Biometrika"
+  },
+  "Syring2019": {
+    "source": "openalex",
+    "doi": "10.1093/biomet/asy054",
+    "title": "Calibrating general posterior credible regions",
+    "authors": [
+      "Nicholas Syring",
+      "Ryan Martin"
+    ],
+    "year": 2018,
+    "venue": "Biometrika"
+  },
+  "Knoblauch2022": {
+    "source": "arxiv_html",
+    "arxiv_id": "1904.02063",
+    "title": "Generalized Variational Inference: Three arguments for deriving new Posteriors",
+    "authors": [
+      "Knoblauch, Jeremias",
+      "Jewson, Jack",
+      "Damoulas, Theodoros"
+    ],
+    "year": 2019
+  },
+  "Matsubara2022": {
+    "source": "openalex",
+    "doi": "10.1111/rssb.12500",
+    "title": "Robust Generalised Bayesian Inference for Intractable Likelihoods",
+    "authors": [
+      "Takuo Matsubara",
+      "Jeremias Knoblauch",
+      "François‐Xavier Briol",
+      "Chris J. Oates"
+    ],
+    "year": 2022,
+    "venue": "Journal of the Royal Statistical Society Series B (Statistical Methodology)"
+  },
+  "Wu2023": {
+    "source": "crossref",
+    "title": "A Comparison of Learning Rate Selection Methods in Generalized Bayesian Inference",
+    "authors": [
+      "Pei-Shien Wu",
+      "Ryan Martin"
+    ],
+    "venue": "Bayesian Analysis",
+    "year": 2023,
+    "type": "journal-article"
+  },
+  "Basu1998": {
+    "source": "crossref",
+    "title": "Robust and efficient estimation by minimising a density power divergence",
+    "authors": [
+      "A Basu"
+    ],
+    "venue": "Biometrika",
+    "year": 1998,
+    "type": "journal-article"
+  },
+  "Boustati2020": {
+    "source": "arxiv_html",
+    "arxiv_id": "2002.09998",
+    "title": "Generalized Bayesian Filtering via Sequential Monte Carlo",
+    "authors": [
+      "Boustati, Ayman",
+      "Akyildiz, Ömer Deniz",
+      "Damoulas, Theodoros",
+      "Johansen, Adam M."
+    ],
+    "year": 2020
+  },
+  "DuranMartin2024": {
+    "source": "arxiv_html",
+    "arxiv_id": "2405.05646",
+    "title": "Outlier-robust Kalman Filtering through Generalised Bayes",
+    "authors": [
+      "Duran-Martin, Gerardo",
+      "Altamirano, Matias",
+      "Shestopaloff, Alexander Y.",
+      "Sánchez-Betancourt, Leandro",
+      "Knoblauch, Jeremias",
+      "Jones, Matt",
+      "Briol, François-Xavier",
+      "Murphy, Kevin"
+    ],
+    "year": 2024
+  },
+  "DuranMartin2025": {
+    "source": "arxiv_html",
+    "arxiv_id": "2505.07267",
+    "title": "Adaptive, Robust and Scalable Bayesian Filtering for Online Learning",
+    "authors": [
+      "Duran-Martin, Gerardo"
+    ],
+    "year": 2025
+  },
+  "Altamirano2023": {
+    "source": "arxiv_html",
+    "arxiv_id": "2302.04759",
+    "title": "Robust and Scalable Bayesian Online Changepoint Detection",
+    "authors": [
+      "Altamirano, Matias",
+      "Briol, François-Xavier",
+      "Knoblauch, Jeremias"
+    ],
+    "year": 2023
+  },
+  "DelMoral2006": {
+    "source": "openalex",
+    "doi": "10.1111/j.1467-9868.2006.00553.x",
+    "title": "Sequential Monte Carlo Samplers",
+    "authors": [
+      "Pierre Del Moral",
+      "Arnaud Doucet",
+      "Ajay Jasra"
+    ],
+    "year": 2006,
+    "venue": "Journal of the Royal Statistical Society Series B (Statistical Methodology)"
+  },
+  "DelMoral2012": {
+    "source": "crossref",
+    "title": "On adaptive resampling strategies for sequential Monte Carlo methods",
+    "authors": [
+      "Pierre Del Moral",
+      "Arnaud Doucet",
+      "Ajay Jasra"
+    ],
+    "venue": "Bernoulli",
+    "year": 2012,
+    "type": "journal-article"
+  },
+  "Chopin2002": {
+    "source": "crossref",
+    "title": "A sequential particle filter method for static models",
+    "authors": [
+      "N. Chopin"
+    ],
+    "venue": "Biometrika",
+    "year": 2002,
+    "type": "journal-article"
+  },
+  "Doucet2000": {
+    "source": "crossref",
+    "title": "On sequential Monte Carlo sampling methods for Bayesian filtering",
+    "authors": [
+      "Arnaud Doucet",
+      "Simon Godsill",
+      "Christophe Andrieu"
+    ],
+    "venue": "Statistics and Computing",
+    "year": 2000,
+    "type": "journal-article"
+  },
+  "Gordon1993": {
+    "source": "crossref",
+    "title": "Novel approach to nonlinear/non-Gaussian Bayesian state estimation",
+    "authors": [
+      "N.J. Gordon",
+      "D.J. Salmond",
+      "A.F.M. Smith"
+    ],
+    "venue": "IEE Proceedings F Radar and Signal Processing",
+    "year": 1993,
+    "type": "journal-article"
+  },
+  "Mehra1970": {
+    "source": "crossref",
+    "title": "On the identification of variances and adaptive Kalman filtering",
+    "authors": [
+      "R. Mehra"
+    ],
+    "venue": "IEEE Transactions on Automatic Control",
+    "year": 1970,
+    "type": "journal-article"
+  },
+  "Mehra1972": {
+    "source": "openalex",
+    "doi": "10.1109/TAC.1972.1100100",
+    "title": "Approaches to adaptive filtering",
+    "authors": [
+      "R.К. Mehra"
+    ],
+    "year": 1972,
+    "venue": "IEEE Transactions on Automatic Control"
+  },
+  "Sage1969": {
+    "source": "openalex",
+    "doi": "10.1109/TAC.1969.1099324",
+    "title": "A more direct proof of the minimum variance property of the linear weighted least-squares estimator",
+    "authors": [
+      "Bowen Fang"
+    ],
+    "year": 1969,
+    "venue": "IEEE Transactions on Automatic Control"
+  },
+  "Mohamed1999": {
+    "source": "crossref",
+    "title": "Adaptive Kalman Filtering for INS/GPS",
+    "authors": [
+      "A. H. Mohamed",
+      "K. P. Schwarz"
+    ],
+    "venue": "Journal of Geodesy",
+    "year": 1999,
+    "type": "journal-article"
+  },
+  "Akhlaghi2017": {
+    "source": "crossref",
+    "title": "Adaptive adjustment of noise covariance in Kalman filter for dynamic state estimation",
+    "authors": [
+      "Shahrokh Akhlaghi",
+      "Ning Zhou",
+      "Zhenyu Huang"
+    ],
+    "venue": "2017 IEEE Power &amp; Energy Society General Meeting",
+    "year": 2017,
+    "type": "proceedings-article"
+  },
+  "Sarkka2009": {
+    "source": "crossref",
+    "title": "Recursive Noise Adaptive Kalman Filtering by Variational Bayesian Approximations",
+    "authors": [
+      "S. Sarkka",
+      "A. Nummenmaa"
+    ],
+    "venue": "IEEE Transactions on Automatic Control",
+    "year": 2009,
+    "type": "journal-article"
+  },
+  "Huang2017": {
+    "source": "crossref",
+    "title": "A Novel Adaptive Kalman Filter With Inaccurate Process and Measurement Noise Covariance Matrices",
+    "authors": [
+      "Yulong Huang",
+      "Yonggang Zhang",
+      "Zhemin Wu",
+      "Ning Li",
+      "Jonathon Chambers"
+    ],
+    "venue": "IEEE Transactions on Automatic Control",
+    "year": 2018,
+    "type": "journal-article"
+  },
+  "Agamennoni2012": {
+    "source": "crossref",
+    "title": "Approximate Inference in State-Space Models With Heavy-Tailed Noise",
+    "authors": [
+      "Gabriel Agamennoni",
+      "Juan I. Nieto",
+      "Eduardo M. Nebot"
+    ],
+    "venue": "IEEE Transactions on Signal Processing",
+    "year": 2012,
+    "type": "journal-article"
+  },
+  "Ting2007": {
+    "source": "openalex",
+    "doi": "10.1109/IROS.2007.4399158",
+    "title": "A Kalman filter for robust outlier detection",
+    "authors": [
+      "Jo-Anne Ting",
+      "Evangelos A. Theodorou",
+      "Stefan Schaal"
+    ],
+    "year": 2007,
+    "venue": "IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)"
+  },
+  "Gandhi2010": {
+    "source": "crossref",
+    "title": "Robust Kalman Filter Based on a Generalized Maximum-Likelihood-Type Estimator",
+    "authors": [
+      "Mital A. Gandhi",
+      "Lamine Mili"
+    ],
+    "venue": "IEEE Transactions on Signal Processing",
+    "year": 2010,
+    "type": "journal-article"
+  },
+  "Piche2012": {
+    "source": "crossref",
+    "title": "Recursive outlier-robust filtering and smoothing for nonlinear systems using the multivariate student-t distribution",
+    "authors": [
+      "Robert Piche",
+      "Simo Sarkka",
+      "Jouni Hartikainen"
+    ],
+    "venue": "2012 IEEE International Workshop on Machine Learning for Signal Processing",
+    "year": 2012,
+    "type": "proceedings-article"
+  },
+  "Roth2017": {
+    "source": "arxiv_html",
+    "arxiv_id": "1703.02428",
+    "title": "Robust Bayesian Filtering and Smoothing Using Student's t Distribution",
+    "authors": [
+      "Roth, Michael",
+      "Ardeshiri, Tohid",
+      "Özkan, Emre",
+      "Gustafsson, Fredrik"
+    ],
+    "year": 2017
+  },
+  "Abdulsamad2025": {
+    "source": "arxiv_html",
+    "arxiv_id": "2505.16732",
+    "title": "Sequential Monte Carlo for Policy Optimization in Continuous POMDPs",
+    "authors": [
+      "Abdulsamad, Hany",
+      "Iqbal, Sahel",
+      "Särkkä, Simo"
+    ],
+    "year": 2025
+  },
+  "Tan2026": {
+    "source": "arxiv_html",
+    "arxiv_id": "2610.27575",
+    "title": "From POMDP Theory to Deep RL with Particle Filters",
+    "authors": [
+      "Tan, Kevin",
+      "Xu, Ziping"
+    ],
+    "year": 2026
+  },
+  "Igl2018": {
+    "source": "arxiv_html",
+    "arxiv_id": "1806.02426",
+    "title": "Deep Variational Reinforcement Learning for POMDPs",
+    "authors": [
+      "Igl, Maximilian",
+      "Zintgraf, Luisa",
+      "Le, Tuan Anh",
+      "Wood, Frank",
+      "Whiteson, Shimon"
+    ],
+    "year": 2018
+  },
+  "Lee2020": {
+    "source": "arxiv_html",
+    "arxiv_id": "1907.00953",
+    "title": "Stochastic Latent Actor-Critic: Deep Reinforcement Learning with a Latent Variable Model",
+    "authors": [
+      "Lee, Alex X.",
+      "Nagabandi, Anusha",
+      "Abbeel, Pieter",
+      "Levine, Sergey"
+    ],
+    "year": 2019
+  },
+  "Wang2020": {
+    "source": "arxiv_html",
+    "arxiv_id": "1909.13003",
+    "title": "DualSMC: Tunneling Differentiable Filtering and Planning under Continuous POMDPs",
+    "authors": [
+      "Wang, Yunbo",
+      "Liu, Bo",
+      "Wu, Jiajun",
+      "Zhu, Yuke",
+      "Du, Simon S.",
+      "Fei-Fei, Li",
+      "Tenenbaum, Joshua B."
+    ],
+    "year": 2019
+  },
+  "Karkus2018": {
+    "source": "arxiv_html",
+    "arxiv_id": "1805.08975",
+    "title": "Particle Filter Networks with Application to Visual Localization",
+    "authors": [
+      "Karkus, Peter",
+      "Hsu, David",
+      "Lee, Wee Sun"
+    ],
+    "year": 2018
+  },
+  "Karkus2017": {
+    "source": "arxiv_html",
+    "arxiv_id": "1703.06692",
+    "title": "QMDP-Net: Deep Learning for Planning under Partial Observability",
+    "authors": [
+      "Karkus, Peter",
+      "Hsu, David",
+      "Lee, Wee Sun"
+    ],
+    "year": 2017
+  },
+  "Jonschkowski2018": {
+    "source": "arxiv_html",
+    "arxiv_id": "1805.11122",
+    "title": "Differentiable Particle Filters: End-to-End Learning with Algorithmic Priors",
+    "authors": [
+      "Jonschkowski, Rico",
+      "Rastogi, Divyam",
+      "Brock, Oliver"
+    ],
+    "year": 2018
+  },
+  "Platt2010": {
+    "source": "openalex",
+    "doi": "10.15607/RSS.2010.VI.037",
+    "title": "Belief space planning assuming maximum likelihood observations",
+    "authors": [
+      "R. Platt",
+      "Russ Tedrake",
+      "Leslie Pack Kaelbling",
+      "Tomás Lozano‐Pérez"
+    ],
+    "year": 2010,
+    "venue": "Robotics: Science and Systems"
+  },
+  "Silver2010": {
+    "source": "non_doi_id",
+    "identifier": "NeurIPS:2010:POMCP"
+  },
+  "Somani2013": {
+    "source": "crossref",
+    "title": "DESPOT: Online POMDP Planning with Regularization",
+    "authors": [
+      "Nan Ye",
+      "Adhiraj Somani",
+      "David Hsu",
+      "Wee Sun Lee"
+    ],
+    "venue": "Journal of Artificial Intelligence Research",
+    "year": 2017,
+    "type": "journal-article"
+  },
+  "Sunberg2018": {
+    "source": "crossref",
+    "title": "Online Algorithms for POMDPs with Continuous State, Action, and Observation Spaces",
+    "authors": [
+      "Zachary Sunberg",
+      "Mykel Kochenderfer"
+    ],
+    "venue": "Proceedings of the International Conference on Automated Planning and Scheduling",
+    "year": 2018,
+    "type": "journal-article"
+  },
+  "Kaelbling1998": {
+    "source": "crossref",
+    "title": "Planning and acting in partially observable stochastic domains",
+    "authors": [
+      "Leslie Pack Kaelbling",
+      "Michael L. Littman",
+      "Anthony R. Cassandra"
+    ],
+    "venue": "Artificial Intelligence",
+    "year": 1998,
+    "type": "journal-article"
+  },
+  "Osogami2015": {
+    "source": "non_doi_id",
+    "identifier": "PMLR:v37:osogami15"
+  },
+  "Saghafian2018": {
+    "source": "crossref",
+    "title": "Ambiguous partially observable Markov decision processes: Structural results and applications",
+    "authors": [
+      "Soroush Saghafian"
+    ],
+    "venue": "Journal of Economic Theory",
+    "year": 2018,
+    "type": "journal-article"
+  },
+  "2013_MAPF": {
+    "source": "crossref",
+    "title": "Marginalized adaptive particle filtering for nonlinear models with unknown time-varying noise parameters",
+    "authors": [
+      "Emre Özkan",
+      "Václav Šmídl",
+      "Saikat Saha",
+      "Christian Lundquist",
+      "Fredrik Gustafsson"
+    ],
+    "venue": "Automatica",
+    "year": 2013,
+    "type": "journal-article"
+  },
+  "2021_RPF": {
+    "source": "crossref",
+    "title": "Robust particle filtering with enhanced outlier resilience and real-time disturbance compensation",
+    "authors": [
+      "Wenshuo Li",
+      "Bo Tian",
+      "Xin Liu",
+      "Lei Guo"
+    ],
+    "venue": "Journal of the Franklin Institute",
+    "year": 2021,
+    "type": "journal-article"
+  },
+  "2024_VBGM": {
+    "source": "crossref",
+    "title": "Variational Bayesian and generalized maximum-likelihood based adaptive robust nonlinear filtering framework",
+    "authors": [
+      "Baojian Yang",
+      "Huaiguang Wang",
+      "Zhiyong Shi"
+    ],
+    "venue": "Signal Processing",
+    "year": 2024,
+    "type": "journal-article"
+  },
+  "2024_PT7": {
+    "source": "crossref",
+    "title": "An adaptive outlier-robust Kalman filter based on sliding window and Pearson type VII distribution modeling",
+    "authors": [
+      "Ke Wang",
+      "Panlong Wu",
+      "Xingxiu Li",
+      "Shan He",
+      "Jimin Li"
+    ],
+    "venue": "Signal Processing",
+    "year": 2024,
+    "type": "journal-article"
+  },
+  "2024_RAFS": {
+    "source": "crossref",
+    "title": "Robust Adaptive Filters and Smoothers for Linear Systems With Heavy-Tailed Multiplicative/Additive Noises",
+    "authors": [
+      "Xingkai Yu",
+      "Zhi Qu",
+      "Gumin Jin"
+    ],
+    "venue": "IEEE Transactions on Aerospace and Electronic Systems",
+    "year": 2024,
+    "type": "journal-article"
+  },
+  "2026_STVIARKF": {
+    "source": "crossref",
+    "title": "Strong tracking-based variational innovation adaptive robust Kalman filter with inaccurate noise covariances",
+    "authors": [
+      "Shuanghu Qiao",
+      "Yunsheng Fan",
+      "Guofeng Wang",
+      "Huafeng Xing"
+    ],
+    "venue": "Digital Signal Processing",
+    "year": 2026,
+    "type": "journal-article"
+  },
+  "2026_VBISPF": {
+    "source": "crossref",
+    "title": "Variational Bayesian importance-sampling particle filter",
+    "authors": [
+      "Xinyu Zhang",
+      "Xiaoqian Zou",
+      "Mengjiao Ren",
+      "Wenling Li",
+      "Xinghua Liu",
+      "Junli Liang"
+    ],
+    "venue": "Digital Signal Processing",
+    "year": 2026,
+    "type": "journal-article"
+  },
+  "Kalif2026": {
+    "source": "arxiv_html",
+    "arxiv_id": "2612.05173",
+    "title": "Online Planning for Continuous Robust POMDPs with Formal Guarantees",
+    "authors": [
+      "Kalif, Elad Caduri",
+      "Indelman, Vadim"
+    ],
+    "year": 2026
+  }
+}

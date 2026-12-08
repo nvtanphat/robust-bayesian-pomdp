@@ -1,0 +1,2805 @@
+=== PAGE 1 ===
+Generalised Bayesian Filtering via Sequential Monte
+Carlo
+Ayman Boustati∗
+University of Warwick
+a.boustati@warwick.ac.uk
+Ömer Deniz Akyildiz∗
+The Alan Turing Institute
+University of Warwick
+omer.akyildiz@warwick.ac.uk
+Theodoros Damoulas
+The Alan Turing Institute
+University of Warwick
+t.damoulas@warwick.ac.uk
+Adam M. Johansen
+University of Warwick
+The Alan Turing Institute
+a.m.johansen@warwick.ac.uk
+Abstract
+We introduce a framework for inference in general state-space hidden Markov
+models (HMMs) under likelihood misspeciﬁcation. In particular, we leverage
+the loss-theoretic perspective of Generalized Bayesian Inference (GBI) to deﬁne
+generalised ﬁltering recursions in HMMs, that can tackle the problem of inference
+under model misspeciﬁcation. In doing so, we arrive at principled procedures for
+robust inference against observation contamination by utilising the β-divergence.
+Operationalising the proposed framework is made possible via sequential Monte
+Carlo methods (SMC), where most standard particle methods, and their associated
+convergence results, are readily adapted to the new setting. We apply our approach
+to object tracking and Gaussian process regression problems, and observe improved
+performance over both standard ﬁltering algorithms and other robust ﬁlters.
+1
+Introduction
+Estimating the hidden states in dynamical systems is a long-standing problem in many ﬁelds of sci-
+ence and engineering. This can be formulated as an inference problem of a general state-space hidden
+Markov model (HMM) deﬁned via two processes, the hidden process (xt)t≥0, and the observation pro-
+cess (yt)t≥1. More precisely, we consider the general state-space hidden Markov models of the form
+x0 ∼π0(x0),
+(1)
+xt|xt−1 ∼ft(xt|xt−1), (2)
+yt|xt ∼gt(yt|xt),
+(3)
+where xt ∈X for t ≥0, yt ∈Y for t ≥1, ft is a Markov kernel on X and gt : Y × X →R+ is the
+likelihood function. We assume X ⊆Rdx and Y ⊆Rdy for convenience; however, the extension to
+general Polish spaces follows directly. The key inference problem in this model class is estimating
+is the ﬁltering distributions, i.e. the posterior distributions of the hidden states (xt)t≥0 given the
+observations y1:t denoted as (πt(xt|y1:t))t≥1 — commonly known as Bayesian ﬁltering [1, 2].
+Under assumptions of linearity and Gaussianity, the inference problem for the hidden states of HMMs
+can be solved analytically via the Kalman ﬁlter [3]. However, inference for general HMMs of the form
+(1)–(3) with nonlinear, non-Gaussian transitions and likelihoods lacked a general, principled solution
+until the arrival of the particle ﬁltering schemes [4]. Particle ﬁlters (PFs) have become ubiquitous for
+∗Equal contribution.
+34th Conference on Neural Information Processing Systems (NeurIPS 2020), Vancouver, Canada.
+arXiv:2002.09998v2  [stat.ME]  21 Oct 2020
+
+=== PAGE 2 ===
+Bayesian ﬁltering in the general setting. In short, the PFs retain a weighted collection of Monte Carlo
+samples representing the ﬁltering distribution πt(xt|y1:t) and recursively approximate the sequence
+of distributions (πt)t≥0 using a particle mutation-selection scheme [5].
+While PFs (and other inference schemes for HMMs) implicitly assume that the assumed model
+is well-speciﬁed, it is important to consider whether the proposed model class includes the true
+data-generating mechanism (DGM). In particular, for general state-space HMMs, misspeciﬁcation
+can occur if the true dynamics of the hidden process signiﬁcantly differ from the assumed model
+ft, or if the true observation model is markedly different from the assumed likelihood model gt, e.g.
+corruption by heavy tailed noise. The latter case is of widespread interest within the ﬁeld of robust
+statistics [6] and has recently attracted signiﬁcant interest in the machine learning community [7]. It
+is the setting that this paper seeks to address.
+When the true DGM cannot be modelled, one principled approach to address misspeciﬁcation is
+Generalized Bayesian Inference (GBI) [8]. This approach views classical Bayesian inference as
+a loss minimisation procedure in the space of probability measures, a view ﬁrst developed by [9].
+In particular, the standard Bayesian update can be derived from this view, where a loss function
+is constructed using the Kullback-Leibler (KL) divergence from the empirical distribution of the
+observations to the assumed likelihood [8]. The KL divergence is sensitive to outliers [10], hence
+the overall inference procedure is not robust to observations that are incompatible with the assumed
+model. A principled remedy is to replace the KL divergence with alternative discrepancy, such as the
+β-divergence, which makes the overall procedure more robust [11] while retaining interpretability.
+Previous work on robust particle ﬁlters have been done for handling outliers, sensor failures and
+misspeciﬁcation of the transition model [12, 13, 14, 15, 16, 17, 18, 19]. However, these approaches
+are either based on problem-speciﬁc heuristic outlier detection schemes, or make strong assumptions
+about the DGM in order to justify the use of heavy-tailed distributions [15]. This requires knowledge
+of the contamination mechanism that is implicitly embedded in the likelihood. Thus, this work
+considers the challenging M-open settings: we do not assume access to a family of models which
+includes the true generative model. This is qualitatively different from classical parameter estimation
+approaches [20]; consequently, model selection schemes cannot generally be used to correct for mis-
+speciﬁcation (note the additional complications associated with parameter estimation in misspeciﬁed
+scenarios, see, e.g. [21]: not only does estimating parameters not address misspeciﬁcation, but even
+the interpretation of estimated parameters is difﬁcult). Furthermore, this case is not addressed by
+sequential Monte Carlo (SMC) algorithms under model uncertainty (see, e.g., [22]) where the true
+model is assumed to be available among many candidate models. For instance in [22], information
+from many candidate models is fused according to their predictive performance, which is a pragmatic
+solution with good empirical performance when a good suite of candidates is available. In contrast,
+we assume that we do not have any access at all to the true underlying generating mechanism.
+In this work we propose a principled approach to robust ﬁltering that does not impose additional
+modelling assumptions. We adapt the GBI approach of [8] to the Bayesian ﬁltering setting and develop
+sequential Monte Carlo methods for inference. We illustrate the performance of this approach, using
+the β-divergence, to mitigate the effect of outliers. We show that this approach signiﬁcantly improves
+the PF performance in settings with contaminated data, while retaining a general and principled
+approach to inference. We provide empirical results that demonstrate improvement over Kalman and
+particle ﬁlters for both linear and non-linear HMMs. We further provide comparisons with various
+robust schemes against heavy-tailed noise, including t-based likelihoods [15] or auxiliary particle
+ﬁlters (APFs) [12]. Finally, exploiting the state-space representations of Gaussian processes (GPs)
+[23], we demonstrate our framework on London air pollution data using robust GP regression which
+has linear time-complexity in the number of observations.
+Notation. We denote the space of bounded, Borel measurable functions on X as B(X). We denote the
+Dirac measure located at y as δy(dx) and note that f(y) =
+R
+f(x)δy(dx) for f ∈B(X). We denote
+the Borel subsets of X as B(X) and the set of probability measures on (X, B(X)) as P(X). For a
+probability measure µ ∈P(X) and ϕ ∈B(X), we write µ(ϕ) :=
+R
+ϕ(x)µ(dx). Given a probability
+measure µ, we abuse the notation denoting its density with respect to the Lebesgue measure as µ(x).
+2
+
+=== PAGE 3 ===
+2
+Background
+2.1
+Generalized Bayesian Inference (GBI)
+Bayesian inference implicitly assumes that the generative model is well-speciﬁed, in particular, the
+observations are generated from the assumed likelihood model. When this assumption is not expected
+to hold in real-world scenarios, one may wish to take into account the discrepancy between the true
+DGM and the assumed likelihood. GBI [8] is an approach to deal with such cases. Here, we present
+the main idea of GBI and refer the reader to the appendix for a more detailed description and to the
+original reference for a full-treatment.
+For the simple Bayesian updating setup, consider a prior π0 and the assumed likelihood function
+g(y|x). The posterior π(x|y) =: π(x) is given by Bayes rule π(x) = π0(x) g(y|x)
+Z
+, where Z :=
+R
+g(y|x)π0(x)dx. [9] and [8] showed that this update can be seen as a special case of a more general
+update rule, which can be described as a solution of an optimisation problem in the space of measures.
+This leads to a more general belief updating rule given by
+π(x) = π0(x)G(y|x)
+Z
+,
+(4)
+with G(y|x) := exp(−ℓ(x, y)) where ℓ(x, y) is a loss function connecting the observations to the
+model parameters. Specifying ℓ(x, y) as the cross-entropy (from the KL-divergence) of the assumed
+likelihood relative to the empirical distribution of the data recovers the standard Bayes update.
+As noted before, the standard Bayes update is not robust to outliers due to the properties of KL
+divergence [10]. Hence, substituting the cross-entropy with a more robust loss such as the β-cross-
+entropy [7], based on the β-divergence, can make the inference more robust. Speciﬁcally, in this
+setting the generalised Bayes update for the likelihood g(y|x) is written as π(x) = π0(x) Gβ(y|x)
+Zβ
+,
+where
+Gβ(y|x) = exp
+ 1
+β g(y|x)β −
+1
+β + 1
+Z
+g(y′|x)β+1dy′
+
+.
+(5)
+One can consider Gβ(y|x) as a generalised likelihood, resulting from the use of a different loss
+function compared to the standard Bayes procedure. Here β is a hyperparameter that needs to
+be selected depending on the degree of misspeciﬁcation. More precisely, it is a parameter of a
+speciﬁed loss function: a subjective (generalised) Bayesian choice characterising conﬁdence in model
+correctness. In general β ∈(0, 1) and limβ→0 Gβ(y|x) = g(y|x). Thus, intuitively, small β values
+are suitable for mild model misspeciﬁcation and large β values are suitable when the assumed model
+is expected to signiﬁcantly deviate from the true model. In the experimental section, we devote some
+attention to the selection of β and sensitivity analysis.
+Generalised Bayesian updating is more robust against outliers if a suitable divergence is chosen
+[24, 25, 10]. We note that GBI is conceptually different from approximate Bayesian methods with
+alternative divergences such as [26, 27, 28, 29]. While these methods target approximate posteriors
+that minimise some discrepancy from the true posterior and are not necessarily robust, GBI methods
+change the inference target from the standard Bayesian posterior (obtained by setting ℓ(x, y) to the
+KL divergence) to a different target distribution with more desirable properties such as robustness
+to outliers. We also remark that the qualitative behaviour of this robustness is different than simply
+inﬂating the variance of the likelihood (see Appendix B for more discussion from the perspective of
+inﬂuence functions). Later, we demonstrate how the GBI approach can be used to construct robust
+PF procedures.
+2.2
+Sequential Monte Carlo for HMMs
+Let x1:T be a hidden process with xt ∈X and y1:T an observation process with yt ∈Y. Our goal is
+to conduct inference in HMMs of the form (1)–(3) where π0(·) is a prior probability distribution on
+the initial state x0, ft(x|x′) is a Markov transition kernel on X and gt(yt|xt) is the likelihood for
+observation yt. The observation sequence y1:T is assumed to be ﬁxed but otherwise arbitrary.
+The typical interest in probabilistic models is the estimation of expectations of general test functions
+with respect to the posterior distribution, in this case, of the hidden process πt(xt|y1:t) and the
+3
+
+=== PAGE 4 ===
+associated joint distributions pt(x0:t|y1:t). More precisely, given a bounded test function ϕ ∈B(X),
+we are interested in estimating integrals of the form
+πt(ϕ) =
+Z
+ϕ(xt)πt(xt|y1:t).
+(6)
+Kalman ﬁltering [3, 1] can be used to obtain closed form expressions for (πt, pt)t≥0 if ft and gt are
+linear-Gaussian. However, for non-linear or non-Gaussian cases, the target distributions are almost
+always intractable, requiring an alternative approach, such as SMC methods [5, 30]. Known as Particle
+Filters (PFs) when employed in the HMM setting, SMC methods combine importance sampling and
+resampling algorithms tailored to approximate the solution of the ﬁltering and smoothing problems.
+In a typical iteration, a PF method proceeds as follows: given a collection of samples {x(i)
+t−1}N
+i=1
+representing the posterior πt−1(xt−1|y1:t−1), it ﬁrst samples from a (possibly observation dependent)
+proposal ¯x(i)
+t
+∼qt(xt|x(i)
+1:t−1, y1:t). It then computes weights for each sample (particle) ¯x(i)
+t−1 in
+the collection for a given observation yt, evaluating its ﬁtness with respect to the likelihood gt as
+w(i)
+t
+∝gt(yt|¯x(i)
+t )
+ft(¯x(i)
+t
+|x(i)
+t−1)
+qt(¯x(i)
+t
+|x(i)
+1:t−1,yt), where PN
+i=1 w(i)
+t
+= 1. Finally, an optional resampling step 2
+is used to prevent degeneracy, leading to x(i)
+t
+∼PN
+i=1 w(i)
+t δ¯x(i)
+t (dxt). One can then construct the
+empirical measure πN
+t (dxt|y1:t) = 1
+N
+PN
+i=1 δx(i)
+t (dxt), and the estimate of πt(ϕ) in (6) is given by
+πN
+t (ϕ) = 1
+N
+N
+X
+i=1
+ϕ(x(i)
+t ).
+(7)
+If the proposal is chosen as the transition density, i.e., qt(xt|x(i)
+1:t−1, yt) = ft(xt|x(i)
+t−1), we obtain
+the bootstrap particle ﬁlter (BPF) [4]. This corresponds to the simple procedure of sampling ¯x(i)
+t
+from ft(xt|x(i)
+t−1), and setting its weight w(i)
+t
+∝gt(yt|¯x(i)
+t ).
+3
+Generalised Bayesian ﬁltering
+3.1
+A simple generalised particle ﬁlter
+As explained in Section 2.1, given a standard probability model comprised of the prior π0(x) and a
+likelihood g(y|x), the general Bayes update deﬁnes an alternative, generalised likelihood G(y|x).
+The sequence of generalised likelihoods, denoted as Gt(yt|xt) for t ≥1, in an HMM yields a joint
+generalised posterior density which factorises as
+pt(x0:t|y1:t) ∝π0(x0)
+tY
+k=1
+fk(xk|xk−1)Gk(yk|xk),
+(8)
+where Gt(yt|xt) := exp(−ℓt(xt, yt)). Inference can be done via SMC applied to this sequence of
+twisted probabilities deﬁning a Feynman-Kac ﬂow in the terminology of [32].
+Comparing the update rule in (4) to the standard Bayes update suggests a generalisation of the particle
+ﬁlter. In particular, under the model in (1)–(3), one can perform generalised inference using (ft)t≥1
+as usual, but replacing the likelihood with (Gt)t≥1. Hence, a generalised sequential importance
+resampling PF (given fully in Algorithm 1) keeps the sampling step intact, but applies a different
+weight computation step w(i)
+t
+∝exp(−ℓ(¯x(i)
+t , yt))
+ft(¯x(i)
+t
+|x(i)
+t−1)
+qt(¯x(i)
+t
+|x(i)
+1:t−1,yt). Indeed, most PFs (including the
+APF, see Algorithm 3 in the appendix) and related algorithms can be adapted to the GBI context.
+2In the simplest form, drawing N times with replacement from the weighted empirical measure to obtain
+an unweighted sample whose empirical distribution approximates the same target; see [31] for an overview of
+resampling schemes and their properties.
+4
+
+=== PAGE 5 ===
+Algorithm 1 The generalised particle ﬁlter
+Input: Observation sequence y1:T , number of samples N, proposal distributions q1:T (·).
+Initialize: Sample {¯x(i)
+0 }N
+i=1 for the prior π0(x0).
+for t = 1 to T do
+Sample: ¯x(i)
+t
+∼qt(xt|x(i)
+1:t−1, yt),
+for
+i = 1, . . . , N.
+Weight: w(i)
+t
+∝exp(−ℓ(¯x(i)
+t , yt))
+ft(¯x(i)
+t
+|x(i)
+t−1)
+qt(¯x(i)
+t
+|x(i)
+1:t−1,yt),
+for
+i = 1, . . . , N.
+Resample: x(i)
+t
+∼PN
+i=1 w(i)
+t δ¯x(i)
+t (dxt),
+for
+i = 1, . . . , N.
+end for
+3.2
+The β-BPF and the β-APF
+The β-BPF is derived by selecting ℓt(xt, yt) as the β-divergence and applying the BPF procedure
+with the associated generalised likelihood. In this case, the loss is
+ℓβ
+t (xt, yt) =
+1
+β + 1
+Z
+gt(y′
+t|xt)β+1dy′
+t −1
+β gt(yt|xt)β.
+(9)
+We can then construct the general β-likelihood as
+Gβ
+t (yt|xt) ∝exp(−ℓβ
+t (xt, yt)).
+(10)
+In this instance, the use of the β-divergence provides the sampler with robust properties [11]. This
+can informally be seen from the form of the loss function in (9), where small values of β temper
+the likelihood extending its tails making the loss more forgiving to outliers. The β-BPF procedure
+is given in Algorithm 2 in the appendix. The β-APF (Algorithm 3 in the appendix) is an Auxiliary
+Particle Filter [12, 33] adapted to the GBI setting, and is derived similarly to the β-BPF.
+Note that the integral term in (9) is independent of xt and can be absorbed, without evaluation, into
+the normalising constant when xt is a location parameter for a symmetric gt(·) and Y is a linear
+subspace of Rdy. More generally, if gt(·) is a member of the exponential family, the integral can be
+computed by identifying gβ
+t (·) with the kernel of another member of the same family with canonical
+parameters scaled by β. The overhead of computing Gβ
+t (·) is negligible in this instance, which is
+not too restrictive in the context of misspecitﬁed models. For other likelihoods, unbiased estimators
+for Gβ
+t (·), e.g. Poisson estimator [34], can be used in a random weight particle ﬁlter framework
+[35], where the overhead of computing Gβ
+t (·) will depend on the variance of the estimator and the
+convergence results from this setting apply but as [35] demonstrate this cost need not be prohibitive.
+3.3
+Selecting β
+It is often the case that the primary goal of inference, particularly in the presence of model misspeci-
+ﬁcation, is prediction. Hence, we propose choosing divergence parameters that lead to maximally
+predictive posterior belief distributions. In particular, for the β-BPF and β-APF, deﬁne Lβ(yt, ˆyt) as
+a loss function of the observations yt and the predictions ˆyt. We propose to choose β as the solution
+to the following decision-theoretic optimisation problem:
+min
+β aggT
+t=1(Ep(ˆyt|y1:t−1)Lβ(yt, ˆyt)),
+(11)
+where agg denotes an aggregating function. This approach requires some training data to allow the
+selection of β. In ﬁltering contexts, this can be historical data from the same setting or other available
+proxies. For ofﬂine inference one could also employ the actual data within this framework. Since,
+this proposal relies on the quality of the observations, which in the case of outlier contamination is
+violated by deﬁnition. To remedy this, we propose choosing robust versions for agg and L, e.g. the
+median and the (standardised) absolute error respectively.
+4
+Theoretical guarantees
+Theoretical guarantees for SMC methods can be extended to the generalised Bayesian ﬁltering
+setting. Since the generalised Bayesian ﬁlters can be seen as a standard SMC methods with modiﬁed
+5
+
+=== PAGE 6 ===
+likelihoods, the same analytical tools can be used in this setting. We provide guarantees for the β-BPF
+but emphasise that essentially the same results can be obtained much more broadly (including for the
+β-APF via the approach of [33]) using the standard arguments from the SMC literature.
+We denote the generalised ﬁlters and generalised posteriors for the HMM in the β-divergence setting
+as πβ
+t and pβ
+t respectively. Consequently, corresponding quantities constructed by the β-BPF are
+denoted as πβ,N
+t
+and pβ,N
+t
+. Although the generalised likelihoods Gβ
+t (yt|xt) are not normalised, they
+can be considered as potential functions [32]. Since Gβ
+t (yt|xt) < ∞whenever gt(yt|xt) < ∞and
+β is ﬁxed, we can adapt the standard convergence results into the generalised case.
+Assumption 1. For a ﬁxed arbitrary observation sequence y1:T ∈Y⊗T , the potential functions
+(Gβ
+t )t≥1 are bounded and Gβ
+t (yt|xt) > 0,
+∀t ∈{1, . . . , T} and xt ∈X.
+This assumption holds for most used likelihood functions and their generalised extensions.
+Theorem 1. For any ϕ ∈B(X) and p ≥1,
+∥πβ,N
+t
+(ϕ) −πβ
+t (ϕ)∥p ≤ct,p,β∥ϕ∥∞
+√
+N
+,
+where ct,p,β < ∞is a constant independent of N.
+The proof sketch and the constant ct,p,β are in the supplement. This Lp bound provides a theoretical
+guarantee on the convergence of particle approximations to generalised posteriors. The special case
+when p = 2 also provides the error bound for the mean-squared error. It is well known that Theorem 1
+with p > 2 leads to a law of large numbers via Markov’s inequality and a Borel-Cantelli argument:
+Corollary 1. Under the setting of Theorem 1, limN→∞πβ,N
+t
+(ϕ) = πβ
+t (ϕ)
+a.s.,
+for
+t ≥1.
+Finally, a central limit theorem for estimates of expectations with respect to the smoothing distribu-
+tions can be obtained by considering the path space X⊗t. Recall the joint posterior pβ
+t (x1:t|y1:t) and
+consider a test function ϕt : X⊗t →R. We denote ϕβ
+t :=
+R
+ϕβ
+t (x1:t)pβ
+t (x1:t|y1:t) and denote the
+β-BPF estimate of ϕt with ϕβ,N
+t
+:=
+R
+ϕt(x1:t)pβ,N
+t
+(dx1:t).
+Theorem 2. Under the regularity conditions given in [36, Theorem 1],
+√
+N
+
+ϕβ,N
+t
+−ϕβ
+t
+ d−→N
+ 0, σ2
+t,β(ϕt)
+
+,
+as N →∞where σ2
+t,β(ϕt) < ∞.
+The expression for σ2
+t,β(ϕt) can be found in the appendix. These results illustrate that the standard
+guarantees for generic particle ﬁltering methods extend to our case.
+5
+Experiments
+In this section, we focus on β-BPF illustrating its the properties and empirically verifying its
+robustness. We include three experiments in the main text and another in Appendix E. Furthermore, we
+speciﬁcally investigate the β-APF in Section 5.2 comparing its behaviour to the β-BPF. Throughout,
+we report the normalised mean squared error (NMSE) and the 90% empirical coverage as goodness-
+of-ﬁt measures. The NMSE scores indicate the mean ﬁt for the inferred posterior distribution and
+the empirical coverage measures the quality of its uncertainty quantiﬁcation. We note that any claim
+in performance difference is based on the Wilcoxon signed-rank test. Further results and in-depth
+details on the experimental setup are given in the supplementary material.
+5.1
+A Linear-Gaussian state-space model
+The Wiener velocity model [37] is a standard model in the target tracking literature,
+where the velocity of a particle is modelled as a Wiener process.
+The discretised ver-
+sion of this model can be represented as a Linear-Gaussian State-Space model (LGSSM),
+xt = Axt−1 + νt−1,
+νt ∼N(0, Q), (12)
+yt = Hxt + ϵt,
+ϵt ∼N(0, Σ),
+(13)
+6
+
+=== PAGE 7 ===
+10
+2
+10
+1
+100
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.1
+Kalman
+BPF
+Oracle
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.2
+0.4
+0.6
+0.8
+1.0
+90% EC
+Kalman Filter
+BPF
+Oracle
+-BPF
+Predictive Selection
+Figure 1: The mean metrics over state dimensions for the Wiener
+velocity example with pc = 0.1. The top panel presents the NMSE
+results (lower is better) and the bottom panel presents the 90%
+empirical coverage results (higher is better), on 100 runs. The
+vertical dashed line in gold indicate the value of β chosen by the
+selection criterion in Section 3.3. The horizontal dashed line in
+black in the lower panel indicates the 90% mark for the coverage.
+where A, Q are state-transition pa-
+rameters dictated by the continuous-
+time model and H is the observation
+matrix (see Appendix). We simulate
+this model in two-dimensions with
+Σ = I, contaminating the observa-
+tions with a large scale, zero-mean
+Gaussian, N(0, 1002) with probabil-
+ity pc.
+Our aim is to obtain the
+ﬁltering density under the heavily-
+contaminated setting where optimal
+ﬁlters struggle to perform. We com-
+pare the proposed β-BPF, for a range
+of values for β, to the standard BPF
+with a Gaussian likelihood (BPF), the
+(optimal) Kalman ﬁlter and an Oracle
+BPF with likelihood corresponding to
+the true generative model, i.e., with a
+Gaussian mixture likelihood with mix-
+ture components matching the noise
+processes and mixture probabilities
+matching contamination probability.
+We shed light onto four questions on
+this simple setup: (a) Does the β-BPF
+produce accurate and well-calibrated posterior distributions in the presence of contaminated data? (b)
+Is it sensitive to the choice β? (c) Does the method described in Section 3.3 for selecting β return
+a near optimal result? (d) How does the robustiﬁcation procedure compare to the inference with
+knowledge of the true model.
+Figure 1 shows the results for pc = 0.1. We observe that (a) the β-BPF outperforms the Kalman
+ﬁlter and the standard BPF for β ≤0.2 while producing well-calibrated posteriors accounting for
+the uncertainty (for β ∈[0.01, 0.2] the coverage approaches the 90% threshold), (b) we see drastic
+performance gains (with median NMSE scores around 10× smaller than the BPF and 100× smaller
+that the Kalman ﬁlter) for a large range of β values, (c) we also see that the β-choice heuristic 3
+chooses a well-performing β (gold vertical lines in Figure 1), and (d) that the performance of the
+β-BPF is very close the Oracle (with knowledge of the true model) for a range of β values. Note that,
+for most values of β, the β-BPF signiﬁcantly outperforms both the Kalman ﬁlter and the standard
+BPF predictively. The full set of results for the predictive performance are presented in Table 3 in
+Appendix G.1.
+5.2
+Terrain Aided Navigation
+Terrain Aided Navigation (TAN) is a challenging estimation problem, where the state evolution
+is deﬁned as in (12) (in three dimensions), but with a highly non-linear observation model, yt =
+h(xt) + ϵt, where h(·) is a non-linear function, typically including a non-analytic Digital Elevation
+Map (DEM). This problem simulates the trajectory of an aeroplane or a drone over a terrain map,
+where we observe its elevation over the terrain and its distance from its take-off hub from on-board
+sensors (see supplement for more details). We simulate transmission failure of the measurement
+system as impulsive noise on the observations, i.e., i.i.d. draws from a Student’s t distribution with
+ν = 1 degrees of freedom. In other words, we deﬁne ϵt ∼(1 −pc)N(0, 202) + pctν=1(0, 202).
+We apply both the β-BPF and the β-APF to this problem and compare them to the standard BPF
+with the Gaussian (BPF). We also compare against two other robust PF methods from the literature:
+Student’s t (t-BPF) [15] and the APF [12]. We set the degrees of freedom for the t-BPF to the same
+value as the contamination ν = 1.
+3We apply this choice criterion on an alternative dataset that is obtained from the same simulation but with
+90% fewer observations.
+7
+
+=== PAGE 8 ===
+From Figure 2, we observe that for low contamination, both the β-BPF and the β-APF outperform
+the standard Gaussian BPF, the t-BPF and the APF. This shows that the use of t-distribution for the
+low contamination setting is inappropriate. This gap in the performance tightens, naturally, as pc
+grows since t-distribution becomes a good model for the observations. Notably, the performance
+gaps between the standard PFs and their β-robustiﬁed counterparts are similar, indicating that the use
+of the β-divergence in a particle ﬁltering procedure does indeed robustify the inference.
+10
+3
+10
+2
+10
+1
+NMSE
+TAN experiment: aggregate metrics
+0.05
+0.1
+0.15
+0.2
+0.25
+0.3
+0.35
+0.4
+Contamination probability pc
+0.2
+0.4
+0.6
+0.8
+1.0
+90% EC
+BPF
+t-BPF
+-BPF = 0.1
+APF
+-APF = 0.1
+Figure 2: The mean metrics over state dimensions for the TAN example
+for different pc. The top panel presents the NMSE results (lower is better)
+and the bottom panel presents the 90% empirical coverage results (higher
+is better), both evaluated on 50 runs. The horizontal dashed line in black
+in the lower panel indicate the 90% mark for the coverage.
+In Figure 3, we plot the ﬁlter-
+ing distributions for the sixth
+state dimension (vertical veloc-
+ity) obtained from an illustra-
+tive run with pc = 0.1.
+The
+top panel shows the ﬁltering dis-
+tributions from the (Gaussian)
+BPF (up) and the β-BPF (down).
+The locations of the most promi-
+nent outliers are marked with
+dashed vertical lines in black.
+Figure 3 displays the signiﬁcant
+difference between the two ap-
+proaches: while the uncertainty
+for the standard BPF collapses
+when it meets the outliers, e.g.
+around t = 1700, the β-BPF
+does not suffer from this prob-
+lem.
+This performance differ-
+ence is partly related to the sta-
+bility of the weights. The lower
+panel in Figure 3 demonstrates the effective sample size (ESS) with time for the two ﬁlters showing
+that the β-BPF consistently exhibits larger ESS values, avoiding particle degeneracy. The ESS values
+for the BPF, on the other hand, sharply decline when it meets outliers. A similar result is observed
+for the APF versus the β-APF in the ﬁgures in the Appendix G.2. Further results on predictive
+performance can be found in Appendix G.2.
+150
+100
+50
+0
+50
+m
+s
+BPF: velocity in z direction, NMSE = 0.1511, 90% Coverage = 0.691
+1000
+1200
+1400
+1600
+1800
+2000
+150
+100
+50
+0
+50
+m
+s
+-BPF: velocity in z direction, NMSE = 0.0944, 90% Coverage = 0.856
+True trajectory
+-BPF filtering dist. for
+= 0.1
+BPF filtering dist.
+Prominent outliers
+1000
+1200
+1400
+1600
+1800
+2000
+0
+500
+1000
+1500
+2000
+2500
+3000
+Effective sample size with time
+BPF
+-BPF
+Prominent Outliers
+Figure 3: The left panel shows the inferred marginal ﬁltering distributions for the velocity in the z direction for
+the BPF and β-BPF with β = 0.1. The right panel shows the effective sample size with time. The locations of
+the most prominent (largest deviation) outliers are shown as dashed vertical lines in black in both panels.
+5.3
+London air quality Gaussian process regression
+To measure air quality, London authorities use a network of sensors around the city recording pollutant
+measurements. Sensor measurements are susceptible to signiﬁcant outliers due to environmental
+effects, manual calibration and sensor deterioration. In the experiment, we use Gaussian process (GP)
+regression to infer the underlying signal from a PM2.5 sensor.
+For 1-D time series data, GP inference [38] can be accelerated to linear time in the number of
+observations by formulating an equivalent stochastic differential equation whose solution precisely
+8
+
+=== PAGE 9 ===
+matches the GP under consideration 4 [23]. The resulting model is a LGSSM of the form (12)–
+(13) where the smoothing distribution matches the GP marginals at discrete-times. One can then
+apply smoothing algorithms, such as Rauch Tung Striebel (RTS) [39] or Forward Filters Backward
+Smoothing (FFBS) [40], to obtain the GP posterior. These require a forward ﬁltering step with the
+Kalman ﬁlter for RTS or a PF for FFBS. Here, we ﬁt a Matérn 5/2 GP with known hyperparameters
+to a time series from one of the sensors. We plot the median of the signals from the wider sensor
+network to obtain a simple approximation of the ground truth.
+Table 1: GP regression NMSE (higher is better) and 90% empir-
+ical coverage for the credible intervals of the posterior predictive
+distribution, on 100 runs. Bold indicates statistically signiﬁcant
+best result from Wilcoxon signed-rank test. All presented results
+are statistically different from each other according to the test.
+median (IQR)
+Filter (Smoother)
+NMSE
+EC
+Kalman (RTS)
+0.144(0)
+0.685(0)
+BPF (FFBS)
+0.116(0.015)
+0.650(0.020)
+(β = 0.1)-BPF (FFBS)
+0.061(0.003)
+0.760(0.015)
+(β = 0.2)-BPF (FFBS)
+0.059(0.002)
+0.803(0.020)
+To further investigate the GP solution of
+the β-BPF (FFBS), we show the ﬁt for
+β = 0.1 and compare it with Kalman
+(RTS) smoothing. In Figure 4 (and Fig-
+ure 26 in the appendix) we see that the
+latter is sensitive to outliers forcing the
+GP mean towards them while the β-BPF
+is robust and ignores them.
+Table 1 compares results with a Gaus-
+sian likelihood for GP regression with
+Kalman (RTS) smoothing, the standard
+BPF (FFBS) and two runs for the β-BPF
+(FFBS) (β = 0.1 by predictive selection
+as Section 3.3 and β = 0.2 by overall
+best performance). For both choices of β, the β-BPF outperforms all other methods on both metrics .
+6
+Conclusions
+0
+20
+40
+pm2.5
+Matérn 5/2 GP with Kalman (RTS): NMSE = 0.1435, 90% Coverage = 0.685
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+20
+40
+pm2.5
+Matérn 5/2 GP with -BPF (FFBS): NMSE = 0.0597, 90% Coverage = 0.760
+Ground truth
+Training data
+Kalman smoothing dist.
+-BPF smoothing dist. for 
+= 0.1
+Figure 4: The GP ﬁt on the measurement time series for one of
+the London air quality sensors. The top panel shows the posterior
+from the Kalman (RTS) smoothing. The bottom panel shows the
+posterior from the β-BPF (FFBS) for β = 0.1.
+We provided a generalised ﬁltering
+framework based on GBI, which tack-
+les likelihood misspeciﬁcation in general
+state-space HMMs. Our approach lever-
+ages SMC methods, where we extended
+some analytical results to the generalised
+case. We presented the β-BPF, a sim-
+ple instantiation of our approach based
+on the the β-divergence, developed an
+APF for this setting, and showed perfor-
+mance gains compared to other standard
+algorithms on a variety of problems and
+contamination settings5.
+This work opens up many exciting av-
+enues for future research.
+Principle
+among which is online learning for
+model parameters (system identiﬁcation)
+in the presence of misspeciﬁcation. Our
+framework can directly incorporate most
+estimators found in the SMC literature
+and the computation of derivatives can
+be tackled with automatic differentiation
+tools.
+4The SDE representation of a GP depends on the form of the covariance function. In this paper we use a GP
+with the Mate´rn 5/2 kernel, which admits a dual SDE representation.
+5The code for this project is publicly available at https://github.com/aboustati/robust-smc.
+9
+
+=== PAGE 10 ===
+Acknowledgements
+This work was supported by the Lloyds Register Foundation programme on Data Centric Engineering
+through the London Air Quality project; The Alan Turing Institute for Data Science and AI under
+EPSRC grant EP/N510129/1; and the EPSRC under grants EP/R034710/1 and EP/T004134/1.
+Broader Impact
+Robust inference in the context of misspeciﬁed models is a topic of broad interest. However, there are
+a few robust generally-applicable methods which can be employed in the context of online inference
+in time series settings. This paper provides a principled solution to this problem within a formal
+framework backed by theoretical guarantees and opening up the beneﬁts to multiple application
+domains. The illustrative applications demonstrate the potential improvements in settings including
+navigation and Gaussian process regression, which, if realised more widely, could have wide-reaching
+impact. We hope that this inspires the community to build-on or apply our work to other challenging
+real-world scenarios.
+Of particular interest is the application of Robust SMC methods, like the β-BPF and the auxil-
+iary counterpart which were developed in this work, to impactful data-streaming applications in
+environmental monitoring and forecasting. Indeed, our research in this area was motivated by a real-
+world application in which existing techniques were inadequate (see https://www.turing.ac.uk/
+research/research-projects/london-air-quality for more details). We have demonstrated
+the beneﬁts such methods in proof-of-concept work and are incorporating the resulting algorithms
+into a fully-developed platform, that has been in development for approximately three years. We
+are partnering with local authorities to help in directly informing policy makers and ultimately the
+general public.
+More widely, this work provides an additional illustration that the GBI framework can provide
+good solutions to challenging problems in the world of misspeciﬁed framework and hence provides
+additional motivation to further investigate this extremely promising but rather new direction.
+References
+[1] Brian D O Anderson and John B Moore. Optimal ﬁltering. Englewood Cliffs, N.J. Prentice
+Hall, 1979.
+[2] Simo Särkkä. Bayesian Filtering and Smoothing. Cambridge University Press, 2013.
+[3] Rudolph Emil Kalman. A new approach to linear ﬁltering and prediction problems. Journal of
+Fluids Engineering, 82(1):35–45, 1960.
+[4] Neil J Gordon, David J Salmond, and Adrian FM Smith. Novel approach to nonlinear/non-
+Gaussian Bayesian state estimation.
+IEE proceedings F (Radar and Signal Processing),
+140(2):107–113, 1993.
+[5] Arnaud Doucet, Simon Godsill, and Christophe Andrieu. On sequential Monte Carlo sampling
+methods for Bayesian ﬁltering. Statistics and Computing, 10(3):197–208, 2000.
+[6] Peter J Huber. Robust statistics. Springer, 2011.
+[7] Futoshi Futami, Issei Sato, and Masashi Sugiyama. Variational inference based on robust
+divergences. In International Conference on Artiﬁcial Intelligence and Statistics, pages 813–
+822, 2018.
+[8] Pier Giovanni Bissiri, Chris C Holmes, and Stephen G Walker. A general framework for
+updating belief distributions. Journal of the Royal Statistical Society: Series B (Statistical
+Methodology), 78(5):1103–1130, 2016.
+[9] Arnold Zellner. Optimal information processing and Bayes’s theorem. The American Statistician,
+42(4):278–280, 1988.
+[10] Jeremias Knoblauch, Jack Jewson, and Theodoros Damoulas. Generalized Variational Inference:
+Three arguments for deriving new Posteriors. arXiv preprint arXiv:1904.02063, 2019.
+[11] Andrzej Cichocki and Shun-ichi Amari.
+Families of alpha-beta-and gamma-divergences:
+Flexible and robust measures of similarities. Entropy, 12(6):1532–1568, 2010.
+10
+
+=== PAGE 11 ===
+[12] Michael K Pitt and Neil Shephard. Filtering via simulation: Auxiliary particle ﬁlters. Journal
+of the American Statistical Association, 94(446):590–599, 1999.
+[13] Cristina S Maiz, Joaquin Miguez, and Petar M Djuric. Particle ﬁltering in the presence of
+outliers. In 2009 IEEE/SP 15th Workshop on Statistical Signal Processing, pages 33–36. IEEE,
+2009.
+[14] Cristina S Maiz, Elisa M Molanes-Lopez, Joaquín Miguez, and Petar M Djuric. A particle
+ﬁltering scheme for processing time series corrupted by outliers. IEEE Transactions on Signal
+Processing, 60(9):4611–4627, 2012.
+[15] Dingjie Xu, Chen Shen, and Feng Shen. A robust particle ﬁltering algorithm with non-Gaussian
+measurement noise using student-t distribution. IEEE Signal Processing Letters, 21(1):30–34,
+2013.
+[16] Laurent E. Calvet, Veronika Czellar, and Elvezio Ronchetti. Robust ﬁltering. Journal of the
+American Statistical Association, 110(512):1591–1606, 2015.
+[17] Francisco Curado Teixeira, João Quintas, Pramod Maurya, and António Pascoal. Robust
+particle ﬁlter formulations with application to terrain-aided navigation. International Journal of
+Adaptive Control and Signal Processing, 31(4):608–651, 2017.
+[18] Xiao-Li Hu, Thomas B Schon, and Lennart Ljung. A robust particle ﬁlter for state estima-
+tion—with convergence results. In 46th IEEE Conference on Decision and Control, pages
+312–317. IEEE, 2007.
+[19] Ömer Deniz Akyildiz and Joaquín Míguez. Nudging the particle ﬁlter. Statistics and Computing,
+30:305–330, 2020.
+[20] Nikolas Kantas, Arnaud Doucet, Sumeetpal S Singh, Jan Maciejowski, and Nicolas Chopin. On
+particle methods for parameter estimation in state-space models. Statistical Science, 30(3):328–
+351, 2015.
+[21] Jenn`y Brynjarsdóttir and Anthony O’Hagan. Learning about physical parameters: The impor-
+tance of model discrepancy. Inverse problems, 30(11):114007, 2014.
+[22] Iñigo Urteaga, Mónica F Bugallo, and Petar M Djuri´c. Sequential monte carlo methods under
+model uncertainty. In 2016 IEEE Statistical Signal Processing Workshop (SSP), pages 1–5.
+IEEE, 2016.
+[23] Simo Särkkä, Arno Solin, and Jouni Hartikainen.
+Spatiotemporal learning via inﬁnite-
+dimensional Bayesian ﬁltering and smoothing: A look at Gaussian process regression through
+Kalman ﬁltering. IEEE Signal Processing Magazine, 30(4):51–61, 2013.
+[24] Abhik Ghosh and Ayanendranath Basu. Robust Bayes estimation using the density power
+divergence. Annals of the Institute of Statistical Mathematics, 68(2):413–437, 2016.
+[25] Jeremias Knoblauch, Jack E Jewson, and Theodoros Damoulas. Doubly robust Bayesian infer-
+ence for non-stationary streaming data with β-divergences. In Advances in Neural Information
+Processing Systems, pages 64–75, 2018.
+[26] Tom Minka et al. Divergence measures and message passing. Technical report, Technical report,
+Microsoft Research, 2005.
+[27] Yingzhen Li and Richard E Turner. Rényi divergence variational inference. In Advances in
+Neural Information Processing Systems, pages 1073–1081, 2016.
+[28] Rajesh Ranganath, Dustin Tran, Jaan Altosaar, and David Blei. Operator variational inference.
+In Advances in Neural Information Processing Systems, pages 496–504, 2016.
+[29] Dilin Wang, Hao Liu, and Qiang Liu. Variational inference with tail-adaptive f-divergence. In
+Advances in Neural Information Processing Systems, pages 5737–5747, 2018.
+[30] Arnaud Doucet and Adam M Johansen. A tutorial on particle ﬁltering and smoothing: Fifteen
+years later. In D. Crisan and B. Rozovski˘ı, editors, The Oxford Handbook of Nonlinear Filtering,
+pages 656–704. Oxford University Press, 2011.
+[31] Mathieu Gerber, Nicolas Chopin, and Nick Whiteley. Negative association, ordering and
+convergence of resampling methods. Annals of Statistics, 47(4):2236–2260, 2019.
+[32] Pierre Del Moral. Feynman-Kac formulae: Genealogical and interacting particle systems with
+applications. Springer, 2004.
+11
+
+=== PAGE 12 ===
+[33] Adam M Johansen and Arnaud Doucet. A note on the auxiliary particle ﬁlter. Statistics and
+Probability Letters, 78(12):1498–1504, September 2008.
+[34] Alexandros Beskos, Omiros Papaspiliopoulos, Gareth O. Roberts, and Paul Fearnhead. Exact
+and computationally efﬁcient likelihood-based estimation for discretely observed diffusion
+processes. Journal of the Royal Statistical Society, Series B, 68(3):333–382, 2006.
+[35] Paul Fearnhead, Omiros Papaspiliopoulos, and Gareth O. Roberts. Particle ﬁlters for partially-
+observed diffusion. Journal of the Royal Statistical Society, Series B, 70(4):755–777, 2008.
+[36] Nicolas Chopin. Central limit theorem for sequential Monte Carlo methods and its application
+to Bayesian inference. The Annals of Statistics, 32(6):2385–2411, 2004.
+[37] Simo Särkkä and Arno Solin. Applied Stochastic Differential Equations, volume 10. Cambridge
+University Press, 2019.
+[38] Carl Edward Rasmussen and Christopher KI Williams. Gaussian processes for machine learning,
+volume 1. MIT press Cambridge, 2006.
+[39] Herbert E Rauch, F Tung, and Charlotte T Striebel. Maximum likelihood estimates of linear
+dynamic systems. American Institute of Aeronautics and Astronautics Journal, 3(8):1445–1450,
+1965.
+[40] Mark Briers, Arnaud Doucet, and Simon Maskell. Smoothing algorithms for state space models.
+Annals of the Institute of Statistical Mathematics, 62(1):61–89, 2010.
+[41] John von Neumann and Oskar Morgenstern. Theory of Games and Economic Behavior. Prince-
+ton University Press, 1947.
+[42] Jack Jewson, Jim Q Smith, and Chris Holmes. Principles of Bayesian inference using general
+divergence criteria. Entropy, 20(6):442, 2018.
+[43] Pieralberto Guarniero, Adam M Johansen, and Anthony Lee. The iterated auxiliary particle
+ﬁlter. Journal of the American Statistical Association, 112(520):1636–1647, 2017.
+[44] Joaquín Míguez, Dan Crisan, and Petar M Djuri´c. On the convergence of two sequential Monte
+Carlo methods for maximum a posteriori sequence estimation and stochastic global optimization.
+Statistics and Computing, 23(1):91–107, 2013.
+[45] Albert N Shiryaev. Probability. Springer, 1996.
+12
+
+=== PAGE 13 ===
+Supplementary Material
+A
+Generalized Bayesian Inference
+Parametric Bayesian inference implicitly assumes that the generative model is well-speciﬁed, in
+particular, the observations are generated from the assumed likelihood model. In general, this
+assumption may not hold in real-world scenarios. Hence, one may wish to take into account the
+discrepancy between the true DGM and the assumed likelihood. Generalized Bayesian inference
+(GBI) is an approach proposed in [8] to deal with such cases.
+For the simple Bayesian updating setup, consider a prior π0 and the assumed likelihood function
+g(y|x). The posterior π(x|y) =: π(x) is given by Bayes rule
+π(x) = π0(x)g(y|x)
+Z
+,
+(14)
+where Z :=
+R
+g(y|x)π0(x)dx. [9] and [8] showed that (14) can be seen as a special case of a more
+general update rule, which can be described as a solution of an optimisation problem in the space of
+measures. In particular, let L(ν; π0, y) be a loss-function where ν is a probability measure and π0 is
+the prior, a belief distribution over x can be constructed by solving
+ˆν = arg min
+ν
+L(ν; π0, y).
+(15)
+To obtain Bayes-type updating rules, one needs to specify this loss function as a sum of a “data term”
+and a “regularisation term” [8] given as
+L(ν; π0, y) = λ1(ν, y) + λ2(ν, π0),
+(16)
+where λ1 deﬁnes a data dependent “loss” and λ2 controls the discrepancy between the prior and the
+ﬁnal belief distribution ˆν. [8] show that the form of (16) that satisﬁes the von Neumann–Morgenstern
+utility theorem [41] and Bayesian additivity6 is given by
+L(ν; π0, y) =
+Z
+ℓ(x, y)ν(dx) + KL(ν||π0),
+(17)
+which leads to a Bayes-type update [8, 42], given by
+π(x) = π0(x)G(y|x)
+Z
+,
+(18)
+with G(y|x) := exp(−ℓ(x, y)) where ℓ(x, y) is some divergence measuring the discrepancy between
+the observed information and the assumed model. In particular, if one assumes the real-world
+likelihood, i.e. the DGM, h0, is different from the model likelihood g and deﬁnes ℓ(x, y) as
+a Kullback–Leibler (KL) divergence between the empirical likelihood ˜h0 (an empirical measure
+constructed using the observations) and the assumed likelihood g(y|x), the standard Bayes rule (14)
+arises as a solution. To see this, we can employ the KL divergence as a loss,
+KL(h0||g) =
+Z
+log h0(y′)h0(dy′) −
+Z
+log g(y′|x)h0(dy′),
+and note that the ﬁrst term does not affect the solution of the optimisation problem (15). Hence we
+arrive at the integrated loss function
+˜ℓ(x) = −
+Z
+log g(y′|x)h0(dy′).
+(19)
+By replacing the true likelihood h0 with its empirical approximation upon observing y, i.e., setting
+h0(dy′) ≈δy(dy′), we obtain ˜ℓ(x) ≈ℓ(x, y) = −log g(y|x), which can be plugged in to (18)
+resulting in the standard Bayes update (14).
+6Bayesian additivity, also referred to as coherence says that applying a sequence of updates with subsets of
+the data should give rise to the same posterior distribution as single update employing all of the data.
+13
+
+=== PAGE 14 ===
+As previously mentioned, due to the properties of the KL divergence, the standard Bayes update is
+not robust to outliers [10]. Hence, substituting the KL with a more robust divergence such as the β-
+divergence, can endow inference with more robustness. Speciﬁcally, if ℓis chosen as a β-divergence,
+the one step Bayes update for the likelihood g(y|x) can be written as
+π(x) = π0(x)Gβ(y|x)
+Zβ
+,
+(20)
+where
+Gβ(y|x) = exp
+ 1
+β g(y|x)β −
+1
+β + 1
+Z
+g(y′|x)β+1dy′
+
+.
+(21)
+One can then see Gβ(y|x) as a generalised likelihood, resulting from the use of a different loss
+function compared to the standard Bayes procedure. Here β is a hyperparameter that needs to be
+selected depending on the degree of misspeciﬁcation. In general β ∈(0, 1) and limβ→0 Gβ(y|x) =
+g(y|x). Thus, intuitively, small β values are suitable for mild model misspeciﬁcation and large β
+values are suitable when the assumed model is expected to signiﬁcantly deviate from the true model.
+B
+Inﬂuence Figure
+The use of the β-divergence for updating the particle ﬁlter weights can be further motivated by
+studying the inﬂuence proﬁle of the resulting weight update. Appendix B shows the inﬂuence that an
+observation exerts on the weights as a function of the number of standard deviations away from the
+mean. The ﬁgure compares the standard Gaussian likelihood, a Gaussian likelihood with an inﬂated
+variance, Student’s t likelihood with 1 degree of freedom and a standard Gaussian warped by the
+β-divergence for 4 values of β. The plot shows that, with the β-divergence, observations that are
+close to the mean exert similar inﬂuence to the original standard Gaussian; however, the inﬂuence
+decreases away from the mean. This decrease is dependent on the value of β. For the case of an
+inﬂated Gaussian, the inﬂuence of the close observations is diminished compared to the original
+standard Gaussian; hence, this is not a suitable substitute to robustify the weight update since it
+deviates signiﬁcantly from the properties of the assumed model near the mean. Finally, Student’s t
+likelihood exerts higher inﬂuence on the inlying observations near the mean, which is also different
+from the assumed model.
+C
+β-PF
+C.1
+Outline derivation of the loss in (9)
+To arrive at the experssion of the loss in (9), recall the formula for the beta divergence [11]
+Dβ
+B(P||Q) =
+1
+β(β + 1)
+Z
+(pβ+1(x) + βqβ+1(x) −(β + 1)p(x)qβ(x))dµ(x)
+=CP +
+1
+β + 1
+Z
+qβ+1(x)dx −1
+β
+Z
+q(x)P(dx)
+where P and Q are probability measures on the measurable space (X, A) and µ is a ﬁnite or σ-ﬁnite
+measure on this space, such that P ≪µ and Q ≪µ are absolutely continuous w.r.t. µ and CP is
+a constant independent of Q. Finally, p = dP
+dµ and q = dQ
+dµ are densities and the Radon-Nikodym
+derivatives for P and Q w.r.t. µ.
+Comparison with (17) yields (21) directly.
+C.2
+β-BPF
+Here, we provide the algorithmic procedure in Algorithm 2 for the β-BPF that is investigated in this
+main text.
+14
+
+=== PAGE 15 ===
+0
+1
+2
+3
+4
+5
+6
+7
+8
+# of standard deviations away from the mean
+0
+1
+2
+3
+4
+5
+6
+7
+8
+influence on weight
+Influence on particle weight for different likelihoods
+Gaussian
+Gaussian, 4
+2
+t1
+ = 0.001
+ = 0.01
+ = 0.1
+ = 0.2
+Figure 5: This ﬁgure depicts the inﬂuence of a single observation on the particle weights for different likelihoods
+or generalised likelihoods.
+Algorithm 2 β-Bootstrap Particle Filter
+Input: Observation sequence y1:T , number of samples N.
+Initialise: Sample {¯x(i)
+0 }N
+i=1 for the prior π0(x0).
+for t = 1 to T do
+Sample:
+˜x(i)
+t
+∼ft(xt|¯x(i)
+t−1)
+for i = 1, . . . , N.
+Weight:
+w(i)
+t
+∝Gβ
+t (˜x(i)
+t )
+for i = 1, . . . , N.
+Resample:
+¯x(i)
+t
+∼
+N
+X
+i=1
+w(i)
+t δ˜x(i)
+t (dxt)
+for i = 1, . . . , N.
+end for
+C.3
+β-APF
+Here, we provide the algorithmic procedure in Algorithm 3 for the β-APF. Here qt denotes the
+proposal distribution at time t which in the case of the fully-adapted APF would be chosen to be the
+conditional density of xt given xt−1 and yt but in general would be chosen as some approximation of
+this distribution and ˜Gβ
+t (xt−1) is chosen as an approximation of the predictive generalised likelihood,
+i.e. ˜Gβ
+t (xt−1) ≈
+R
+Gβ
+t (xt)ft(xt|xt−1)dxt.
+As in the case of the standard APF, the use of reference points obtained from the current states
+in which one sets ˜Gβ
+t (xt−1) = Gβ
+t (µt(xt−1)) with µt(xt−1) =
+R
+xtf(xt|xt−1)dxt is one simple
+approach to this, but one which doesn’t work well in full generality because it is underdispersed with
+respect to the true predictive generalised likelihood (cf. [33]). In general, better performance will
+15
+
+=== PAGE 16 ===
+Algorithm 3 β-Auxiliary Particle Filter
+Input: Observation sequence y1:T , number of samples N.
+Initialise: Sample {¯x(i)
+0 }N
+i=1 independently from the prior π0(x0).
+for t = 1 to T do
+Sample:
+k(i) ∼P (i = k|yt) ∝w(i)
+t−1 ˜Gβ
+t (¯x(i)
+t )
+for i = 1, . . . , N.
+¯x(i)
+t
+∼qt(¯xt|¯xk(i)
+t−1)
+for i = 1, . . . , N.
+Weight:
+w(i)
+t
+∝ft(¯x(i)
+t |¯xk(i)
+t−1)Gβ
+t (¯x(i)
+t )
+qt(¯x(i)
+t |¯xk(i)
+t−1) ˜Gβ
+t (¯xk(i)
+t−1)
+for i = 1, . . . , N.
+end for
+of course be obtained by developing a good bespoke approximation to the predictive generalised
+likelihood and the locally-optimal proposal density for any given application, but in order to provide
+a simple generically-applicable strategy which is reasonably robust we suggest setting the proposal
+equal to the transition density, qt = ft, and using a stabilised version of the simple approximation to
+the predictive likelihood, provided by
+˜Gβ
+t (xt−1) = Gβ
+t (µt(xt−1)) + ct
+where ct is a constant chosen, e.g. as 0.05 supx Gβ
+t (x) to avoid any instability in the weighting step.
+Such a strategy was advocated in the iterated version of this algorithm described by [43] which could
+in principle also be adapted to the GBI setting.
+16
+
+=== PAGE 17 ===
+D
+Theoretical analysis
+D.1
+Proof of Theorem 1
+This is an adaptation of a well-known proof, hence we will sketch results and provide the constant
+ct,p,β.
+The result is proved via induction. For t = 0, we have the result in the theorem trivially, as it
+corresponds to the i.i.d. case and, e.g. [32, Lemma 7.3.3] provides an explicit constant. Hence, as an
+induction hypothesis, we assume
+∥πβ,N
+t−1 (ϕ) −πβ
+t−1(ϕ)∥p ≤ct−1,p,β∥ϕ∥∞
+√
+N
+,
+(22)
+where ct−1,p,β < ∞is independent of N. After the sampling step, we obtain the predictive particles
+¯x(i)
+t
+and form the predictive measure
+πβ,N
+t
+(dxt|y1:t−1) = 1
+N
+N
+X
+i=1
+δ¯x(i)
+t (dxt),
+and then one can show that we have [44, Lemma 1]
+∥πβ,N
+t
+(ϕ) −πβ
+t (ϕ)∥p ≤c1,t,p,β∥ϕ∥∞
+√
+N
+,
+(23)
+where c1,t,p,β < ∞is a constant independent of N. After the computation of weights, we construct
+eπβ,N
+t
+(dxt) =
+N
+X
+i=1
+w(i)
+t δ¯x(i)
+t (dxt).
+(24)
+Following again [44, Lemma 1], one readily obtains
+∥πβ
+t (ϕ) −eπβ,N
+t
+(ϕ)∥p ≤c2,t,p,β∥ϕ∥∞
+√
+N
+,
+(25)
+where
+c2,t,p,β = 2∥Gβ
+t ∥∞c1,t,p,β
+πt(Gβ
+t )
+< ∞,
+where we note πt(Gβ
+t ) > 0. Finally, performing multinomial resampling leads to a conditionally-i.i.d.
+sampling case, which yields
+∥eπβ,N
+t
+(ϕ) −πβ,N
+t
+(ϕ)∥p ≤c3,t,p,β∥ϕ∥∞
+√
+N
+.
+(26)
+Combining (25) and (26) yields the result with ct,p,β = c2,t,p,β + c3,t,p,β.
+D.2
+Proof of Corollary 1
+We sketch here a standard argument for obtaining a strong law of large numbers from Lp error bounds.
+Let us write for simplicity that
+ξN = πβ,N
+t
+(ϕ)
+and
+ξ = πβ
+t (ϕ).
+(27)
+The strategy is to note that
+
+lim
+k→∞|ξk −ξ| = 0
+
+=
+∞
+\
+l=1
+
+lim
+k→∞|ξk −ξ| < 1/l
+
+and hence if it can be shown that the P({|ξk −ξ| < 1/l}) →1 for every l ∈N then the event that
+ξk →ξ is a countable intersection of events of probability 1 and hence itself has probability 1.
+17
+
+=== PAGE 18 ===
+Using the Borel-Cantelli lemma (see, e.g. [45, p. 255]), to show that P(|ξk −ξ| ≥ε) →0 as k →∞
+it sufﬁces to demonstrate that
+∞
+X
+k=1
+P(|ξk −ξ| ≥ε) < ∞.
+We do this via the generalised Markov’s inequality:
+P(|ξk −ξ| ≥ε) ≤E[|ξk −ξ|p]
+εp
+,
+which combined with Theorem 1 yields
+P(|ξk −ξ| ≥ε) ≤cp∥ϕ∥p
+∞
+kp/2εp .
+Choosing any p > 2 ensures that the rhs is summable and hence that P(|ξk −ξ| < ε) →1 as k →∞
+for any ε > 0 and, by taking ε = 1/l for each l ∈N, the proof is complete.
+D.3
+Proof of Theorem 2
+We refer to the Proposition in [33] which provides explicit expressions for sequential importance
+resampling based particle ﬁlters within the general frameworks of [32, 36]; the same argument holds
+mutatis mutandis in the context of the β-BPF. We note that the asymptotic variance expression σ2
+t,β(ϕ)
+is given as follows. For t = 1, we obtain [33]
+σ2
+1,β(ϕ) =
+Z pβ
+1(x1|y1)
+f1(x1)
+(ϕ1(x1) −ϕ1)2dx1,
+where f1(x1) :=
+R
+µ0(x0)f1(x1|x0)dx0. Then, for t > 1 [33]
+σ2
+t,β =
+Z pβ
+t (x1|y1:t)2
+f1(x1)
+Z
+ϕt(x1:t)pβ
+t (x2:t|y2:t, x1)dx2:t −ϕt
+2
+dx1
++
+t−1
+X
+k=2
+Z
+pβ
+k(x1:k|y1:t)2
+pβ
+k−1(x1:k−1|y1:k−1)fk(xk|xk−1)
+Z
+ϕt(x1:t)pβ
+t (xk+1:t|yk+1:t, xk)dxk+1:t −ϕt
+2
+dx1:k
++
+Z
+pβ
+t (x1:t|y1:t)2
+pβ
+t−1(x1:t−1|y1:t−1)ft(xt|xt−1)
+(ϕt(x1:t) −ϕt)2 dx1:t.
+E
+Asymmetric Wiener velocity
+In the case of simple, symmetric noise settings with additive contamination the use of heavy-tailed
+likelihoods such as Student’s t may be still seen as a viable alternative to robustify the inference.
+However, there are some realistic settings in which such off-the-shelf heavy-tailed replacements
+are not feasible or require considerable model-speciﬁc work. Consider, as a simple illustration,
+the Wiener velocity example in Section 5.1, where the observation noise in (13) is replaced with
+ϵt ∼1[−∞,0]N(0, 1) + 1[0,+∞]N(0, 102). This simulates an asymmetric noise scenario. The
+observations are further contaminated with multiplicative exponential noise, i.e. ϵt ←ξϵt, for
+ξ ∼Exp(1000) with probability pc. This sums up to a multiplicatively corrupted asymmetric noise
+distribution which could, for example, represent a sensor with asymmetric noise proﬁle in a failing
+regime which occasionally exhibits excessive gain.
+For this example, it is easy to derive a BPF with the assymetric likelihood. It is also easy to extend
+this likelihood to the β-BPF case. We test BPF and the β-BPF (β = 0.1) versus two versions of the
+t-BPF, in which the likelihood is replaced with a heavy-tailed symmetric one, one set to a short scale
+σ = 1 and the other set to a long scale σ = 10.
+Figure 6 shows the results for this experiment. The BPF is unable to handle the multiplicative
+exponential contamination, as can be seen by the NMSE values. It also provides poor posterior
+coverage. The t-BPF fairs better with this type of contamination where we can see a trade-off between
+18
+
+=== PAGE 19 ===
+b
+1
+10
+10
+1
+100
+NMSE
+1
+10
+0.25
+0.50
+0.75
+90% EC
+BPF
+t-BPF
+-BPF
+Asymmetric Wiener velocity: aggregate metrics for pc = 0.1
+Figure 6: The mean metrics over state dimensions for the asymmetric Weiner velocity example with pc = 0.1.
+The left panel presents the NMSE results (lower is better) and the right panel presents the 90% empirical
+coverage results (higher is better), evaluated on 100 runs. The x-axis ticks indicate the scale used for Student’s t
+likelihood. The horizontal dashed line in black in the right panel indicates the 90% mark for the coverage.
+accuracy and coverage depending on the chosen scale of the likelihood. This is due to the symmetry
+of the t-distribution which overestimates one of the tails depending on the scale. The β-BPF does not
+have this trade-off and outperforms the t-BPF on both metrics.
+While one might attempt to model the noise with an asymmetric construction of the t-distributions
+which approximates the noise structure, we argue that in more general settings using heavy-tailed
+distributions requires approximations of the noise structure and making modelling choices which
+could be arbitrarily complex. This is in contrast to specifying a single tuning parameter as in the
+β-divergence case. The β-BPF requires no further modelling than the original problem and can be
+used as a drop-in replacement for nearly all types of likelihood structures.
+F
+Experiment Details
+F.1
+Evaluation Metrics
+The following metrics metrics are used to evaluate the experiments:
+The Normalised Mean Squared Error (NMSE)
+is computed per state dimension j as
+NMSEj =
+
+PT
+t=1 xtj −ˆxtj
+
+2
+2
+PT
+t=1 ∥xtj∥2
+2
+,
+(28)
+with ˆxtj = 1
+N
+PN
+i=1 ¯x(i)
+tj , i.e. the mean over resampled particles (trajectories).
+The 90% Emprical Coverage (EC)
+is computed per state dimension j as
+ECj =
+PT
+t=1 1Ct(xtj)
+T
+,
+(29)
+with
+Ct = {z|z ∈[q0.05({¯x(i)
+tj }N
+i=1), q0.95({¯x(i)
+tj }N
+i=1)]},
+where q is the quantile function.
+Predictive Median Absolute Error (MedAE)
+is computed per observation dimension j as
+MedAE = MEDIANt∈{1,...,T } (|ˆytj −ytj|) ,
+(30)
+where ˆyt ∼PN
+i=1 wi
+tgt(y|x(i)
+t ).
+19
+
+=== PAGE 20 ===
+Aggregation:
+Metrics are often presented as aggregates over the state dimensions, which are simply
+the mean of the metric across the state dimensions.
+F.2
+Details on the implementation of the selection criterion in Section 3.3
+From (11), we chose agg as the median and L as the absolute error. When the observations are
+multidimensional, we take the average loss weighted by the inverse of the median of each dimension.
+We compute the score for different values of β from a grid and choose β that minimises the score.
+For multiple runs, we report the modal value of the β’s over all the runs.
+In the interest of simplicity, we use the entire observation sequence from an alternative realisation
+of the same simulation to compute the score. However, in practice one might one to tune β on a
+sub-sequence to avoid extra computation.
+F.3
+Wiener velocity model experiment details (Section 5.1)
+In this section, we detail the experimental setup used to obtain the results for Section 5.1.
+Simulator settings
+We synthesise the data with a Python simulator utilising NumPy. We discretise
+the system with ∆τ = 0.1 and simulate it for 100 time steps, i.e. we obtain 1000 time points in
+total. For the state evolution process in Equation (12), we set the transition matrix A =
+"
+1 0 ∆τ
+0
+0 1
+0
+∆τ
+0 0
+1
+0
+0 0
+0
+1
+#
+and the transition covariance matrix Q =
+" ∆τ3
+3
+0
+∆τ2
+2
+0
+0
+∆τ3
+3
+0
+∆τ2
+2
+∆τ2
+2
+0
+∆τ
+0
+0
+∆τ2
+2
+0
+∆τ
+#
+. For the observation process in
+Equation (13), we set the observation matrix H =
+ 1 0 0 0
+0 1 0 0
+
+and the noise covariance Σ = I. The
+initial state of the simulator is set to x0 = [140, 140, 50, 0].
+Contamination
+To simulate contaminated observations we apply extra i.i.d. Gaussian noise with a
+standard deviation of 100.0 to the observation sequence with probability pc per observation.
+Sampler settings
+We initialise the samplers by sampling from the prior given by N(x0, Q) with
+x0 being the initial state of the simulator and Q as above. We set the likelihood covariance to the
+simulator noise covariance and the number of samples to 1000.
+Experiment settings
+Each experiment consists of 100 runs, where all samplers are seeded with the
+same seed per run; however, the seeds vary across the runs. We use the same state sequence for all
+runs obtained from the simulator as above. However, each run simulates a new observation sequence
+(i.e. the observations noise changes per run).
+F.4
+Terrain Aided Navigation (TAN) experiment details (Section 5.2)
+In this section, we detail the experimental setup used to obtain the results for Section 5.2.
+Simulator settings
+We synthesise the data with a Python simulator utilising NumPy. We discretise
+the system with ∆τ = 0.1 and simulate it for 200 time steps, i.e. we obtain 2000 time points in total.
+For the state evolution process in Equation (12), we set the transition matrix
+A =
+
+
+1
+0
+0
+∆τ
+0
+0
+0
+1
+0
+0
+∆τ
+0
+0
+0
+1
+0
+0
+∆τ
+0
+0
+0
+1
+0
+0
+0
+0
+0
+0
+1
+0
+0
+0
+0
+0
+0
+1
+
+
+,
+20
+
+=== PAGE 21 ===
+and the transition covariance matrix
+Q =
+
+
+4
+0
+0
+0
+0
+0
+0
+4
+0
+0
+0
+0
+0
+0
+36
+0
+0
+0
+0
+0
+0
+0.0841
+0
+0
+0
+0
+0
+0
+0.207936
+0
+0
+0
+0
+0
+0
+5.29
+
+
+.
+For the observation process, we set the non-linear observation function
+h(xt) =
+
+xt3 −DEM(xt1, xt2)
+p
+(xt1 −x01)2 + (xt2 −x02)2
+
+,
+where DEM is a non-analytic Digital Elevation Map. For our simulation we set DEM to
+DEM(a, b) = peaks(q · a, q · b) +
+6
+X
+i=1
+αi sin(ωi · q · a) cos(ψ · q · b),
+with peaks(c, d) = 200(3(1−c)2 exp(−c2−(d+1)2)−10( c
+5−c3−d5) exp(−c2−d2)−1
+3 exp(−(x+
+1)2 + y2)), α = [300, 80, 60, 40, 20, 10], ω = [5, 10, 20, 30, 80, 150], ψ = [4, 10, 20, 40, 90, 150]
+and q =
+3
+2.96×104 . The noise covariance Σ = σ2I with σ2 = 400. The initial state of the simulator is
+set x0 = [−7.5 × 103, 5 × 103, 1.1 × 103, 88.15, −60.53, 0].
+Contamination
+To simulate contaminated observations we apply extra i.i.d. Student’s t noise with
+1 degree of freedom scale σ, where σ is given as above. The contamination is applied to observation
+instances with probability pc per observation.
+Sampler settings
+We initialise the samplers by sampling from the prior given by N(x0, Q) with
+x0 being the initial state of the simulator and Q as above. We set the likelihood covariance to the
+simulator noise covariance and the number of samples to 3000. For the APFs, we make the same
+design choices outlined in Appendix C.3, i.e. setting the proposal density to the transition density
+and stabilising the predictive likelihood approximation with the given additive constant.
+Experiment settings
+Each experiment consists of 50 runs, where all samplers are seeded with the
+same seed per run; however, the seeds vary across the runs. We use the same state sequence for all
+runs obtained from the simulator as above. However, each run simulates a new observation sequence
+(i.e. the observation noise changes per run).
+F.5
+Asymmetric Wiener velocity model experiment details (Appendix E)
+In this section, we detail the experimental setup used to obtain the results for Appendix E.
+Simulator settings
+We use the same simulator settings as in Appendix F.3, but changing the
+observation noise to 1[−∞,0]N(0, 1) + 1[0,+∞]N(0, 102).
+Contamination
+To simulate contaminated observations we multiplicative apply i.i.d. Exponential
+noise with a scale of 1000 with probability pc = 0.1 per observation.
+Sampler settings
+We initialise the samplers by sampling from the prior given by N(x0, Q) with
+x0 being the initial state of the simulator and Q as above. We set the number of samples to 1000.
+Experiment settings
+We use the same settings as in Appendix F.3.
+F.6
+Air quality experiment details (Section 5.3)
+In this section, we detail the setup used to obtain the results for Section 5.3.
+Data
+The
+data
+was
+obtained
+from
+https://www.londonair.org.uk/london/asp/
+datadownload.asp.
+We select a time window of 200 hours.
+No preprocessing was per-
+formed on the data.
+21
+
+=== PAGE 22 ===
+Kernel
+We use the Mate´rn 5/2 kernel and set the lengthscale l = 0.03 and the signal variance
+σ2
+s = 32. We discretize the SDE representation of the Mate´rn 5/2 GP with stepsize ∆τ = 0.005 to
+obtain an LGSSM of the form (12)-(13), with transition matrix
+A = exp(∆τF) = exp(∆τ
+"
+0
+1
+0
+0
+0
+1
+−λ3 −3λ2 −3λ
+#
+),
+where λ =
+√
+5
+l and transition covariance matrix Q = P∞−AP∞A⊺, with P∞=
+"
+σ2
+s 0
+κ
+0
+κ
+0
+−κ 0 σ2
+sλ4
+#
+,
+where κ = σ2
+sλ2
+3
+. For the observation process in (13), the observation matrix is set to H = [1, 0, 0] and
+the noise variace σ2 = 1. The prior on the initial state xx is given as N(m, S), where m⊺= [0, 0, 0]
+and S = P∞.
+Sampler settings
+We initialise the samples by sampling from the prior N(m, S). We set the
+number of samples to 1000.
+Smoother settings
+We set the number of samples to 1000 for the FFBS smoother.
+Experiment settings
+We repeat the sampling procedure for 100 runs, where the samplers are
+seeded differently for each runs. The seeds are shared among samplers for each run. The Kalman
+ﬁlter does not require multiple runs as the solution is deterministic.
+22
+
+=== PAGE 23 ===
+G
+Further results
+G.1
+Wiener velocity experiment
+10
+2
+10
+1
+100
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.0
+Kalman
+BPF
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.4
+0.6
+0.8
+90% EC
+Kalman Filter
+BPF
+-BPF
+Predictive Selection
+23
+
+=== PAGE 24 ===
+10
+1
+100
+101
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.05
+Kalman
+BPF
+Oracle
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.4
+0.6
+0.8
+90% EC
+Kalman Filter
+BPF
+Oracle
+-BPF
+Predictive Selection
+10
+2
+10
+1
+100
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.1
+Kalman
+BPF
+Oracle
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.2
+0.4
+0.6
+0.8
+1.0
+90% EC
+Kalman Filter
+BPF
+Oracle
+-BPF
+Predictive Selection
+24
+
+=== PAGE 25 ===
+10
+2
+10
+1
+100
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.15
+Kalman
+BPF
+Oracle
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.2
+0.4
+0.6
+0.8
+90% EC
+Kalman Filter
+BPF
+Oracle
+-BPF
+Predictive Selection
+10
+1
+100
+101
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.2
+Kalman
+BPF
+Oracle
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+90% EC
+Kalman Filter
+BPF
+Oracle
+-BPF
+Predictive Selection
+25
+
+=== PAGE 26 ===
+10
+2
+10
+1
+100
+101
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.25
+Kalman
+BPF
+Oracle
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.0
+0.2
+0.4
+0.6
+0.8
+90% EC
+Kalman Filter
+BPF
+Oracle
+-BPF
+Predictive Selection
+10
+2
+10
+1
+100
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.3
+Kalman
+BPF
+Oracle
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.0
+0.2
+0.4
+0.6
+0.8
+90% EC
+Kalman Filter
+BPF
+Oracle
+-BPF
+Predictive Selection
+26
+
+=== PAGE 27 ===
+10
+2
+10
+1
+100
+101
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.35
+Kalman
+BPF
+Oracle
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+90% EC
+Kalman Filter
+BPF
+Oracle
+-BPF
+Predictive Selection
+10
+2
+10
+1
+100
+NMSE
+Wiener velocity: aggregate metrics for pc = 0.4
+Kalman
+BPF
+Oracle
+0.0001
+0.0005
+0.001
+0.005
+0.01
+0.05
+0.1
+0.2
+0.5
+0.8
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+90% EC
+Kalman Filter
+BPF
+Oracle
+-BPF
+Predictive Selection
+Figure 7: The mean metrics over state dimensions for the Wiener velocity example. The top panel presents the
+NMSE results (lower is better) and the bottom panel presents the 90% emprirical coverage results (higher is
+better), on 100 runs. The vertical dashed line in gold indicate the value of β chosen by the selection criterion in
+Section 3.3. The horizontal dashed line in black in the lower panel indicates the 90% mark for the coverage.
+27
+
+=== PAGE 28 ===
+0
+20
+40
+60
+80
+100
+20000
+15000
+10000
+5000
+0
+metres
+Displacement in x direction
+Ground Truth
+Kalman Filter
+BPF
+-BPF
+Figure 8: Marginal ﬁltering distributions for the Kalman ﬁlter, the BPF and the β-BPF.
+0
+20
+40
+60
+80
+100
+0
+50
+100
+metres
+Displacement in y direction
+Ground Truth
+Kalman Filter
+BPF
+-BPF
+Figure 9: Marginal ﬁltering distributions for the Kalman ﬁlter, the BPF and the β-BPF.
+0
+20
+40
+60
+80
+100
+225
+200
+175
+150
+125
+metres per second
+Velocity in x direction
+Ground Truth
+Kalman Filter
+BPF
+-BPF
+Figure 10: Marginal ﬁltering distributions for the Kalman ﬁlter, the BPF and the β-BPF.
+0
+20
+40
+60
+80
+100
+5
+0
+5
+10
+metres per second
+Velocity in y direction
+Ground Truth
+Kalman Filter
+BPF
+-BPF
+Figure 11: Marginal ﬁltering distributions for the Kalman ﬁlter, the BPF and the β-BPF.
+28
+
+=== PAGE 29 ===
+Predictive Median Absolute Error
+Filter
+mean
+standard error
+Kalman Filter
+5.23
+0.06
+BPF
+2.78
+0.09
+β = 0.0001
+0.97
+0.00
+β = 0.0005
+0.97
+0.00
+β = 0.001
+0.97
+0.00
+β = 0.005
+0.90
+0.00
+β = 0.01
+0.90
+0.00
+β = 0.05
+0.90
+0.00
+β = 0.1
+0.90
+0.00
+β = 0.2
+0.92
+0.00
+β = 0.5
+72.22
+12.34
+β = 0.8
+226.61
+11.62
+Table 2: Predictive results on the Weiner velocity example for pc = 0.1. The one step ahead predictive
+performance is measure by the median absolute error. The ﬁgures are averaged across 100 runs and the standard
+error on the average score is provided.
+29
+
+=== PAGE 30 ===
+G.2
+TAN experiment
+5000
+0
+5000
+10000
+m
+BPF: displacement in x direction, NMSE = 0.0035, 90% Coverage = 0.115
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+5000
+0
+5000
+10000
+m
+-BPF: displacement in x direction, NMSE = 0.0001, 90% Coverage = 0.734
+True trajectory
+-BPF filtering dist. for 
+= 0.1
+BPF filtering dist.
+Prominent outliers
+Figure 12: Marginal ﬁltering distributions for the BPF (top) and β-BPF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+5000
+0
+5000
+m
+BPF: displacement in y direction, NMSE = 0.0070, 90% Coverage = 0.115
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+5000
+0
+5000
+m
+-BPF: displacement in y direction, NMSE = 0.0002, 90% Coverage = 0.743
+True trajectory
+-BPF filtering dist. for 
+= 0.1
+BPF filtering dist.
+Prominent outliers
+Figure 13: Marginal ﬁltering distributions for the BPF (top) and β-BPF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+30
+
+=== PAGE 31 ===
+3000
+2000
+1000
+0
+1000
+m
+BPF: displacement in z direction, NMSE = 0.0044, 90% Coverage = 0.393
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+3000
+2000
+1000
+0
+1000
+m
+-BPF: displacement in z direction, NMSE = 0.0003, 90% Coverage = 0.931
+True trajectory
+-BPF filtering dist. for 
+= 0.1
+BPF filtering dist.
+Prominent outliers
+Figure 14: Marginal ﬁltering distributions for the BPF (top) and β-BPF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+75
+80
+85
+90
+95
+m
+s
+BPF: velocity in x direction, NMSE = 0.0019, 90% Coverage = 0.614
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+75
+80
+85
+90
+95
+m
+s
+-BPF: velocity in x direction, NMSE = 0.0016, 90% Coverage = 0.860
+True trajectory
+-BPF filtering dist. for 
+= 0.1
+BPF filtering dist.
+Prominent outliers
+Figure 15: Marginal ﬁltering distributions for the BPF (top) and β-BPF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+90
+80
+70
+60
+50
+40
+m
+s
+BPF: velocity in y direction, NMSE = 0.0115, 90% Coverage = 0.532
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+90
+80
+70
+60
+50
+40
+m
+s
+-BPF: velocity in y direction, NMSE = 0.0090, 90% Coverage = 0.793
+True trajectory
+-BPF filtering dist. for 
+= 0.1
+BPF filtering dist.
+Prominent outliers
+Figure 16: Marginal ﬁltering distributions for the BPF (top) and β-BPF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+31
+
+=== PAGE 32 ===
+150
+100
+50
+0
+50
+m
+s
+BPF: velocity in z direction, NMSE = 0.1511, 90% Coverage = 0.691
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+150
+100
+50
+0
+50
+m
+s
+-BPF: velocity in z direction, NMSE = 0.0944, 90% Coverage = 0.856
+True trajectory
+-BPF filtering dist. for 
+= 0.1
+BPF filtering dist.
+Prominent outliers
+Figure 17: Marginal ﬁltering distributions for the BPF (top) and β-BPF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+0
+1000
+2000
+3000
+Effective sample size with time
+BPF
+-BPF
+Prominent Outliers
+Figure 18: Effective sample size with time for the BPF (top) and β-BPF with β = 0.1.
+5000
+0
+5000
+10000
+m
+APF: displacement in x direction, NMSE = 0.0013, 90% Coverage = 0.171
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+5000
+0
+5000
+10000
+m
+-APF: displacement in x direction, NMSE = 0.0000, 90% Coverage = 0.860
+True trajectory
+-APF filtering dist. for 
+= 0.1
+APF filtering dist.
+Prominent outliers
+Figure 19: Marginal ﬁltering distributions for the APF (top) and β-APF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+32
+
+=== PAGE 33 ===
+5000
+0
+5000
+m
+APF: displacement in y direction, NMSE = 0.0025, 90% Coverage = 0.169
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+5000
+0
+5000
+m
+-APF: displacement in y direction, NMSE = 0.0001, 90% Coverage = 0.884
+True trajectory
+-APF filtering dist. for 
+= 0.1
+APF filtering dist.
+Prominent outliers
+Figure 20: Marginal ﬁltering distributions for the APF (top) and β-APF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+3000
+2000
+1000
+0
+1000
+m
+APF: displacement in z direction, NMSE = 0.0024, 90% Coverage = 0.487
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+3000
+2000
+1000
+0
+1000
+m
+-APF: displacement in z direction, NMSE = 0.0002, 90% Coverage = 0.943
+True trajectory
+-APF filtering dist. for 
+= 0.1
+APF filtering dist.
+Prominent outliers
+Figure 21: Marginal ﬁltering distributions for the APF (top) and β-APF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+70
+80
+90
+m
+s
+APF: velocity in x direction, NMSE = 0.0034, 90% Coverage = 0.499
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+70
+80
+90
+m
+s
+-APF: velocity in x direction, NMSE = 0.0009, 90% Coverage = 0.947
+True trajectory
+-APF filtering dist. for 
+= 0.1
+APF filtering dist.
+Prominent outliers
+Figure 22: Marginal ﬁltering distributions for the APF (top) and β-APF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+33
+
+=== PAGE 34 ===
+90
+80
+70
+60
+50
+m
+s
+APF: velocity in y direction, NMSE = 0.0128, 90% Coverage = 0.454
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+90
+80
+70
+60
+50
+m
+s
+-APF: velocity in y direction, NMSE = 0.0044, 90% Coverage = 0.898
+True trajectory
+-APF filtering dist. for 
+= 0.1
+APF filtering dist.
+Prominent outliers
+Figure 23: Marginal ﬁltering distributions for the APF (top) and β-APF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+150
+100
+50
+0
+50
+100
+m
+s
+APF: velocity in z direction, NMSE = 0.1124, 90% Coverage = 0.761
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+150
+100
+50
+0
+50
+100
+m
+s
+-APF: velocity in z direction, NMSE = 0.0910, 90% Coverage = 0.864
+True trajectory
+-APF filtering dist. for 
+= 0.1
+APF filtering dist.
+Prominent outliers
+Figure 24: Marginal ﬁltering distributions for the APF (top) and β-APF (bottom) with β = 0.1. The locations
+of the most prominent (largest deviation) outliers are shown as dashed vertical lines in black.
+0
+250
+500
+750
+1000
+1250
+1500
+1750
+2000
+0
+1000
+2000
+3000
+Effective sample size with time
+APF
+-APF
+Prominent Outliers
+Figure 25: Effective sample size with time for the APF (top) and β-APF with β = 0.1.
+34
+
+=== PAGE 35 ===
+pc
+Filter
+0.05
+0.1
+0.15
+0.2
+0.25
+0.3
+0.35
+0.4
+BPF
+16.63(0.06)
+17.67(0.05)
+17.88(0.06)
+18.66(0.07)
+19.68(0.08)
+20.12(0.09)
+20.96(0.08)
+21.55(0.09)
+t-BPF
+16.33(0.05)
+17.15(0.05)
+17.15(0.05)
+17.92(0.05)
+18.72(0.06)
+18.95(0.07)
+19.71(0.09)
+20.11(0.08)
+β-BPF = 0.005
+16.26(0.05)
+17.01(0.05)
+16.96(0.06)
+17.60(0.05)
+18.34(0.07)
+18.48(0.06)
+19.24(0.06)
+19.60(0.07)
+β-BPF = 0.01
+16.23(0.04)
+16.91(0.05)
+16.65(0.05)
+17.06(0.05)
+17.74(0.05)
+17.86(0.06)
+18.43(0.05)
+18.61(0.06)
+β-BPF = 0.05
+16.39(0.04)
+16.97(0.05)
+16.70(0.06)
+17.23(0.06)
+18.03(0.06)
+17.84(0.06)
+18.45(0.07)
+18.78(0.08)
+β-BPF = 0.1
+17.46(0.05)
+17.92(0.06)
+17.90(0.11)
+18.61(0.12)
+19.49(0.11)
+19.15(0.10)
+19.76(0.10)
+20.24(0.11)
+β-BPF = 0.2
+16.56(0.04)
+17.07(0.05)
+16.58(0.04)
+17.43(0.04)
+17.87(0.06)
+17.85(0.05)
+18.56(0.06)
+18.84(0.06)
+APF
+15.96(0.05)
+17.09(0.04)
+17.34(0.05)
+18.13(0.05)
+19.04(0.08)
+19.51(0.06)
+20.67(0.07)
+21.15(0.09)
+β-APF = 0.005
+15.71(0.04)
+16.49(0.05)
+16.57(0.05)
+17.19(0.04)
+17.80(0.05)
+18.15(0.04)
+18.96(0.07)
+19.19(0.06)
+β-APF = 0.01
+15.69(0.04)
+16.31(0.04)
+16.31(0.04)
+16.85(0.04)
+17.47(0.05)
+17.66(0.05)
+18.46(0.05)
+18.66(0.05)
+β-APF = 0.05
+15.69(0.04)
+16.26(0.04)
+16.01(0.04)
+16.53(0.03)
+17.17(0.05)
+17.14(0.06)
+17.83(0.05)
+17.92(0.05)
+β-APF = 0.1
+15.84(0.04)
+16.46(0.05)
+16.16(0.04)
+16.56(0.04)
+17.30(0.05)
+17.16(0.04)
+17.89(0.05)
+18.09(0.05)
+β-APF = 0.2
+16.90(0.06)
+17.35(0.06)
+17.32(0.09)
+17.68(0.06)
+18.78(0.08)
+18.40(0.06)
+18.87(0.06)
+19.28(0.08)
+Table 3: Predictive results on the TAN example. The one step ahead predictive performance is measure by the
+median absolute error. The ﬁgures are averaged across 50 runs and the standard error on the average score is
+provided.
+G.3
+London air quality experiment
+Table 4: GP regression NMSE (higher is better) and 90% empirical coverage for the credible intervals of the
+posterior predictive distribution, on 100 runs. The bold font indicate the statistically signiﬁcant best result
+according to the Wilcoxon signed-rank test. All presented results are statistically different from each other
+according to the test.
+median (IQR)
+Filter (Smoother)
+NMSE
+EC
+Kalman (RTS)
+0.144(0)
+0.685(0)
+BPF (FFBS)
+0.116(0.015)
+0.650(0.020)
+(β = 0.005)-BPF (FFBS)
+0.102(0.014)
+0.67(0.025)
+(β = 0.01)-BPF (FFBS)
+0.077(0.007)
+0.705(0.015)
+(β = 0.05)-BPF (FFBS)
+0.063(0.003)
+0.735(0.015)
+(β = 0.1)-BPF (FFBS)
+0.061(0.003)
+0.760(0.015)
+(β = 0.2)-BPF (FFBS)
+0.059(0.002)
+0.803(0.020)
+35
+
+=== PAGE 36 ===
+0
+10
+20
+30
+40
+pm2.5
+Matérn 5/2 GP with Kalman (RTS): NMSE = 0.1435, 90% Coverage = 0.685
+0
+10
+20
+30
+40
+pm2.5
+Matérn 5/2 GP with BPF (FFBS): NMSE = 0.1125, 90% Coverage = 0.640
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+0
+10
+20
+30
+40
+pm2.5
+Matérn 5/2 GP with -BPF (FFBS): NMSE = 0.0614, 90% Coverage = 0.765
+Ground truth
+Training data
+Kalman smoothing dist.
+BPF smoothing dist.
+-BPF smoothing dist. for 
+= 0.1
+Figure 26: The GP ﬁt on the measurement time series for one of the London air quality sensors. The top panel
+shows the posterior from the Kalman (RTS) smoothing. The middle panel shows the posterior from the BPF
+(FFBS). The bottom panel shows the posterior from the β-BPF (FFBS) for β = 0.1.
+36

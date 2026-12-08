@@ -1,0 +1,17 @@
+# Copy into the project; placeholders are not authorizations.
+mode: AUDIT
+constraints:
+  gpu: null
+  pilot_gpu_hours: null
+  max_review_rounds: 2
+  max_recovery_rounds: 1
+permissions:
+  local_read: true
+  local_write: false
+  public_literature_lookup: false
+  launch_training: false
+  paid_services: false
+  heldout_access: false
+  external_private_data_transfer: false
+  submission: false
+# Set only with explicit user authorization; record scope in STATE.md.

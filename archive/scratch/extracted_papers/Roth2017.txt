@@ -1,0 +1,2195 @@
+=== PAGE 1 ===
+Robust Bayesian Filtering and Smoothing
+Using Student’s t Distribution
+M. Roth1, T. Ardeshiri1,2, E. ¨Ozkan3, and F. Gustafsson1
+1Dept. of Electrical Engineering, Link¨oping University,
+SE–581 83 Link¨oping, Sweden
+2Dept. of Engineering, Cambridge University, Cambridge CB2 1PZ, UK
+3Dept. of Electrical and Electronics Engineering, Middle East Technical University,
+Ankara, 06531 Turkey
+michael.roth@liu.se
+Abstract
+State estimation in heavy-tailed process and measurement noise is an
+important challenge that must be addressed in, e.g., tracking scenarios
+with agile targets and outlier-corrupted measurements. The performance
+of the Kalman ﬁlter (KF) can deteriorate in such applications because
+of the close relation to the Gaussian distribution. Therefore, this paper
+describes the use of Student’s t distribution to develop robust, scalable,
+and simple ﬁltering and smoothing algorithms.
+After a discussion of Student’s t distribution, exact ﬁltering in linear
+state-space models with t noise is analyzed. Intermediate approximation
+steps are used to arrive at ﬁltering and smoothing algorithms that closely
+resemble the KF and the Rauch–Tung–Striebel (RTS) smoother except for
+a nonlinear measurement-dependent matrix update. The required approx-
+imations are discussed and an undesirable behavior of moment matching
+for t densities is revealed.
+A favorable approximation based on mini-
+mization of the Kullback-Leibler divergence is presented. Because of its
+relation to the KF, some properties and algorithmic extensions are in-
+herited by the t ﬁlter. Instructive simulation examples demonstrate the
+performance and robustness of the novel algorithms.
+1
+arXiv:1703.02428v1  [stat.ME]  7 Mar 2017
+
+=== PAGE 2 ===
+1
+Introduction
+The Kalman ﬁlter (KF) is the prevalent tool for estimation in linear state-space
+models. Its optimality properties as best linear ﬁlter in the minimum variance
+sense are well established [1]. Its derivation as optimal Bayesian ﬁlter for Gaus-
+sian noise [2] makes it easy to understand. However, the strong connection to
+the Gaussian distribution also entails some challenges because many real world
+phenomena cannot be described well by the Gaussian distribution. Examples
+include measurement outliers produced by unreliable sensors; target maneuvers
+that can be seen as jump in the process noise; and linearization errors in approx-
+imated nonlinear models. A pragmatic way to approach such challenges is to
+assume heavy-tailed process and measurement noise. We therefore investigate
+Student’s t distribution as heavy-tailed relative of the Gaussian distribution and
+its use for ﬁltering and smoothing.
+This paper contributes simple state estimation algorithms in the spirit of
+the KF. Our approach is to investigate the Bayesian ﬁltering and smoothing
+recursions [2] for linear systems with Student’s t noise. Using joint t density
+approximations, results for the t distribution are then employed to obtain con-
+venient time and measurement updates.
+The resulting ﬁlter appears similar
+to the KF except for a matrix update that nonlinearly depends on the mea-
+surement yk and the intermediate scaling of matrix parameters. The smoother
+is equivalent to a Rauch-Tung-Striebel backward pass [1, 2]. Beyond the algo-
+rithm development, the paper contributes a discussion of Student’s t distribu-
+tion and important diﬀerences that must be observed when replacing Gaussian
+with t noise. The approximation steps of the ﬁlter are analyzed and optimal
+parameter choices with respect to the Kullback-Leibler divergence are derived.
+Furthermore, an analysis of elliptically contoured distributions shows the origin
+of the ubiquitous KF expressions.
+The t ﬁlter of this paper has ﬁrst been proposed in [3, 4]. This paper ﬁlls
+in many details that were left open in [3], e.g., how to best perform the inter-
+mediate approximation steps and potential problems with moment matching.
+Furthermore, we complement the ﬁlter with a smoothing algorithm. The discus-
+sion of elliptically contoured distributions and the analysis of an exact ﬁltering
+step for Student’s t noise can serve as basis for algorithm development beyond
+our proposed solutions. It is important that we consider this work as a step-
+ping stone in the development of more advanced algorithms. Therefore, also
+extensions for the application in nonlinear models are discussed.
+Related work on ﬁltering in heavy-tailed noise includes [5, 6] as early work
+on measurement outliers; [7–9] as early approaches based on Student’s and el-
+liptically contoured distributions, but without the sequential approximations of
+our work; [10,11] and [12] as variational approaches for heavy-tailed and skewed
+measurement noise, respectively; [13] as optimization approach for heavy-tailed
+measurement noise; [14, 15] as ﬁlters based on the heavy-tailed L´evy distribu-
+tion; [16] as particle ﬁlter for heavy-tailed process noise in maneuvering target
+tracking; and [17,18] as sigma point variants of the original t ﬁlter [3] for non-
+linear systems. Smoothing or oﬄine estimation references include [19, 20] as
+2
+
+=== PAGE 3 ===
+variational approaches for uncertain process and measurement noise covariance
+matrices; [21] as batch KF based on robust maximum likelihood estimation;
+and [17] as relative of the smoother that we present, but with the repeated use
+of moment matching.
+The outline of the paper is as follows. Student’s t and the family of elliptically
+contoured distributions are discussed in Sec. 2. Bayesian ﬁltering and smoothing
+in the presence of t noise is discussed Sec. 3. A Student’s t ﬁlter algorithm is
+introduced in Sec. 4 and some of its properties are highlighted in Sec. 5. A
+Student’s t smoother is introduced in Sec. 6. Simulation examples are provided
+in Sec. 7 and followed by concluding remarks in Sec. 8.
+2
+Student’s t and Elliptically Contoured Distri-
+butions
+This section presents useful results for Student’s t distribution. A more detailed
+account can be found in [4, 22]. Some of the insights also hold for the wider
+class of elliptically contoured distributions, which appear less known in the
+state estimation context and are therefore included here.
+2.1
+Motivation for using Student’s t distribution
+The introduction highlighted the need for heavy-tailed distributions to model
+real-world phenomena. Student’s t distribution is a close relative of the Gaussian
+distribution that can exhibit heavy-tails for certain parameter choices. Fig. 1
+shows the probability density functions N(x; 0, 1) and St(x; 0, 0.8, 3) of a Gaus-
+sian and a t distribution, respectively. Also shown are 50 realizations of each.
+-10
+-8
+-6
+-4
+-2
+0
+2
+4
+6
+8
+10
+x
+p(x)
+Gaussian
+Student's t
+Figure 1: The probability density functions of a t and Gaussian distribution,
+St(0, 0.8, 3) and N(0, 1), respectively. Also shown are 50 random samples of
+each.
+The parameters of St(0, 0.8, 3) have been chosen to approximately resemble
+N(0, 1) around 0. Hence, the samples around 0 could come from either of the
+two distributions. A few t samples, however, are farther from 0. The lack of such
+values for N(0, 1) lies in the lack of probability mass in the tails. Speciﬁcally, the
+3
+
+=== PAGE 4 ===
+probability of |x| > 3 is only 0.0027 for N(0, 1) and 0.044 for St(0, 0.8, 3). The
+logarithmic illustration in Fig. 2 shows how fast N(x; 0, 1) decays in comparison
+to St(x; 0, 0.8, 3), and visualizes the heavy tails of the latter.
+-10
+-8
+-6
+-4
+-2
+0
+2
+4
+6
+8
+10
+x
+-15
+-10
+-5
+0
+log p(x)
+Gaussian
+Student's t
+Figure 2: The logarithms of the probability density functions in Fig. 1.
+It must be noted that the variances are diﬀerent (1 for N(0, 1) and 3 · 0.8
+for St(0, 0.8, 3)). A moment matched t density would be much more peaked
+around 0. This highlights that care must be taken when replacing Gaussian by
+t noise in estimation problems.
+2.2
+Useful results for Student’s t distribution
+An n-dimensional Student’s t random variable ξ is characterized by a mean
+vector µ, a positive (semi-)deﬁnite symmetric n × n scale matrix Σ, and the
+scalar degrees of freedom ν > 0. Lower values for ν result in heavier tails. For
+positive deﬁnite Σ, the probability density function is given by
+St(ξ; µ, Σ, ν) = Γ( ν+n
+2
+)
+Γ( ν
+2 )
+1
+(νπ)
+n
+2
+1
+√
+det(Σ)
+ 1 + 1
+ν (ξ −µ)TΣ−1(ξ −µ)
+−n+ν
+2
+.
+(1)
+Alternatively, the density can be written as an inﬁnite Gaussian mixture [23]
+with a Gamma distributed latent variable λ
+St(ξ; µ, Σ, ν) =
+Z
+N(ξ; µ, 1
+λΣ)G(λ; ν
+2, ν
+2) dλ.
+(2)
+For ν →∞the Gamma density tends to a Dirac pulse at 1 and St(x; µ, Σ, ν)
+converges to N(x; µ, Σ).
+The covariance matrix of ξ is ﬁnite only for ν > 2 and given by
+cov(ξ) =
+ν
+ν−2Σ,
+ν > 2.
+(3)
+Similar conditions apply for the other moments to exist. For example, the case
+ν = 1 yields a Cauchy distribution which does not have a mean value.
+Linear transformations of t vectors maintain their degrees of freedom. The
+mean and scale matrix are transformed similar to the parameters in the Gaussian
+case. In particular, for partitioned vectors ξ with
+p(ξ) = p(ξ1, ξ2) = St
+
+ξ1
+ξ2
+
+;
+
+µ1
+µ2
+
+,
+ Σ1
+Σ12
+ΣT
+12
+Σ2
+
+, ν
+
+,
+(4)
+4
+
+=== PAGE 5 ===
+the marginal density of ξ2 is given by
+p(ξ2) = St(ξ2; µ2, Σ2, ν).
+(5)
+The conditional density of ξ1 given ξ2 is also a t density, but with increased
+degrees of freedom. The parameters in
+p(ξ1 | ξ2) = St
+
+ξ1; µ1|2, Σ′
+1|2, ν1|2
+
+(6)
+are given by
+µ1|2 = µ1 + Σ12Σ−1
+2 (ξ2 −µ2) = µ1 + Υ(ξ2 −µ2),
+(7a)
+Σ1|2 = Σ1 −Σ12Σ−1
+2 ΣT
+12 = Σ1 −ΥΣ2ΥT,
+(7b)
+Σ′
+1|2 = ν+(ξ2−µ2)Σ−1
+2
+(ξ2−µ2)T
+ν+n2
+Σ1|2,
+(7c)
+ν1|2 = ν + n2,
+(7d)
+where a “gain matrix” Υ = Σ12Σ−1
+2
+has been introduced. The conditional mean
+value (7a) is the same as in the Gaussian case. The conditional scale matrix (7c)
+corresponds to that of the Gaussian (7b), but scaled by a factor that depends
+nonlinearly on ξ2. The alert reader will recognize the relation of (7a) and (7b)
+to the Kalman ﬁlter measurement update.
+2.3
+Elliptically contoured distributions
+Both Student’s t and the Gaussian distribution belong to the family of ellipti-
+cally contoured distributions [24–26]. Common to them is the recurrence of (7a)
+and (7b) and a number of convenient properties.
+Elliptically contoured random variables ξ are characterized by probability
+density functions
+p(ξ) =
+1
+√
+det(Σ)g
+ (ξ −µ)TΣ−1(ξ −µ)
+
+,
+(8)
+that solely depend on ξ via a quadratic form. Hence, regions of constant p(ξ) are
+ellipsoids. The function g(r2) ≥0 is called density generator and must satisfy
+Z
+· · ·
+Z
+g(uTu) du1 · · · dun = 1
+(9)
+for (8) to be a valid probability density function. In the Gaussian case g(r2) =
+(2π)−n
+2 exp(−r2/2). The Huber cost function in robust regression [27] can be
+related to an elliptically contoured density with g(r2) ∝exp(−r2) for |r| < r0
+and g(r2) ∝exp(−|r|) otherwise.
+The mean and covariance of ξ are given by [26]
+E(ξ) = µ,
+E(r) < ∞,
+(10a)
+cov(ξ) = E(r2)
+n
+Σ,
+E(r2) < ∞,
+(10b)
+5
+
+=== PAGE 6 ===
+where r has the probability density function
+p(r) = 2π
+n
+2
+Γ( n
+2 )rn−1g(r2).
+(11)
+Familiar results can be derived for partitioned parameters as used in (4).
+Manipulations of the quadratic form using (7a) and (7b) yield
+(ξ −µ)TΣ−1(ξ −µ)
+= (ξ1 −µ1|2)TΣ−1
+1|2(ξ1 −µ1|2) + (ξ2 −µ2)TΣ−1
+2 (ξ2 −µ2),
+(12)
+as shown in App. A. Inserting a known ξ2 does not change that ξ1 enters (12) in
+a quadratic form. Hence, the conditional density p(ξ1 | ξ2) remains elliptically
+contoured with
+E(ξ1 | ξ2) = µ1|2,
+(13a)
+cov(ξ1 | ξ2) ∝Σ1|2.
+(13b)
+That is, the conditional mean (7a) is shared by all elliptically contoured dis-
+tribution. The conditional covariance is always proportional to (7b). From an
+estimation perspective, the above can be related to the optimality of the Kalman
+ﬁlter measurement update for diﬀerent noise distributions.
+3
+Recursive Bayesian Filtering and Smoothing
+We consider Bayesian ﬁltering and smoothing for linear state-space models
+xk+1 = Fxk + vk,
+(14a)
+yk = Hxk + ek,
+(14b)
+where xk is the n-dimensional state and yk is the m-dimensional measurement
+at time k. The initial state x0 and the process and measurement noise, vk and
+ek, respectively, are mutually independent and Student’s t distributed with
+p(x0) = St(x0; ˆx0, P0, η0),
+(15a)
+p(vk) = St(vk; 0, Q, γ),
+(15b)
+p(ek) = St(ek; 0, R, δ).
+(15c)
+For white noise vk and ek, the above forms a Markov model with the transition
+density and the likelihood
+p(xk+1 | xk) = St(xk+1; Fxk, Q, γ),
+(16a)
+p(yk | xk) = St(yk; Hxk, R, δ).
+(16b)
+A number of useful conditional independence results follow [2].
+From (14) and (15) follows that xk is a random variable for all k. Hence,
+Bayesian state estimation amounts to the challenge of ﬁnding conditional densi-
+ties p(xk | y1:L) for k = 1, . . . , k, where y1:L = {y1, . . . , yL} contains the available
+measurements. Three types of problems can be distinguished: k > L is called
+prediction, k = L ﬁltering, and k < L smoothing.
+6
+
+=== PAGE 7 ===
+3.1
+State estimation via transformation, marginalization,
+and conditioning
+Before delving into recursive Bayesian ﬁltering and smoothing solutions [2] we
+note that Bayesian state estimation problems can be formulated as basic opera-
+tions on probability density functions. For example, the probabilistic description
+in (15) can be used to formulate a density p(x0, v0:L−1, e1:L) that characterizes
+all the involved variables to create x0:L and y1:L in a probabilistic fashion. Such
+a joint density can also go beyond the independence assumptions of (15) and,
+for example, account for relations of ek and vk in the case of feedback control.
+Furthermore, a linear relation
+x0:L
+y1:L
+
+= T
+
+
+x0
+v0:L−1
+e1:L
+
+
+(17)
+is easily found for linear models (14). Many distributions, including all ellip-
+tically contoured distributions of Sec. 2, have simple expressions for linearly
+transformed random variables. Hence, a density p(x0:L, y1:L) can be obtained
+by transformation of p(x0, v0:L−1, e1:L). Even the nonlinear case can allow for
+ﬁnding p(x0:L, y1:L) using a transformation theorem for probability densities [28,
+Theorem 2.1] under some conditions for the involved functions.
+From the joint density, the measurements y1:L can be included via the op-
+eration of conditioning
+p(x0:L | y1:L) = p(x0:L, y1:L)
+p(y1:L)
+.
+(18)
+Finally, the marginal smoothing density is obtained by marginalization
+p(xk | y1:L) =
+Z
+· · ·
+Z
+p(x0:L | y1:L) dx1:k−1 dxk+1:L.
+(19)
+If carried out exactly, the order of transformation, marginalization, and con-
+ditioning can be interchanged. However, care must taken to keep all relevant
+probabilistic dependencies before marginalization.
+In linear Gaussian state-
+space models, all densities commute under the above operations. Hence, algo-
+rithms for the case of correlated noise can be easily devised in the above frame-
+work. Of course, some extra work is required to arrive at recursive formulas in
+the spirit of the Kalman ﬁlter.
+For approximate nonlinear or non-Gaussian state estimation, the recognition
+of the above operations is often used to devise intermediate approximations that
+lead to convenient algorithms. For example, nonlinear Kalman ﬁlters [29] can
+be derived from an intermediate Gaussian assumption on p(xk, yk | y1:k−1) from
+which the Kalman ﬁlter measurement update follows via conditioning on yk. In
+a similar fashion, the ﬁlter of Sec. 4 introduces intermediate t densities.
+7
+
+=== PAGE 8 ===
+3.2
+Sequential solutions
+Compact recursive expressions for Bayesian state estimation [2] can be derived
+for Markov models speciﬁed by a transition density p(xk+1 | xk) and a likelihood
+function p(yk | xk).
+The one-step-ahead prediction and ﬁltering densities are given by
+p(xk+1 | y1:k) =
+Z
+p(xk+1 | xk)p(xk | y1:k) dxk,
+(20a)
+p(xk | y1:k) = p(yk | xk)p(xk | y1:k−1)
+p(yk | y1:k−1)
+,
+(20b)
+with a normalization constant
+p(yk | y1:k−1) =
+Z
+p(yk | xk)p(xk | y1:k−1) dxk.
+(20c)
+For L > k, a backward recursion for the smoothing density is given by
+p(xk | y1:L) =
+Z
+p(xk, xk+1 | y1:L) dxk+1
+(21a)
+=
+Z
+p(xk | xk+1, y1:k)p(xk+1 | y1:L) dxk+1
+(21b)
+= p(xk | y1:k)
+Z p(xk+1 | xk)p(xk+1 | y1:L)
+p(xk+1 | y1:k)
+dxk+1.
+(21c)
+3.3
+A ﬁltering step for Student’s t noise
+We here investigate an exact ﬁltering step for Student’s t noise using the ex-
+pressions of the previous section. This does not yield a closed form recursion
+because of a complicated dependence on latent Gamma variables.
+However,
+familiar expressions related to the KF equations in App. B.1 are revealed. The
+following results are the basis for the ﬁlter development in Sec. 4 and can be
+used to develop approaches beyond it.
+As starting point we assume a Student’s t ﬁltering density
+p(xk | y1:k) = St(xk; ˆxk|k, Pk|k, ηk).
+(22)
+One-step-ahead prediction (20a) requires the joint density under the integrals.
+Using the transition density (16a) and the expression (2) for t densities, we
+8
+
+=== PAGE 9 ===
+obtain
+p(xk, xk+1|y1:k) = p(xk+1|xk)p(xk | y1:k)
+=
+ZZ
+N(xk+1; Fxk, 1
+λ′ Q)N(xk; ˆxk|k, 1
+λPk|k)
+× G(λ′; γ
+2 , γ
+2 )G(λ; ηk
+2 , ηk
+2 ) dλ dλ′
+=
+ZZ
+N
+  xk
+xk+1
+
+;
+ ˆxk|k
+F ˆxk|k
+
+,
+ 1
+λPk|k
+1
+λPk|kF T
+1
+λFPk|k
+1
+λFPk|kF T + 1
+λ′ Q
+!
+× G(λ′; γ
+2 , γ
+2 )G(λ; ηk
+2 , ηk
+2 ) dλ dλ′
+=
+ZZ
+p(xk, xk+1|λ, λ′, y1:k)p(λ, λ′ | y1:k) dλ dλ′,
+(23)
+which can be split into two factors under the integral. Only the ﬁrst factor
+depends on xk. Hence, marginalization of xk can be performed for the condi-
+tionally Gaussian density p(xk, xk+1|λ, λ′, y1:k) to yield
+p(xk+1|y1:k)
+=
+ZZ
+N(xk+1; F ˆxk|k, 1
+λFPk|kF T + 1
+λ′ Q)p(λ, λ′ | y1:k) dλ dλ′.
+(24)
+After introducing
+ˆxk+1|k = F ˆxk|k,
+(25)
+Pk+1|k(λ, λ′) = 1
+λFPk|kF T + 1
+λ′ Q,
+(26)
+a (λ, λ′)-dependent version of the Kalman ﬁlter time update (73) in App. B.1
+becomes apparent.
+Using the likelihood (16b) and (2), we can carry out similar steps for the
+joint prediction density:
+p(xk, yk | y1:k−1) = p(yk | xk)p(xk | y1:k−1)
+=
+ZZZ
+N(yk; Hxk,
+1
+λ′′ R)N(xk; ˆxk|k−1, Pk|k−1(λ, λ′))
+× p(λ, λ′ | y1:k−1)G(λ′′; δ
+2, δ
+2) dλ dλ′ dλ′′
+=
+ZZZ
+p(xk, yk|λ, λ′, λ′′, y1:k−1)
+× p(λ, λ′, λ′′ | y1:k−1) dλ dλ′ dλ′′
+(27)
+to obtain another conditionally Gaussian factor
+p(xk, yk|λ, λ′, λ′′, y1:k−1)
+= N
+ 
+xk
+yk
+
+;
+
+ˆxk|k−1
+Hˆxk|k−1
+
+,
+
+Pk|k−1(λ, λ′)
+Pk|k−1(λ, λ′)HT
+HPk|k−1(λ, λ′)
+Sk(λ, λ′, λ′′)
+!
+(28)
+9
+
+=== PAGE 10 ===
+under the integrals. Here, a (λ, λ′, λ′′)-dependent version of the Kalman ﬁlter
+residual covariance (74a) in App. B.1 is introduced:
+Sk(λ, λ′, λ′′) = HPk|k−1(λ, λ′)HT +
+1
+λ′′ R.
+(29)
+Again, the density p(λ, λ′, λ′′ | y1:k−1) is a product of Gamma densities that does
+not depend on xk or yk. Therefore, we can devise a version of the Kalman gain
+in (74b),
+Kk(λ, λ′, λ′′) = Pk|k−1(λ, λ′)HTSk(λ, λ′, λ′′)−1,
+(30)
+and perform conditioning on yk for (28). The resulting
+p(xk | y1:k, λ, λ′, λ′′) = N(xk; ˆxk|k(λ, λ′, λ′′), Pk|k(λ, λ′, λ′′))
+(31)
+is speciﬁed by the parameters
+ˆxk|k(λ, λ′, λ′′) = ˆxk|k−1 + Kk(λ, λ′, λ′′)(yk −Hˆxk|k−1),
+Pk|k(λ, λ′, λ′′) = Pk|k−1(λ, λ′) −Kk(λ, λ′, λ′′)Sk(λ, λ′, λ′′)Kk(λ, λ′, λ′′)T. (32)
+The relation to the Kalman ﬁlter measurement update (75) is apparent. The
+complete ﬁltering density is given by
+p(xk | y1:k) =
+ZZZ
+p(xk | y1:k, λ, λ′, λ′′)p(λ, λ′, λ′′ | y1:k−1) dλ dλ′ dλ′′.
+(33)
+Because of the latent variables (λ, λ′, λ′′) and their complicated dependence, the
+above is not a t density. This discloses a diﬃcult lack of recursive solutions for
+Student’s t noise.
+A simplistic approximation of (33) is to assert that λ = λ′ = λ′′. Then the
+gain Kk in (30) no longer depends on λ and
+p(xk | y1:k) =
+Z
+N(xk; ˆxk|k, 1
+λPk|k)G(λ | ηk
+2 , ηk
+2 ) dλ
+(34)
+is a t density with the Kalman ﬁlter mean and covariance (75). However, (34)
+does not represent any features of the t distribution in the update equations.
+In contrast, the algorithm of Sec. 4 proposes intermediate approximations to
+exploit convenient results for t random variables. Nevertheless, the expressions
+of this section can serve as starting point for alternative t ﬁlter approaches
+beyond our development.
+3.4
+A scalar example
+The lack of compact recursive solutions for p(xk | y1:k) in the presence of t noise
+is a rather sobering result.
+A theoretical analysis of smoothing would yield
+similarly complicated expressions.
+We here complement these insights with
+a look at numerical solutions of (20) and (21) for a linear model, with the
+result that the ﬁltering and smoothing densities appear unimodal at most time
+instances. Multimodal ﬁltering densities can appear, though.
+10
+
+=== PAGE 11 ===
+The considered model is a Student’s t random walk that is observed in
+Student’s t noise,
+xk+1 = xk + vk,
+(35a)
+yk = xk + ek,
+(35b)
+with vk ∼St(0, 1, 3), ek ∼St(0, 1, 3), and x0 ∼St(0, 1, 3).
+Point mass ﬁlters and smoothers [30,31] are used to compute the Bayesian
+state estimation densities. The results for a realization with k = 0, . . . , 15 are
+shown in Fig. 3. The densities are unimodal most of the times. The prediction
+densities p(xk+1 | y1:k) appear as broadened versions of p(xk | y1:k).
+On two
+occasions (k = 9 and k = 12) the prediction p(xk | y1:k−1) and measurements yk
+are in conﬂict because of an outlier in the latter. The ﬁltering density p(xk | y1:k)
+becomes bimodal for k = 9 and heavily skewed for k = 12. The smoothing
+results stem from a backward pass initialized with the ﬁltering result for k =
+L = 15. Only one of the two modes persists in p(xk | y1:L) for k = 9.
+The numerical results suggest that unimodal, yet heavy-tailed ﬁlters and
+smoothers can provide useful approximations to the exact densities.
+4
+A Student’s t Filter
+The ﬁltering algorithm of this section was ﬁrst presented in [3]. However, we
+explain some of the details that were left open in the original submission and
+highlight potential pitfalls that also aﬀect the recent adaptions in [17,18].
+4.1
+A simple ﬁlter based on intermediate approximations
+Similar to the exact case of Sec. 3.3, our starting point is a t density (22) for
+p(xk | y1:k).
+The ﬁrst challenge in the one-step-ahead prediction is that the
+intermediate joint density p(xk, xk+1|y1:k) contains a product of t densities that
+has its origin in the independence of p(xk | y1:k) and p(vk) of (15b). If, however,
+we sacriﬁce the independence and assume a joint t density
+p(xk, vk | y1:k) = St
+
+xk
+vk
+
+;
+
+ˆxk|k
+0
+
+,
+P ′
+k|k
+0
+0
+Q′
+
+, η′
+k
+
+(36)
+with uncorrelated xk and vk, joint degrees of freedom η′
+k, and parameters P ′
+k|k
+and Q′, then
+p(xk, xk+1 | y1:k) = St
+  xk
+xk+1
+
+;
+ ˆxk|k
+ˆxk+1|k
+
+,
+"
+P ′
+k|k
+P ′
+k|kF T
+FP ′
+k|k
+Pk+1|k
+#
+, η′
+k
+!
+(37)
+follows from the rules for linear transformation of t vectors.
+The prediction
+density p(xk+1 | y1:k) = St(xk+1; ˆxk+1|k, Pk+1|k, η′
+k), with the parameters
+ˆxk+1|k = F ˆxk|k,
+(38a)
+Pk+1|k = FP ′
+k|kF T + Q′,
+(38b)
+11
+
+=== PAGE 12 ===
+-10
+-8
+-6
+-4
+-2
+0
+2
+4
+6
+8
+10
+x
+0
+2
+4
+6
+8
+10
+12
+14
+16
+Densities at time k
+True State
+Measurement
+Prediction
+Filtering
+Smoothing
+Figure 3:
+Numerically computed one-step-ahead prediction (blue), ﬁltering
+(black), and smoothing (orange) densities for a Student’s t random walk ob-
+served in t noise for several consecutive time steps. The true states and mea-
+surements are illustrated as green and red dots, respectively.
+12
+
+=== PAGE 13 ===
+follows immediately.
+The prediction parameters resemble the KF time up-
+date (73). However, Pk+1|k is interpreted as scale rather than covariance matrix
+here.
+The choice of the adjusted parameters in (36), marked with primes, is post-
+poned to a later section. However, one choice is η′
+k = min(ηk, γ) to preserve the
+heaviest tails among the posterior xk and vk. Choosing Q′ = Q and P ′
+k|k = Pk|k
+is then a conservative choice in the sense that the assumed marginal covariance
+matrices are greater or equal to the original covariance matrices, i.e.,
+η′
+k
+η′
+k −2P ′
+k|k ≥
+ηk
+ηk −2Pk|k,
+η′
+k ≤ηk.
+(39)
+In order to prepare the measurement update, we must combine a prediction
+p(xk | y1:k−1) = St(xk; ˆxk|k−1, Pk|k−1, η′
+k−1)
+(40)
+with p(ek) of (15c). A joint t approximation similar to (36) is given by
+p(xk, ek | y1:k−1) = St
+xk
+ek
+
+;
+ˆxk|k−1
+0
+
+,
+P ′
+k|k−1
+0
+0
+R′
+
+, η′′
+k
+
+,
+(41)
+with joint degrees of freedom η′′
+k and adjusted matrices P ′
+k|k−1 and R′. Again,
+a simple choice is given by η′′
+k = min(η′
+k, δ) to preserve the heaviest tails, and
+P ′
+k|k−1 = Pk|k−1 and R′ = R. Consequently, the prediction density of the state
+and output can be written as
+p(xk, yk | y1:k−1) = St
+ 
+xk
+yk
+
+;
+
+ˆxk|k−1
+ˆyk
+
+,
+"
+P ′
+k|k−1
+P ′
+k|k−1HT
+HP ′
+k|k−1
+Sk
+#
+, η′′
+k
+!
+.
+(42)
+The output prediction and its covariance (similar to (74a) in the KF) follow
+from a linear transformation:
+ˆyk = Hˆxk|k−1,
+(43a)
+Sk = HP ′
+k|k−1HT + R′.
+(43b)
+Finally, a measurement update can be derived from the conditional t den-
+sity (6) and its parameters (7). Similar to the Kalman ﬁlter, a gain matrix
+Kk = P ′
+k|k−1HTS−1
+k
+(44)
+is used to create the ﬁltering mean and the matrix in
+ˆxk|k = ˆxk|k−1 + Kk(yk −ˆyk),
+(45a)
+P ′′
+k|k = Pk|k−1 −KkSkKT
+k .
+(45b)
+The result P ′′
+k|k is, however, further scaled by a factor that nonlinearly depends
+on yk. Also, the degrees of freedom increase. The update
+Pk|k = η′′
+k + (yk −ˆyk)TS−1
+k (yk −ˆyk)
+η′′
+k + m
+P ′′
+k|k,
+(45c)
+ηk = η′′
+k + m
+(45d)
+13
+
+=== PAGE 14 ===
+completes the ﬁlter recursion by providing the parameters of
+p(xk | y1:k) = St(xk; ˆxk|k, Pk|k, ηk).
+(46)
+The degrees of freedom (45d) increase after the measurement update, but are
+reduced to η′
+k as ﬁrst step in the time update. If it were not for this reduction,
+the ﬁlter would soon converge to a KF. In fact, the scaling of (45c) becomes 1 for
+η′′
+k →∞and only the KF measurement update remains. Hence, the KF is one
+instance of the above ﬁlter. This insight is in accordance with the convergence
+of Student’s t distribution to the Gaussian for inﬁnite degrees of freedom.
+The two approximations (36) and (41) lead to t densities in (37) and (42) and
+a ﬁlter that resembles the KF except for the nonlinear dependence of Pk|k on
+yk. Similar approximations are common to many state estimation algorithms.
+For example, nonlinear Kalman ﬁlters [2,29] assume the prediction and ﬁltering
+densities to be Gaussian to justify the KF measurement update (75).
+The
+interacting multiple model (IMM) ﬁlter [32] reduces Gaussian mixture densities
+to single components in order to maintain compact expressions.
+The choice
+of intermediate Gaussian or t densities could be replaced by other elliptically
+contoured density with desired properties. A ﬁlter could then be derived from
+the results in Sec. 2.3. Again, such a ﬁlter would bare some resemblance to the
+KF.
+A point that has not been clariﬁed is the choice of degrees of freedom for (36)
+and (41). For the user it is particularly simple to assume joint degrees of freedom
+for x0, vk, and ek in (15) from the beginning and to maintain these throughout
+time. The choice η′
+k = η0 = γ = δ results in η′′
+k = η′
+k. The only remaining
+adjustment is to go from ηk back to η′
+k after the measurement update. A dis-
+cussion that also includes the matrix parameters of (36) and (41) is given in the
+following sections.
+4.2
+Approximation by a joint t density
+This section evaluates the approximation of a product of t densities by a joint
+t density, which is performed in (36) and (41) and serves as the basis of the t
+ﬁlter. The discussion is based on a simple experiment in which
+p(ξ) = p(ξ1, ξ2) = St(ξ1; 0, Σ1, ν1) St(ξ2; 0, Σ2, ν2)
+(47)
+with scalar ξ1 and ξ2 is approximated by
+q(ξ) = q(ξ1, ξ2) = St
+ξ1
+ξ2
+
+;
+0
+0
+
+,
+Σ′
+1
+0
+0
+Σ′
+2
+
+, ν′
+
+.
+(48)
+Though not independent any longer, the zero correlation between ξ1 and ξ2 is
+preserved. We chose Σ1 = Σ2 = 1, ν1 = 10, and ν2 = 3. Hence, ξ2 exhibits
+heavier tails than ξ1. Fig. 4 shows a plot of p(ξ) on a logarithmic scale. The
+contours of constant p(ξ) are diamond-shaped. For illustration purposes, all
+values below a threshold of −5 are black.
+14
+
+=== PAGE 15 ===
+-4
+-3
+-2
+-1
+0
+1
+2
+3
+4
+91
+-3
+-2
+-1
+0
+1
+2
+3
+92
+-5
+-4.5
+-4
+-3.5
+-3
+-2.5
+-2
+-1.5
+Figure 4: Logarithm of the original density p(ξ) for Σ1 = Σ2 = 1, ν1 = 10, and
+ν2 = 3. The contours of constant p(ξ) are diamond-shaped.
+Diﬀerent parameters Σ′
+1, Σ′
+2, and ν′ are assessed in terms of the Kullback-
+Leibler divergence (KLD)
+KL(p∥q) =
+Z
+p(ξ) log
+p(ξ)
+q(ξ)
+
+dξ,
+(49)
+which is a well-established measure for the discrepancy between probability
+densities [23]. We compute (49) numerically over a dense grid in ξ1 and ξ2.
+Furthermore, we restrict our experiments to integer ν′ ∈{3, . . . , 10} and change
+Σ′
+1 and Σ′
+2 in increments of 0.05 to limit the required computations. The lowest
+achievable KLD as a function of ν′ is given in Fig. 5. The optimal ν′ = 6 lies
+between ν1 and ν2.
+3
+4
+5
+6
+7
+8
+9
+10
+8'
+0.02
+0.025
+0.03
+0.035
+0.04
+0.045
+Best KL(p||q)
+Figure 5: The lowest achieved KLD values for diﬀerent ν′.
+Fig. 6 illustrates the KLD as a function of Σ′
+1 and Σ′
+2 for ν′ = 6.
+The
+best Σ′
+1 = 0.9 but Σ′
+1 = Σ1 is almost as good. The best Σ′
+2 = 1.4 is larger
+than Σ2 to account for the increased degrees of freedom. The resulting q(ξ)
+is shown in Fig. 7. Although optimal in the KLD sense, some diﬀerences to
+15
+
+=== PAGE 16 ===
+8' = 6
+0.4
+0.6
+0.8
+1
+1.2
+1.4
+1.6
+'1'
+0.8
+1
+1.2
+1.4
+1.6
+1.8
+2
+'2'
+0.02
+0.03
+0.04
+0.05
+0.06
+0.07
+0.08
+Figure 6: The obtained KLD values for ν′ = 6 as a function of Σ′
+1 and Σ′
+2.
+-4
+-3
+-2
+-1
+0
+1
+2
+3
+4
+91
+-3
+-2
+-1
+0
+1
+2
+3
+92
+-5
+-4.5
+-4
+-3.5
+-3
+-2.5
+-2
+-1.5
+Figure 7: Logarithm of the approximating density q(ξ) for Σ′
+1 = 0.9, Σ′
+2 = 1.4,
+and ν′ = 6. The contours of constant q(ξ) are ellipses.
+Fig. 4 should be noted. First, the regions of constant q(ξ) are ellipses. Second,
+the approximation appears more peaked around 0 and the tails in ξ2 are less
+pronounced. The reason for this is that the KLD (49) is maximized by shifting
+the probability mass of q(ξ) where p(ξ) is large.
+From a robustness perspective, it is desirable to retain the tails in ξ2. There-
+fore, we investigate ν′ = ν2 = 3 as common degrees of freedom. Although largest
+in Fig. 5, the achievable KLD of 0.04 for ν′ = 3 is still on the lower end of the
+scale in Fig. 6. The resulting KLD as function of Σ′
+1 and Σ′
+2 is given in Fig. 8.
+The best values are Σ′
+1 = 0.8 and Σ′
+2 = 1.1 and the corresponding q(ξ) is shown
+in Fig. 9. Now, the tails of p(x) are resembled more conservatively. Moreover,
+the approximation close to the mean appears more similar to p(x) in Fig. 4.
+As a downside, the elliptical approximation makes samples that are large in
+magnitude for both ξ1 and ξ2 more likely than for the original p(x).
+To conclude, the decrease in degrees of freedom for ξ1 required a decreased
+Σ′
+1 to give the optimal KLD. Increasing the degrees of freedom for ξ2 required an
+increased Σ′
+2. An increase in degrees of freedom for ξ2 leads to less pronounced
+16
+
+=== PAGE 17 ===
+8' = 3
+0.4
+0.6
+0.8
+1
+1.2
+1.4
+1.6
+'1'
+0.8
+1
+1.2
+1.4
+1.6
+1.8
+2
+'2'
+0.02
+0.03
+0.04
+0.05
+0.06
+0.07
+0.08
+Figure 8: The obtained KLD values for ν′ = 3 as a function of Σ′
+1 and Σ′
+2.
+-4
+-3
+-2
+-1
+0
+1
+2
+3
+4
+91
+-3
+-2
+-1
+0
+1
+2
+3
+92
+-5
+-4.5
+-4
+-3.5
+-3
+-2.5
+-2
+-1.5
+Figure 9: Logarithm of the approximating density q(ξ) for Σ′
+1 = 0.8, Σ′
+2 = 1.1,
+and ν′ = 3.
+tails. A conservative choice that preserves these tails, although not optimal in
+terms of the KLD, would be to set ν′ = ν2.
+4.3
+Marginal approximation via matrix parameter adjust-
+ment
+The experiment of Sec. 4.2 investigated a joint t density approximation for a
+product of two t densities.
+Although simple for the shown low-dimensional
+example, this is diﬃcult in general. However, the approximations in Sec. 4.2
+were reduced to choosing the parameters of the marginal densities of ξ1 and ξ2
+after selecting the common degrees of freedom ν′.
+Therefore, we here discuss the approximation of one n-dimensional t density
+p(ξ) by another t density q(ξ) with
+p(ξ) = St(ξ; 0, Σ, ν),
+(50a)
+q(ξ) = St(ξ; 0, cΣ, ν′).
+(50b)
+17
+
+=== PAGE 18 ===
+The scale matrix of q(ξ) is adjusted with a factor c to preserve the correlation
+among the components of ξ. Motivated by the intention to keep the heaviest
+tails, we investigate only reduced degrees of freedom ν′ < ν. The following shows
+that moment matching can entail negative eﬀects and that c can be devised from
+an oﬄine optimization that does not depend on Σ.
+Again, our starting point is the Kullback-Leibler divergence (49). We ﬁrst
+note that the KLD between p(ξ) and q(ξ) is a function in which ξ enters only in
+quadratic forms ξTΣ−1ξ. Using a technique called stochastic decoupling, which
+is often applied in nonlinear Kalman ﬁlters to simplify Gaussian integrals [29],
+we obtain
+KL(p∥q) =
+Z
+St(ξ; 0, Σ, ν) log
+ St(ξ; 0, Σ, ν)
+St(ξ; 0, cΣ, ν)
+
+dξ
+=
+Z
+St(ξ′; 0, I, ν) log
+ St(ξ′; 0, I, ν)
+St(ξ′; 0, cI, ν)
+
+dξ′.
+(51)
+That is, the KLD does does not depend on the speciﬁc Σ, but is a function of ν,
+ν′, and n only. Furthermore, (51) can be easily evaluated using n-dimensional1
+Monte Carlo integration for given c.
+It follows that c can be found oﬄine by a numerical minimization of (51).
+Fig. 10 illustrates the optimal c for diﬀerent n. As n increases, the optimal c
+approaches 1 regardless of ν and ν′. Hence, an adjustment of Σ to account for
+the change from ν to ν′ is less important in higher dimensions. For n = 1, we
+obtain 0.7 < c < 1 with smaller c for larger diﬀerences ν −ν′.
+As an alternative to the above, we investigate moment matching. In order
+to preserve the original covariance associated with p(ξ) in q(ξ), we must choose
+c = (ν′ −2)ν
+ν′(ν −2),
+(52)
+which can lead to very small values for ν′ < ν. Furthermore, (52) does not
+depend on n. Fig. 11 illustrates the obtained c for diﬀerent ν and ν′. Especially
+for ν′ = 3, c < 0.5 would yield much more peaked density functions.
+The
+covariance of a t vector is much inﬂuenced by the tails of p(ξ), and the tail
+behavior depends on ν. Therefore, moment matching can have the undesirable
+eﬀect of producing too narrow q(ξ). We illustrate this for a scalar example with
+p(ξ) = N(ξ; 0, 1) and q(ξ) = St(ξ; 0, c, 3), i.e., ν = ∞and ν′ = 3. The KLD and
+moment matching yield c = 0.63 and c = 1/3, respectively. The plots of p(ξ)
+and q(ξ) in Fig. 11 reveal that the KLD approach better reﬂects p(ξ).
+5
+Algorithmic Properties and Extensions
+A number of theoretical results as well as ideas for algorithmic extension are
+provided in this section.
+1Further simpliﬁcation to obtain a scalar integral is possible [4] but n-dimensional Monte
+Carlo integration works well for our purposes.
+18
+
+=== PAGE 19 ===
+n=1
+5
+10
+15
+20
+25
+30
+5
+10
+8'
+0.4
+0.6
+0.8
+n=2
+5
+10
+15
+20
+25
+30
+5
+10
+8'
+0.4
+0.6
+0.8
+n=3
+5
+10
+15
+20
+25
+30
+5
+10
+8'
+0.4
+0.6
+0.8
+n=10
+5
+10
+15
+20
+25
+30
+5
+10
+8'
+0.4
+0.6
+0.8
+n=30
+5
+10
+15
+20
+25
+30
+8
+5
+10
+8'
+0.4
+0.6
+0.8
+Figure 10: The optimal factors c obtained by KLD minimization for diﬀerent
+n, ν, and ν′.
+5
+10
+15
+20
+25
+30
+8
+4
+6
+8
+10
+8'
+0.4
+0.5
+0.6
+0.7
+0.8
+0.9
+Figure 11: The factors c obtained by moment matching for diﬀerent ν and ν′.
+19
+
+=== PAGE 20 ===
+-6
+-4
+-2
+0
+2
+4
+6
+x
+0
+0.2
+0.4
+0.6
+0.8
+p(x), q(x)
+Gaussian
+t - minimum KLD
+t - matched variance
+Figure 12: A Gaussian and two t density approximations with ν = 3 that are
+obtained by KLD minimization and moment matching, respectively.
+5.1
+An inherited optimality property
+We here show that the t ﬁlter of Section 4 can retain the minimum variance
+optimality of the KF, despite the fundamental diﬀerence that Pk|k in (45c) is a
+nonlinear function of yk.
+For a linear Gaussian model, the Bayesian prediction and ﬁltering densities
+are Gaussian and their parameters are given by the KF [2]. Now, assume that
+we employ a t ﬁlter step on the correct parameters ˆxk|k and Pk|k of the KF. For
+P ′
+k|k = Pk|k and Q′ = Q, the t ﬁlter and KF time update yield the same result.
+After a shift in k, we carry out the measurement update. For P ′
+k|k−1 = Pk|k−1,
+R′ = R, and η′′
+k = ηk, the t ﬁlter and KF measurement update diﬀer only by an
+extra factor
+d(yk) = (yk −ˆyk)TS−1
+k (yk −ˆyk) + η′
+k
+m + η′
+k
+(53)
+in (45c). The factor is random because of yk. In the Gaussian case, the exact
+conditional density of yk is
+p(yk | y1:k−1) = N(yk; ˆyk, Sk),
+(54)
+with parameters given by (43).
+Consequently, the quadratic form in d(yk)
+admits a chi-squared distribution with m degrees of freedom and mean value
+m [23]. The expected value of (53) averaged over all yk is
+E(d(y)) = m + ηk
+m + ηk
+= 1.
+(55)
+Hence, the t ﬁlter measurement update is that of the KF “on average” when
+applied to a linear Gaussian model. That is, also the minimum variance property
+of the KF [30] is preserved.
+5.2
+Square root implementation
+The similar structure of the t ﬁlter in Sec. 4 and the KF of App. B.1 facilitates
+that also algorithmic reformulations of the latter are inherited. For instance,
+20
+
+=== PAGE 21 ===
+square root implementations of the t ﬁlter can be devised by adjusting square
+root KF [1, 30] to include the nonlinear factor in (45c). Such a square root t
+ﬁlter then enjoys similar numerical stability and decreases the risk of indeﬁnite
+matrix parameters.
+5.3
+Application to nonlinear models
+Today’s literature oﬀers a wide range of nonlinear KF variants [2, 29] which
+employ the measurement update (75) of App. B.1 for nonlinear state-space
+models
+xk+1 = f(xk, vk),
+(56a)
+yk = h(xk, ek).
+(56b)
+Most of the the nonlinear KF can be derived from an intermediate Gaus-
+sian assumption for p(xk, yk | y1:k−1), with parameters that are computed using
+linearization [1, 30, 32], the unscented transformation [33], numerical integra-
+tion [34,35], or interpolation approaches [34,36].
+Such approaches can be adapted to the t ﬁlter framework by assuming an
+intermediate t density (42). A linearization approach similar to the extended
+KF was suggested in [3]. First attempts to employ numerical integration and
+deterministic sampling to ﬁnd the parameters of (42) can be found in [17,18].
+We here complement the latter with a Monte Carlo integration scheme.
+A time update for (56) can be achieved by sampling N random state and noise
+realizations with
+x(i)
+k
+∼St(ˆxk|k, Pk|k, ηk),
+v(i)
+k
+∼St(0, Q, γ).
+(57)
+Then, the state transition function is evaluated for all samples:
+x(i)
+k+1 = f(x(i)
+k , v(i)
+k ).
+(58)
+The parameters ˆxk+1|k and Pk+1|k of a t prediction density p(xk+1 | y1:k) with
+degrees of freedom η′
+k can be found using maximum likelihood estimation from
+the samples.
+An expectation maximization (EM) algorithm for this can be
+found in [37].
+A similar sampling and estimation scheme can be employed to ﬁnd the re-
+maining parameters of p(xk, yk | y1:k−1). Again, N samples
+x(i)
+k
+∼St(ˆxk|k−1, Pk|k−1, η′
+k−1),
+e(i)
+k
+∼St(0, R, δ)
+(59)
+are generated, transformed with the measurement function
+y(i)
+k
+= h(x(i)
+k , e(i)
+k ),
+(60)
+and processed via the EM algorithm. A t ﬁlter measurement update (45) con-
+cludes the iteration.
+Although heavy in terms of computations, such a Monte Carlo t ﬁlter can
+be especially helpful as benchmark method in the development of less compu-
+tationally intensive nonlinear t ﬁlters [17,18].
+21
+
+=== PAGE 22 ===
+6
+A Student’s t Smoother
+We here develop a backward recursion for Student’s t smoothing. A related
+approach for nonlinear models is discussed in [17], with focus on the required
+moment integrals. However, the repeated use of moment matching in [17] can
+entail some risks, as shown in Sec. 4.3.
+Our derivation follows that of the RTS smoother in App. B.2. Starting from
+the density product in (21b), we want to arrive at a t density approximation for
+p(xk, xk+1 | y1:L) in (21a). Then, simple marginalization yields the smoothing
+density p(xk | y1:L).
+The ﬁrst factor in (21b) follows from the joint t density p(xk, xk+1 | y1:k)
+in (37). Using the conditioning results for t densities (6) we obtain
+p(xk | xk+1, y1:k) = St(xk; ˇxk, ˇPk, ˇηk)
+(61)
+with
+ˇxk = ˆxk|k + Gk(xk+1 −ˆxk+1|k),
+(62a)
+ˇP ′
+k = P ′
+k|k −GkPk+1|kGT
+k ,
+(62b)
+ˇPk =
+η′
+k+(xk+1−ˆxk+1|k)TP −1
+k+1|k(xk+1−ˆxk+1|k)
+η′
+k+n
+ˇP ′
+k,
+(62c)
+ˇηk = η′
+k + n.
+(62d)
+and a smoothing gain matrix
+Gk = P ′
+k|kF TP −1
+k+1|k.
+(63)
+The parameters P ′
+k|k, Pk+1|k, and η′
+k are provided by a previously run t ﬁlter.
+For the second factor of (21b), we assume a smoothing density
+p(xk+1 | y1:L) = St(xk+1; ˆxk+1|L, Pk+1|L, η′
+k).
+(64)
+The degrees of freedom η′
+k is chosen such that (61) and (64) could come from
+conditioning and marginalization of a joint t density p(xk, xk+1 | y1:L), respec-
+tively. The xk-parameters of p(xk, xk+1 | y1:L) are the desired smoothing result.
+Similar to the RTS smoother derivation in App. B.2, we revisit the joint,
+marginal, and conditional t densities in (4–6) and identify ξ1 = xk, ξ2 = xk+1,
+µ2 = ˆxk+1|L, Σ2 = Pk+1|L, Υ = Gk to yield algebraic equations for the smooth-
+ing parameters µ1 = ˆxk|L and Σ1 = Pk|L.
+The smoothing mean follows immediately:
+ˆxk|L = ˆxk|k + Gk(ˆxk+1|L −ˆxk+1|k).
+(65)
+In order to ﬁnd the matrix parameter Pk|L, we compare
+η′
+k+(xk+1−ˆxk+1|L)TP −1
+k+1|L(xk+1−ˆxk+1|L)
+η′
+k+n
+(Pk|L −GkPk+1|LGT
+k ),
+(66a)
+η′
+k+(xk+1−ˆxk+1|k)TP −1
+k+1|k(xk+1−ˆxk+1|k)
+η′
+k+n
+(P ′
+k|k −GkPk+1|kGT
+k ).
+(66b)
+22
+
+=== PAGE 23 ===
+Unfortunately, the dependence on xk+1 impedes our eﬀorts. This is not sur-
+prising, though, since the product of t densities cannot be turned into a joint
+t density in general. A rewarding ad-hoc approximation is to ignore the scalar
+factors in (66). Then, the matrix update
+Pk|L = P ′
+k|k + Gk(Pk+1|k −Pk+1|L)GT
+k
+(67)
+follows from simple algebraic manipulations.
+The obtained backward recursion (65) and (67) is identical to the RTS so-
+lution (80).
+The eﬀect of the omitted factors and the inclusion of potential
+correction terms remain to be investigated.
+7
+Simulation Examples
+7.1
+A scalar example
+We revisit the example of Sec. 3.4. The performance of the KF and the RTS
+smoother (App. B) is compared to the Student’s t ﬁlter and smoother (Sec. 4
+and 6) for the same trajectory. The exact Bayesian one-step-ahead, ﬁltering,
+and smoothing densities are shown in Fig. 3. The green and red dots mark the
+true state and measurement, respectively.
+-12
+-10
+-8
+-6
+-4
+-2
+0
+2
+4
+6
+8
+x
+5
+6
+7
+8
+9
+10
+Densities at time k
+True State
+Measurement
+Prediction
+Filtering
+Smoothing
+Figure 13: Approximate one-step-ahead prediction (blue), ﬁltering (black), and
+smoothing (orange) densities obtained from a KF and an RTS smoother on the
+example of Figure 3. The true states and measurements are illustrated as green
+and red dots, respectively.
+Fig. 13 shows the KF and RTS smoother results obtained with the correct
+variance parameters. Hence, the algorithms are optimal in the minimum vari-
+ance sense among all linear ﬁlters and smoothers. However, an outlier at k = 9
+results in a ﬁltering density that does not cover the true state well. The mea-
+surement has a too large inﬂuence. The smoothing result for k = 9 is closer
+23
+
+=== PAGE 24 ===
+to the true state, but would still yield a worse estimate than the prediction for
+k = 9.
+-12
+-10
+-8
+-6
+-4
+-2
+0
+2
+4
+6
+8
+x
+5
+6
+7
+8
+9
+10
+Densities at time k
+True State
+Measurement
+Prediction
+Filtering
+Smoothing
+Figure 14: Approximate one-step-ahead prediction (blue), ﬁltering (black), and
+smoothing (orange) densities obtained from a t ﬁlter and smoother on the ex-
+ample of Figure 3. The true states and measurements are illustrated as green
+and red dots, respectively.
+Fig. 14 shows the performance for the t ﬁlter and smoother. No parameter
+scaling has been employed. Hence, the only diﬀerence to the KF is the nonlinear
+update of Pk|k in (45c). The outlier at k = 9 yields a broad ﬁltering density.
+The smoothing result resembles the prediction again. Hence, the performance
+of the t algorithms is favorable in comparison to the KF and RTS smoother.
+7.2
+Drone tracking
+The t ﬁlter and smoother are tested on a hypothetical drone tracking problem.
+We consider a conﬁned area that is observed by a number of cameras, e.g., a
+yard of some industry or government building. Fences and walls may keep out
+intruders on foot, but a drone or unmanned aerial vehicle (UAV) is more diﬃcult
+to prevent from entering. A tracking ﬁlter based on the camera data can be used
+to, e.g., initiate alarms. In comparison to the tracking of larger aircraft, drones
+are much more agile because of their size and actuation. Position measurements
+that are obtained from detections by several cameras can be subject to large
+errors due to the challenges in the image processing, e.g., with moving trees in
+the background. Thus, the example ﬁts the heavy-tailed noise assumptions of
+this paper.
+Trajectories of maneuvering drones are simulated using a constant velocity
+model [30] with a four-dimensional state xT
+k = [pT
+k , vT
+k ] that comprises horizontal
+position and velocity. The position pk is measured. The state-space model is
+24
+
+=== PAGE 25 ===
+given by
+xk+1 =
+
+I2
+TI2
+0
+I2
+
+xk +
+ T2
+2 I2
+TI2
+
+vk
+(68a)
+yk =
+I2
+0
+xk + ek.
+(68b)
+where T = 0.2 s is the sampling time.
+The process noise vk = ak models
+a zero-mean white acceleration input with a Gaussian distribution N(0, Qk).
+The nominal covariance Qk = Qnom = I2/T2 is valid for most k.
+However,
+maneuvers are introduced by setting Qk = Qman = 202Qnom for k = 25, 75, 125,
+which corresponds to the times t = 5, 15, 25 s. The measurements are corrupted
+by outliers in a similar way. The measurement noise ek = ˜pk is zero-mean white
+Gaussian noise with N(0, Rk) and covariance Rk = Rnom = 52I2 for most k and
+Rk = Rout = 252 for k = 50, 100. This induces large measurement errors at the
+times t = 10, 20 s.
+A yard of 300 × 300 m2 is considered. Furthermore, the speed sk = ∥vk∥2
+is limited to a maximum of 30 m/s. Trajectories of 151 time steps (30 second)
+are simulated with the initial state x0 = [150, 300, 0, −15]T and only accepted
+if the position and speed constraints are met at all k. Five drone trajectory
+realizations are illustrated in Fig. 15. The green dots mark the occurrence of
+maneuvers that lead to sudden turns or changes in velocity. Fig. 16 illustrates
+the correspondent speed proﬁles.
+-50
+0
+50
+100
+150
+200
+250
+300
+350
+Position [m]
+0
+50
+100
+150
+200
+250
+300
+Position [m]
+Figure 15: Five simulated drone trajectories. The green dots mark the occur-
+rence of maneuvers.
+Three ﬁlters are compared on the trajectories. The ﬁrst is a KF with knowl-
+edge of the nominal parameters Qnom and Rnom only. Second is a clairvoyant KF
+that knows also Qman and Rout and the times at which outliers occur. This is the
+optimal ﬁlter for the above problem, but it uses knowledge that is not available
+25
+
+=== PAGE 26 ===
+0
+5
+10
+15
+20
+25
+30
+Time [s]
+0
+5
+10
+15
+20
+25
+30
+Speed [m/s]
+Figure 16: Five simulated speed proﬁles for the trajectories in Figure 15. Ma-
+neuver times are illustrated by vertical lines.
+in real scenarios. Third is the t ﬁlter of Sec. 4 that employs the nominal pa-
+rameters only but, assumes t noise with 3 degrees of freedom. The intermediate
+approximation steps and the conversion of the noise distributions from Gaussian
+to Student’s t are carried out via minimization of the KLD, as described in 4.3.
+Furthermore, we run the RTS and t smoothers corresponding to the three ﬁlters.
+The performance is assessed via the position error ∥pk −ˆpk∥2. Fig 17 shows
+a typical result for an occurring outlier that is followed by a maneuver. The
+clairvoyant KF is not aﬀected by either.
+The nominal KF exhibits a large
+position error that decays slowly. The t ﬁlter with nominal parameters also
+experiences large position errors at the maneuver and outlier times. However,
+its performance improves quicker than in the nominal KF.
+Fig. 18 shows a similar result for the smoothers. Again, the clairvoyant RTS
+performs best. The t smoother is better in the shown example, but performs
+similar to the nominal RTS in other realizations. The lack of improvement is
+not surprising since the backward iterations of the RTS and t smoother (see
+App. B.2 and Sec. 6) are algebraically equivalent.
+To conﬁrm the above results for a larger number of realizations, we perform
+500 Monte Carlo simulations and compute the root mean square error
+e =
+ 
+1
+145
+150
+X
+k=5
+∥pk −ˆpk∥2
+2
+!1/2
+(69)
+for each. From the resulting e, an error density is computed via kernel density
+estimation2. The Monte Carlo error for the diﬀerent ﬁlters in shown in Fig. 19.
+It can be seen that the t ﬁlter improves the result of the nominal KF.
+A similar analysis of the smoothing error in Monte Carlo simulations is
+illustrated in Fig. 20. Here, only marginal improvement over the nominal KF
+2A kernel density estimate can be interpreted as smoothed histogram.
+26
+
+=== PAGE 27 ===
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+Time [s]
+0
+5
+10
+15
+20
+Position error [m]
+Maneuver
+Outlier
+KF nom.
+KF opt.
+TF nom.
+Figure 17: A representative position error proﬁle for the employed ﬁlters. Ma-
+neuver and outlier times are illustrated by vertical lines.
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+Time [s]
+0
+2
+4
+6
+8
+10
+Position error [m]
+Maneuver
+Outlier
+RTS nom.
+RTS opt.
+TS nom.
+Figure 18: A representative position error proﬁle for the employed smoothers.
+Maneuver and outlier times are illustrated by vertical lines.
+27
+
+=== PAGE 28 ===
+1
+1.5
+2
+2.5
+3
+3.5
+4
+4.5
+5
+5.5
+6
+Position error [m]
+0
+0.2
+0.4
+0.6
+0.8
+1
+1.2
+1.4
+1.6
+Error density
+KF nom.
+KF opt.
+TF nom.
+Figure 19: A kernel density estimate of the root mean square position error for
+the employed ﬁlters obtained from 500 Monte Carlo simulations.
+can be seen.
+However, all smoother variants perform well in comparison to
+the ﬁlters, which is a result of the inclusion of more measurements to compute
+smoothed estimates.
+0
+0.5
+1
+1.5
+2
+2.5
+3
+3.5
+4
+Position error [m]
+0
+0.5
+1
+1.5
+2
+2.5
+Error density
+KF nom.
+KF opt.
+TF nom.
+Figure 20: A kernel density estimate of the root mean square position error for
+the employed smoothers obtained from 500 Monte Carlo simulations.
+Some further insights from the experiments should be mentioned. An at-
+tempt to use gating in the KF, in order to discard measurement outliers, often
+leads to divergence.
+The reason for this is that both maneuvers and mea-
+surement outliers result in large residuals. Simulations without maneuvers or
+outliers yield similar performance for all algorithms, which conﬁrms the opti-
+mality discussion of Sec. 5.1. The choice of degrees of freedom in the t ﬁlter
+appears to have only a minor eﬀect on the error, unless chosen too large. Also
+28
+
+=== PAGE 29 ===
+the choice of matrix scaling appears secondary for the t ﬁlter. However, the
+smoother performed worse without the KLD scaling factors.
+The results advocate for the potential of Student’s t ﬁltering and smoothing
+as simple ways to robustify KF and RTS smoothers. Another simulation study
+performed by the authors, for a tracking problem without the yard and speed
+constraints, is described in [4, pp. 88–95] and conﬁrms the above ﬁndings. Fur-
+thermore, it compares the t ﬁlter to the variational ﬁlter of [10] and the particle
+ﬁlter [2,30] with the result of a similar advantage of the t ﬁlter approach.
+8
+Concluding Remarks
+We have investigated the use of Student’s t distribution as heavy-tailed alterna-
+tive to the Gaussian distribition. Results of the Student’s t and other elliptically
+contoured distributions have been put in context with the ubiquitous expres-
+sions of the Gaussian distribution. An exact ﬁltering discussion has shown the
+lack of exact closed form ﬁltering recursions in linear models with t noise.
+Using two intermediate t density approximations, a simple ﬁlter has been de-
+rived. The resulting expressions resemble the Kalman ﬁlter closely, but include
+a nonlinear update of a matrix parameter that depends on the measurement.
+Furthermore, extensions to nonlinear models and a smoother have been devised.
+The simulation examples advocate for the potential of our approach as simple
+but more robust alternative to the Kalman ﬁlter and the Rauch-Tung-Striebel
+smoother.
+A
+On Quadratic Forms of Partitioned Vectors
+We here derive the result (12). We assume that Σ and Σ2 have full rank. The
+matrix Σ1|2 of (7b) is the Schur complement of Σ2 in Σ. Consequently, Σ−1 can
+be written as [1, Equation (A.1.8)]
+Σ−1 =
+
+I
+0
+−Σ−1
+2 ΣT
+12
+I
+ Σ−1
+1|2
+0
+0
+Σ−1
+2
+ 
+I
+−Σ12Σ−1
+2
+0
+I
+
+.
+(70)
+The matrices Σ−1 and blkdiag(Σ−1
+1|2, Σ−1
+2 ) are congruent. Also the determinant
+det(Σ) = det(Σ2) det(Σ1|2) follows. Moreover,
+
+I
+−Σ12Σ−1
+2
+0
+I
+
+(ξ −µ) =
+
+ξ1 −(ξ1 + Σ12Σ−1
+2 (ξ2 −µ2))
+ξ2 −µ2
+
+(71)
+reveals the term µ1|2 of (7a). The result (12) follows after inserting the above
+into (ξ −µ)TΣ−1(ξ −µ).
+B
+The Kalman ﬁlter and RTS smoother
+We here list the main equations and refer the reader to the text books [1,2,30]
+for further details.
+29
+
+=== PAGE 30 ===
+B.1
+The Kalman ﬁlter equations
+The algorithm is initialized with
+ˆx0|0 = ˆx0,
+P0|0 = P0.
+(72)
+The KF time update is given by
+ˆxk+1|k = F ˆxk|k,
+(73a)
+Pk+1|k = FPk|kF T + Q.
+(73b)
+The output covariance and Kalman gain
+Sk = HPk|k−1HT + R,
+(74a)
+Kk = Pk|k−1HTS−1
+k ,
+(74b)
+are used to process yk in the KF measurement update
+ˆxk|k = ˆxk|k−1 + Kk(yk −Hˆxk|k−1),
+(75a)
+Pk|k = Pk|k−1 −KkSkKT
+k .
+(75b)
+B.2
+A compact derivation of the RTS smoother
+The following derivation is included because of its compactness in comparison
+to the treatment in, e.g., [2], and the analog derivation of the t smoother in
+Sec. 6.
+From the density of a partitioned Gaussian random vector
+p(ξ1, ξ2) = N
+ξ1
+ξ2
+
+;
+µ1
+µ2
+
+,
+ Σ1
+Σ12
+ΣT
+12
+Σ2
+
+(76a)
+follow the marginal and conditional densities
+p(ξ2) = N(ξ2; µ2, Σ2),
+(76b)
+p(ξ1 | ξ2) = N(ξ1; µ1 + Υ(ξ2 −µ2), Σ1 −ΥΣ2ΥT)
+(76c)
+with Υ = Σ12Σ−1
+2 .
+In linear Gaussian models (14), the joint prediction density p(xk, xk+1 | y1:k)
+is also Gaussian with
+p(xk, xk+1 | y1:k) = N
+ xk
+xk+1
+
+;
+
+ˆxk|k
+ˆxk+1|k
+
+,
+
+Pk|k
+Pk|kF T
+FPk|k
+Pk+1|k
+
+,
+(77)
+where the relation of Pk+1|k and Pk|k is given in (73). A conditional density
+p(xk | xk+1, y1:k)
+= N
+ xk; ˆxk|k + Gk(xk+1 −ˆxk+1|k), Pk|k −GkPk+1|kGT
+k
+
+(78)
+30
+
+=== PAGE 31 ===
+is obtained with the smoothing gain Gk = Pk|kF TP −1
+k+1|k. The product of (78)
+with
+p(xk+1 | y1:L) = N(xk+1; ˆxk+1|L, Pk+1|L)
+(79)
+yields the joint density p(xk, xk+1 | y1:L) of (21a). The product of two Gaussian
+densities can be shaped into a joint Gaussian density. The procedure is to go
+from the factors (76b) and (76c) to (76a) with the correspondences ξ1 = xk,
+ξ2 = xk+1, µ2 = ˆxk+1|L, Σ2 = Pk+1|L, and Υ = Gk, to ﬁnd µ1 = ˆxk|L and
+Σ1 = Pk|L. Simple algebraic manipulations yield the backward recursion
+ˆxk|L = ˆxk|k + Gk(ˆxk+1|L −ˆxk+1|k),
+(80a)
+Pk|L = Pk|k + Gk(Pk+1|L −Pk+1|k)GT
+k
+(80b)
+of the Rauch-Tung-Striebel smoother. The backward pass is initialized with the
+ﬁnal KF results ˆxL|L and PL|L.
+Acknowledgment
+This work was supported by the project Scalable Kalman Filters granted by the
+Swedish Research Council (VR).
+References
+[1] T. Kailath, A. H. Sayed, and B. Hassibi, Linear Estimation. Prentice Hall,
+Apr. 2000.
+[2] S. S¨arkk¨a, Bayesian Filtering and Smoothing.
+New York: Cambridge
+University Press, Oct. 2013.
+[3] M. Roth, E. ¨Ozkan, and F. Gustafsson, “A Student’s t ﬁlter for heavy
+tailed process and measurement noise,” in 38th International Conference on
+Acoustics, Speech, and Signal Processing (ICASSP), Vancouver, Canada,
+May 2013.
+[4] M.
+Roth,
+“Kalman
+ﬁlters
+for
+nonlinear
+systems
+and
+heavy-tailed
+noise,” Licentiate thesis, Link¨oping University, Link¨oping, Sweden, Sep.
+2013. [Online]. Available:
+http://urn.kb.se/resolve?urn=urn:nbn:se:liu:
+diva-97544
+[5] C. Masreliez, “Approximate non-Gaussian ﬁltering with linear state and
+observation relations,” IEEE Transactions on Automatic Control, vol. 20,
+no. 1, pp. 107–110, 1975.
+[6] C. Masreliez and R. Martin, “Robust Bayesian estimation for the linear
+model and robustifying the Kalman ﬁlter,” IEEE Transactions on Auto-
+matic Control, vol. 22, no. 3, pp. 361–371, 1977.
+31
+
+=== PAGE 32 ===
+[7] K.-C. Chu, “Estimation and decision for linear systems with elliptical ran-
+dom processes,” IEEE Transactions on Automatic Control, vol. 18, no. 5,
+pp. 499–505, Oct. 1973.
+[8] R. J. Meinhold and N. D. Singpurwalla, “Robustiﬁcation of Kalman ﬁlter
+models,” Journal of the American Statistical Association, vol. 84, no. 406,
+pp. 479–486, Jun. 1989.
+[9] F. Gir´on and J. Rojano, “Bayesian Kalman ﬁltering with elliptically con-
+toured errors,” Biometrika, vol. 81, no. 2, pp. 390–395, Jun. 1994.
+[10] G. Agamennoni, J. I. Nieto, and E. M. Nebot, “Approximate inference in
+state-space models with heavy-tailed noise,” IEEE Transactions on Signal
+Processing, vol. 60, no. 10, pp. 5024 –5037, Oct. 2012.
+[11] R. Pich´e, S. S¨arkk¨a, and J. Hartikainen, “Recursive outlier-robust ﬁlter-
+ing and smoothing for nonlinear systems using the multivariate Student-t
+distribution,” in Proceedings of MLSP, Sep. 2012.
+[12] H. Nurminen, T. Ardeshiri, R. Pich´e, and F. Gustafsson, “Robust infer-
+ence for state-space models with skewed measurement noise,” IEEE Signal
+Processing Letters, vol. 22, no. 11, pp. 1898–1902, Nov. 2015.
+[13] J. Mattingley and S. Boyd, “Real-time convex optimization in signal pro-
+cessing,” IEEE Signal Processing Magazine, vol. 27, no. 3, pp. 50 –61, May
+2010.
+[14] D. Sornette and K. Ide, “The Kalman-Levy ﬁlter,” Physica D: Nonlinear
+Phenomena, vol. 151, no. 2–4, pp. 142–174, May 2001.
+[15] N. Gordon, J. Percival, and M. Robinson, “The Kalman-levy ﬁlter and
+heavy-tailed models for tracking manoeuvring targets,” in Information Fu-
+sion, 2003. Proceedings of the Sixth International Conference of, vol. 2,
+2003, pp. 1024 – 1031.
+[16] S. Maskell, N. J. Gordon, N. Everett, and M. Robinson, “Tracking ma-
+neuvering targets using a scale mixture of normals,” vol. 5428, 2004, pp.
+134–144.
+[17] Y. Huang, Y. Zhang, N. Li, and J. Chambers, “Robust Student’s t based
+nonlinear ﬁlter and smoother,” IEEE Transactions on Aerospace and Elec-
+tronic Systems, vol. 52, no. 5, pp. 2586–2596, Oct. 2016.
+[18] F. Tronarp, R. Hostettler, and S. S¨arkk¨a, “Sigma-point ﬁltering for non-
+linear systems with non-additive heavy-tailed noise,” in 2016 19th Interna-
+tional Conference on Information Fusion (FUSION), Jul. 2016, pp. 1859–
+1866.
+32
+
+=== PAGE 33 ===
+[19] T. Ardeshiri, E. ¨Ozkan, U. Orguner, and F. Gustafsson, “Approximate
+Bayesian smoothing with unknown process and measurement noise covari-
+ances,” IEEE Signal Processing Letters, vol. 22, no. 12, pp. 2450–2454, Dec.
+2015.
+[20] Y. Huang, Y. Zhang, N. Li, and J. Chambers, “A robust Gaussian ap-
+proximate ﬁxed-interval smoother for nonlinear systems with heavy-tailed
+process and measurement noises,” IEEE Signal Processing Letters, vol. 23,
+no. 4, pp. 468–472, Apr. 2016.
+[21] M. A. Gandhi and L. Mili, “Robust Kalman ﬁlter based on a generalized
+maximum-likelihood-type estimator,” IEEE Transactions on Signal Pro-
+cessing, vol. 58, no. 5, pp. 2509–2520, May 2010.
+[22] M. Roth, “On the multivariate t distribution,” Automatic Control,
+Link¨oping University, Link¨oping, Sweden, Tech. Rep. LiTH-ISY-R-3059,
+Apr. 2013.
+[23] C. M. Bishop, Pattern Recognition and Machine Learning.
+Springer, Aug.
+2006.
+[24] S. Cambanis, S. Huang, and G. Simons, “On the theory of elliptically
+contoured distributions,” Journal of Multivariate Analysis, vol. 11, no. 3,
+pp. 368–385, Sep. 1981.
+[25] K.-T. Fang, S. Kotz, and K. W. Ng, Symmetric Multivariate and Related
+Distributions.
+Chapman and Hall/CRC, Nov. 1989.
+[26] T. W. Anderson, An Introduction to Multivariate Statistical Analysis,
+3rd ed.
+Wiley-Interscience, 2003.
+[27] P. J. Huber and E. M. Ronchetti, Robust Statistics, 2nd ed.
+Hoboken,
+N.J: Wiley, Feb. 2009.
+[28] A. Gut, An Intermediate Course in Probability, 2nd ed.
+Springer, Jun.
+2009.
+[29] M. Roth, G. Hendeby, and F. Gustafsson, “Nonlinear Kalman ﬁlters
+explained: A tutorial on moment computations and sigma point methods,”
+Journal of Advances in Information Fusion, vol. 11, no. 1, pp. 47–70, Jun.
+2016. [Online]. Available: http://isif.org/journal/11/1/1557-6418
+[30] F. Gustafsson, Statistical Sensor Fusion. Studentlitteratur AB, Mar. 2010.
+[31] M. Roth and F. Gustafsson, “Computation and visualization of pos-
+terior densities in scalar nonlinear and non-Gaussian Bayesian ﬁltering
+and smoothing problems,” in 42nd International Conference on Acoustics,
+Speech, and Signal Processing (ICASSP), New Orleans, USA, Mar. 2017.
+[32] Y. Bar-Shalom, X. R. Li, and T. Kirubarajan, Estimation with Applications
+to Tracking and Navigation.
+Wiley-Interscience, Jun. 2001.
+33
+
+=== PAGE 34 ===
+[33] S. J. Julier and J. K. Uhlmann, “Unscented ﬁltering and nonlinear estima-
+tion,” Proceedings of the IEEE, vol. 92, no. 3, pp. 401– 422, Mar. 2004.
+[34] K. Ito and K. Xiong, “Gaussian ﬁlters for nonlinear ﬁltering problems,”
+IEEE Transactions on Automatic Control, vol. 45, no. 5, pp. 910–927, May
+2000.
+[35] I. Arasaratnam and S. Haykin, “Cubature Kalman ﬁlters,” IEEE Transac-
+tions on Automatic Control, vol. 54, no. 6, pp. 1254–1269, Jun. 2009.
+[36] M. Nørgaard, N. K. Poulsen, and O. Ravn, “New developments in state
+estimation for nonlinear systems,” Automatica, vol. 36, no. 11, pp. 1627–
+1638, Nov. 2000.
+[37] G. J. McLachlan and T. Krishnan, The EM Algorithm and Extensions,
+2nd ed.
+Wiley-Interscience, Mar. 2008.
+34

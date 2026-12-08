@@ -1,0 +1,30 @@
+# Locked configuration for M2_asg_nis_dz and G12 evaluation
+# Note: Hyperparameters are locked per G10-G12 protocol; do not tune on test splits.
+
+method:
+  name: M2_asg_nis_dz
+  tau_fast: 3.0
+  tau_slow: 1.8
+  gamma_up: 0.20
+  gamma_down: 0.50
+  c_cap: 25.0
+  alpha_min: 0.05
+  eps_var: 1.0e-8
+  eps_denom: 1.0e-6
+
+baselines:
+  b8_nis_iae_simple:
+    gamma: 0.15
+    c_cap: 25.0
+    alpha_min: 0.05
+  b7_wolf_imq:
+    c_sq: 4.0
+    alpha_min: 0.05
+  b2_student_t:
+    nu: 2.5
+
+evaluation:
+  non_inferiority_margin: 0.05
+  num_seeds: 10
+  num_rollouts_per_seed: 1024
+  num_belief_particles: 32

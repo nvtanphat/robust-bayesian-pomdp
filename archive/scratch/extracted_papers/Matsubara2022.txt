@@ -1,0 +1,4544 @@
+=== PAGE 1 ===
+Robust Generalised Bayesian Inference
+for Intractable Likelihoods
+Takuo Matsubara1,4
+Jeremias Knoblauch2,4
+Fran¸cois-Xavier Briol3,4
+Chris. J. Oates1,4
+1Newcastle University, 2University of Warwick,
+3University College London, 4The Alan Turing Institute
+January 12, 2022
+Abstract
+Generalised Bayesian inference updates prior beliefs using a loss function, rather
+than a likelihood, and can therefore be used to confer robustness against possible mis-
+speciﬁcation of the likelihood. Here we consider generalised Bayesian inference with a
+Stein discrepancy as a loss function, motivated by applications in which the likelihood
+contains an intractable normalisation constant. In this context, the Stein discrepancy
+circumvents evaluation of the normalisation constant and produces generalised pos-
+teriors that are either closed form or accessible using standard Markov chain Monte
+Carlo. On a theoretical level, we show consistency, asymptotic normality, and bias-
+robustness of the generalised posterior, highlighting how these properties are impacted
+by the choice of Stein discrepancy. Then, we provide numerical experiments on a range
+of intractable distributions, including applications to kernel-based exponential family
+models and non-Gaussian graphical models.
+Keywords: kernel methods, intractable likelihood, robust statistics, Stein’s method
+1
+Introduction
+A considerable proportion of statistical modelling deviates from the idealised approach of
+ﬁne-tuned, expertly-crafted descriptions of real-world phenomena, in favour of default models
+ﬁtted to a large dataset. If the default model is a good approximation to the data-generating
+mechanism this strategy can be successful, but things can quickly go awry if the default model
+is misspeciﬁed. Generalised Bayesian updating (Bissiri et al., 2016), and in particular using
+divergence-based loss functions (Jewson et al., 2018), has been shown to mitigate some of the
+risks involved when working with a model that is misspeciﬁed. Unlike other robust modelling
+strategies, these methods do not change the statistical model. Instead, they change how the
+1
+arXiv:2104.07359v3  [stat.ME]  11 Jan 2022
+
+=== PAGE 2 ===
+model’s parameters are scored, aﬀecting how “good” parameter values are discerned from
+“bad” ones. This is a key practical advantage, as it implies that such strategies do not require
+precise knowledge about how the model is misspeciﬁed. This paper considers generalised
+Bayesian inference in the context of intractable likelihood. An intractable likelihood, in this
+paper, takes the form pθ(x) = q(x, θ)/Z(θ), where q(x, θ) is an analytically tractable function
+and Z(θ) is an intractable normalising constant, each depending on the value of the unknown
+parameter θ of interest. Classical Bayesian posteriors resulting from intractable likelihood
+models are sometimes called doubly intractable, due to the computational diﬃculties they
+entail (Murray et al., 2006). For example, standard Markov chain Monte Carlo (MCMC)
+methods cannot be used in this setting, since they typically require explicit evaluation of the
+likelihood. Doubly intractable posteriors appear in many important statistical applications,
+including spatial models (Besag, 1974, 1986; Diggle, 1990), exponential random graph models
+(Park and Haran, 2018), models for gene expression (Jiang et al., 2021), and hidden Potts
+models for satellite data (Moores et al., 2020).
+This paper proposes the ﬁrst generalised Bayesian approach to inference for models that
+involve an intractable likelihood. To achieve this, we propose to employ a loss function based
+on a Stein discrepancy (Gorham and Mackey, 2015). As such, this research can be thought
+of as a Bayesian alternative to the minimum Stein discrepancy estimators of Barp et al.
+(2019). The methodology is developed for a particular Stein discrepancy called kernel Stein
+discrepancy (KSD), and we call the resulting generalised Bayesian approach KSD-Bayes. It
+is shown in this paper that KSD-Bayes (1) provides robustness to misspeciﬁed likelihoods;
+(2) produces a generalised posterior that is tractable for standard MCMC, or even closed-
+form when an appropriate conjugate prior (which we identify) is used together with an
+exponential family likelihood; (3) satisﬁes several desirable theoretical properties, including
+a Bernstein–von Mises result which holds irrespective of whether the likelihood is correctly
+speciﬁed. These results appear to represent a compelling case for the use of KSD-Bayes as an
+alternative to standard Bayesian inference with intractable likelihood. However, KSD-Bayes
+is no panacea and caution must be taken to avoid certain pathologies of KSD-Bayes, which
+we highlight in Section 3.5.
+The paper is structured as follows: Section 2 contains necessary background on gener-
+alised Bayesian inference, Stein discrepancy, and robustness in the Bayesian context. Sec-
+tion 3 presents the KSD-Bayes methodology, including conjugacy of the generalised posterior
+under an exponential family likelihood. Section 4 elucidates the robustness and asymptotic
+properties of KSD-Bayes. Guidance for practical application of KSD-Bayes is contained in
+Section 5. The experimental results and empirical assessments are outlined in Section 6, and
+we draw our conclusions in Section 7. Code to reproduce all results in this paper can be
+downloaded from: https://github.com/takuomatsubara/KSD-Bayes.
+2
+Background
+First we provide a short summary of generalised Bayesian inference and Stein discrepancies,
+putting in place a standing assumption on the domains in which data and parameters are
+2
+
+=== PAGE 3 ===
+contained:
+Standing Assumptions 1: The topological space X, in which the data are contained, is
+locally compact and Hausdorﬀ. The set Θ ⊆Rp, in which parameters are contained, is Borel.
+2.1
+Notation
+Measure theoretic notation: For a locally compact Hausdorﬀspace such as X, we let P(X)
+denote the set of all Borel probability measures on X. A point mass at x is denoted δx ∈
+P(X). If X is equipped with a reference measure, then we abuse notation by writing p ∈
+P(X) to indicate that the distribution with p.d.f. p is an element of P(X). For P ∈P(X), we
+occasionally overload notation by denoting by Lq(X, P) both the set of functions f : X →R
+for which ∥f∥Lq(X,P) := (
+R
+X |f|qdP)1/q < ∞and the normed space in which two elements
+f, g ∈Lq(X, P) are identiﬁed if they are P-almost everywhere equal. If P is a Lebesgue
+measure, we simply write Lq(X) instead of Lq(X, P). Let PS(Rd) be the set of all Borel
+probability measures P supported on Rd, admitting an everywhere positive p.d.f. p and
+continuous partial derivatives x 7→(∂/∂x(i))p(x).
+Real analytic notation: The Euclidean norm on Rd is denoted ∥·∥2. The set of continuous
+functions f : X →R is denoted C(X). We denote by C1
+b (Rd) the set of functions f : Rd →R
+such that both f and the partial derivatives x 7→(∂/∂x(i))f(x) are bounded and continuous
+on Rd. We also denote by C1,1
+b (Rd × Rd) the set of bivariate functions f : Rd × Rd →R
+such that both f and the partial derivatives (x, x′) 7→(∂/∂x(i))(∂/∂x′
+(j))f(x, x′) are bounded
+and continuous on Rd × Rd. For an arbitrary set S(X) of functions f : X →R, denote by
+S(X; Rk) the set of Rk-valued functions whose components belong to S(X). Let ∇and ∇·
+be the gradient and the divergence operators in Rd. For functions with multiple arguments,
+we sometimes use subscripts to indicate the argument to which the operator is applied (e.g.
+∇xf(x, y)). For f an Rd-valued function, [∇f(x)](i,j) := (∂/∂x(i))f(j)(x) and ∇· f(x) :=
+Pd
+i=1(∂/∂x(i))f(i)(x). For f an Rd×d-valued function, [∇f(x)](i,j,k) := (∂/∂x(i))f(j,k)(x) and
+[∇· f(x)](i) := Pd
+j=1(∂/∂x(j))f(i,j)(x).
+2.2
+Generalised Bayesian Inference
+Consider a dataset consisting of independent random variables {xi}n
+i=1 generated from P ∈
+P(X), together with a statistical model Pθ ∈P(X) for the data, with p.d.f. pθ, indexed by a
+parameter of interest θ ∈Θ. The Bayesian statistician elicits a prior π ∈P(Θ), which may
+reﬂect a priori belief about the parameter θ ∈Θ, and determines their a posteriori belief
+according to
+πn(θ) ∝π(θ)
+n
+Y
+i=1
+pθ(xi) = π(θ) exp
+( n
+X
+i=1
+log pθ(xi)
+)
+.
+(1)
+In the M-closed setting there exists θ0 ∈Θ for which P = Pθ0, and the Bayesian update is
+optimal from an information-theoretic perspective (see Williams, 1980; Zellner, 1988). Op-
+timal processing of information is a desirable property, but in applications the assumption
+3
+
+=== PAGE 4 ===
+of adequate prior and model speciﬁcation is often violated. This has inspired several lines of
+research, including (but not limited to) strategies for the robust speciﬁcation of prior belief
+(Berger et al., 1994), the so-called safe Bayes approach (Gr¨unwald, 2011, 2012), power pos-
+teriors (e.g. Holmes and Walker, 2017), coarsened posteriors (Miller and Dunson, 2019) and
+Bayesian inference based on scoring rules (Giummol`e et al., 2019). A particularly versatile
+approach to robustness, which encompasses most of the above, is generalised Bayesian infer-
+ence (Bissiri et al., 2016) (see also the earlier work of Chernozhukov and Hong, 2003). This
+approach constructs a distribution, denoted πL
+n, using a loss function Ln : Θ →R, which
+may be data-dependent, and a scaling parameter β > 0, according to
+πL
+n(θ) ∝π(θ) exp {−βnLn(θ)} .
+(2)
+The so-called generalised posterior πL
+n coincides with the Bayesian posterior πn when β = 1
+and the loss function is the negative average log-likelihood; Ln(θ) = −1
+n
+Pn
+i=1 log pθ(xi). As
+discussed in Knoblauch et al. (2019), generalised Bayesian inference admits an optimisation-
+centric interpretation:
+πL
+n = arg min
+ρ∈P(Θ)
+
+βn Eθ∼ρ [Ln(θ)] + KL(ρ∥π)
+
+(3)
+where KL(ρ∥π) denotes the Kullback–Leibler (KL) divergence between two distributions
+ρ, π ∈P(Θ). This perspective reveals that the standard Bayesian posterior is an implicit
+commitment to a particular loss function – the negative log-likelihood – and that the weight-
+ing constant β controls the inﬂuence of this loss relative to the prior π. In particular, under
+mild conditions Ln(θ)
+a.s.
+→KL(P∥Pθ)+C as n →∞, for a constant C independent of θ, which
+reveals that standard Bayesian posterior concentrates around the value of θ that minimizes
+the KL divergence between the data-generating distribution P and the model Pθ. Outside
+of the M-closed setting such concentration is problematic, often leading to over-conﬁdent
+predictions (Bernardo and Smith, 2009).
+The use of alternative, divergence-based loss functions has been demonstrated to mitigate
+the negative consequences of a misspeciﬁed statistical model, as pioneered in the work on α-
+and β-divergences in Hooker and Vidyashankar (2014); Ghosh and Basu (2016) and extended
+to γ-divergence in Nakagawa and Hashimoto (2020).
+The properties of the divergence,
+including any potentially undesirable pathologies associated with it, determine the properties
+of the generalised posterior (Jewson et al., 2018; Knoblauch et al., 2019). These compelling
+theoretical results have led to considerable interest in generalised Bayesian inference with
+divergence-based loss functions, yet the divergences that have been considered to-date cannot
+be computed in the important setting of intractable likelihood.
+2.3
+Stein Discrepancy
+In an independent line of research, Stein discrepancies were proposed in Gorham and Mackey
+(2015) to provide statistical divergences that are both computable and capable of providing
+various forms of distributional convergence control. The approach is based on the method
+4
+
+=== PAGE 5 ===
+of Stein (1972), which requires the identiﬁcation of a linear operator SQ : H →L1(X, Q),
+depending on a probability distribution Q ∈P(X) and acting on a Banach space H, such
+that
+EX∼Q[SQ[h](X)] = 0
+∀h ∈H.
+(4)
+Such an operator SQ is called a Stein operator and H is called a Stein set. Given a distribution
+Q ∈P(X), there are inﬁnitely many operators SQ satisfying (4). A convenient example is
+the Langevin Stein operator (Gorham and Mackey, 2015), deﬁned for X = Rd, Q ∈PS(Rd)
+and a Banach space H of diﬀerentiable functions h : Rd →Rd, as
+SQ[h](x) = h(x) · ∇log q(x) + ∇· h(x)
+(5)
+where q is the p.d.f.
+of Q.
+Under suitable regularity conditions on ∇log q and H, the
+Langevin Stein operator satisﬁes Equation 4; see Gorham and Mackey (2015, Proposition
+1). Given P, Q ∈P(X) and a Stein operator SQ : H →L1(X, Q) whose image is contained
+in L1(X, P), the Stein discrepancy (SD) is deﬁned as
+SD(Q∥P) :=
+sup
+∥h∥H≤1
+EX∼P [SQ[h](X)] −EX∼Q [SQ[h](X)]
+ =
+sup
+∥h∥H≤1
+EX∼P [SQ[h](X)]
+, (6)
+where the last equality follows directly from (4). Under mild assumptions, SD deﬁnes a
+statistical divergence between two probability distributions P, Q ∈P(X), meaning that
+SD(Q∥P) ≥0 with equality if and only if P = Q; see Proposition 1 and Theorem 2 in
+Barp et al. (2019). Under slightly stronger assumptions SD provides convergence control,
+meaning that a sequence (Qn)∞
+n=1 ⊂P(X) converges in a speciﬁed sense to Q whenever
+SD(Q∥Qn) →0; see Gorham and Mackey (2015, Theorem 2, Proposition 3) and Gorham
+and Mackey (2017, Theorem 8, Proposition 9).
+An important property of SDs that we
+exploit in this work is that, unlike other divergences, SDs can often be computed with an
+un-normalised representation of Q. For example, the Stein operators in (5) depend on Q
+only through ∇log q, which can be computed when q is provided in a form that involves
+an intractable normalisation constant. The suitability of SD for use in generalised Bayesian
+inference has not previously been considered, and this is our focus next.
+3
+Methodology
+Highly structured data, or data belong to a high-dimensional domain X, are often associated
+with an intractable likelihood. Moreover, the diﬃculty of modelling such data means that
+models will typically be misspeciﬁed. Thus there is a pressing need for Bayesian methods
+that are both robust and compatible with intractable likelihood. To this end, in Section 3.1
+we introduce SD-Bayes, a generalised Bayesian procedure with a loss function based on SD.
+There are numerous SDs that can be considered, and in Section 3.2 we focus in detail on KSD
+due to the possibility of performing fully conjugate inference in the context of exponential
+family models, as described in Section 3.3. Non-conjugate inference and its computational
+5
+
+=== PAGE 6 ===
+cost are discussed in Section 3.4. However, all statistical divergences have their pathologies,
+and one must bear in mind the pathologies of KSD when using KSD-Bayes; see the discussion
+in Section 3.5.
+3.1
+SD-Bayes
+Suppose we are given a prior p.d.f. π ∈P(Θ) and a statistical model {Pθ | θ ∈Θ} ⊂P(X).
+Let {xi}n
+i=1 be independent observations generated from P ∈P(X) and let Pn := 1
+n
+Pn
+i=1 δxi
+be the empirical measure associated to this dataset. In this context, the SD-Bayes generalised
+posterior can now be deﬁned:
+Deﬁnition 1 (SD-Bayes). For each θ ∈Θ, select a Stein operator SPθ and denote the
+associated Stein discrepancy SD(Pθ∥·).
+Let β ∈(0, ∞).
+Then the SD-Bayes generalised
+posterior is deﬁned as
+πD
+n (θ) ∝π(θ) exp
+
+−βn SD2(Pθ∥Pn)
+	
+(7)
+where θ ∈Θ.
+Here the ‘D’ superscript stands for discrepancy. Comparing (7) to (2) conﬁrms that SD-
+Bayes is a generalised Bayesian method with loss function Ln(θ) = SD2(Pθ∥Pn). There is an
+arbitrariness to using squared discrepancy, as opposed to another power of the discrepancy,
+but this choice turns out to be appropriate for the discrepancies considered in Section 3.2,
+ensuring that ﬂuctuations of Ln(θ) about its expectation are O(n−1/2), analogous to the
+standard Bayesian loss, and permitting tractable computation (Section 3.3) and analysis
+(Section 4).
+A discussion of how the weight β should be selected is deferred until after our
+theoretical analysis, in Section 5.
+3.2
+KSD-Bayes
+Compared to other Stein discrepancies, KSDs are attractive because they enable the supre-
+mum in (6) to be be explicitly computed.
+To deﬁne KSD, we require the concept of a
+(matrix-valued) kernel K : X ×X →Rd×d; the precise deﬁnition is contained in Appendix A.
+For our purposes in the main text, it suﬃces to point out that any kernel K has a uniquely
+associated Hilbert space of functions f : X →Rd, called a vector-valued reproducing kernel
+Hilbert space (v-RKHS). This v-RKHS constitutes the Stein set in KSD, and we therefore
+denote this v-RKHS as H.
+The associated norm and inner product will respectively be
+denoted ∥· ∥H and ⟨·, ·⟩H.
+Let SQ be a Stein operator and denote the action of SQ on both the ﬁrst and second
+argument1 of a kernel K as SQSQK. The following result is a generalisation of the original
+construction of KSD (Chwialkowski et al., 2016; Liu et al., 2016) to general Stein operators.
+1More precisely, denoting the j-th column of K(x, x′) ∈Rd×d by K−,j(x, x′) ∈Rd, we deﬁne SQK(x, x′) :=
+[SQK−,1(x, x′), . . . , SQK−,d(x, x′)] ∈Rd where SQK−,j(x, x′) := SQ[K−,j(·, x′)](x) is an action of SQ for the
+Rd-valued function K−,j(·, x′) at each x′ ∈X. We further deﬁne SQSQK(x, x′) := SQ[ SQK(x, ·) ](x′) as an
+action of SQ for the Rd-valued function SQK(x, ·) at each x ∈X.
+6
+
+=== PAGE 7 ===
+Assumption 1. Let H be a v-RKHS with kernel K : X × X →Rd×d. For Q ∈P(X), let
+SQ be a Stein operator with domain H. For each ﬁxed x ∈X, we assume h 7→SQ[h](x) is a
+continuous linear functional on H. Further, we assume that EX∼P [SQSQK(X, X)] < ∞.
+Proposition 1 (Closed form of SD). Under Assumption 1, we have
+SD2(Q∥P) = KSD2(Q∥P) := EX,X′∼P [SQSQK(X, X′)]
+where X and X′ are independent.
+The proof is in Appendix B.1. Note that it is straightforward to verify the assumption
+that h 7→SQ[h](x) is a continuous linear functional for each ﬁxed x ∈X once the form of
+SQ is speciﬁed; see Appendix B.1.2. KSD is attractive for SD-Bayes since it enables the
+generalised posterior in Deﬁnition 1 to be explicitly computed:
+KSD2(Pθ∥Pn) = 1
+n2
+n
+X
+i=1
+n
+X
+j=1
+SPθSPθK(xi, xj).
+(8)
+The resulting generalised posterior will be referred to as KSD-Bayes in the sequel. The
+explicit form of SPθSPθK depends on SPθ. The case of X = Rd and the Langevin Stein
+operator in (5) is given by
+SPθSPθK(x, x′) = ∇log pθ(x) · K(x, x′)∇log pθ(x′) + ∇x · (∇x′ · K(x, x′))
++ ∇log pθ(x) · (∇x′ · K(x, x′)) + ∇log pθ(x′) · (∇x · K(x, x′))
+(9)
+where pθ is a p.d.f. for Pθ ∈PS(Rd). Clearly, this expression is straightforward to evaluate2
+whenever we have access to derivatives of the kernel and the log density.
+If the deriva-
+tives are analytically intractable, the expression above is amenable to the use of automatic
+diﬀerentiation tools (Baydin et al., 2018).
+Whether KSD-Bayes is reasonable or not hinges crucially on whether KSD is a meaningful
+way to quantify the diﬀerence between the discrete distribution Pn and the parametric model
+Pθ. Suﬃcient conditions for convergence control have been established for the Langevin Stein
+operator, under which the convergence of KSD(Pθ∥Pn) implies the weak convergence of Pn
+to Pθ (Gorham and Mackey, 2017, Theorem 8). This provides some preliminary assurance
+that KSD-Bayes may work; we present formal theoretical guarantees in Section 4. These
+theoretical results motivate speciﬁc choices of K for use in KSD-Bayes, which we discuss in
+Section 5.
+2For maximum clarity, the vector calculus notation is expanded as follows:
+SPθSPθK(x, x′) =
+d
+X
+i,j=1
+∂
+∂x(i)
+log pθ(x) [K(x, x′)](i,j)
+∂
+∂x(j)
+log pθ(x) +
+∂2
+∂x(i)∂x′
+(j)
+[K(x, x′)](i,j)
++
+∂
+∂x(i)
+log pθ(x)
+∂
+∂x′
+(j)
+[K(x, x′)](i,j) +
+∂
+∂x′
+(j)
+log pθ(x′)
+∂
+∂x(i)
+[K(x, x′)](i,j)
+7
+
+=== PAGE 8 ===
+3.3
+Conjugate Inference for Exponential Family Models
+The generalised posterior can be exactly computed in the case of an natural exponential
+family model when a conjugate prior is used. Let η : Θ →Rk and t : X →Rk be any
+suﬃcient statistic for some k ∈N and let a : Θ →R and b : X →R. An exponential family
+model has p.m.f. or p.d.f. (with respect to an appropriate reference measure on X) of the
+form
+pθ(x) = exp(η(θ) · t(x) −a(θ) + b(x)).
+(10)
+This includes a wide range of distributions with an intractable normalisation constant
+exp(a(θ)), used in statistical applications such as random graph estimation (Yang et al.,
+2015), spin glass models (Besag, 1974) and the kernel exponential family model (Canu and
+Smola, 2006).
+The model in (10) is called natural when the canonical parametrisation
+η(θ) = θ is employed.
+Proposition 2. Consider X = Rd and the Langevin Stein operator SPθ in (5), where Pθ is
+the exponential family in (10), and a kernel K ∈C1,1
+b (Rd × Rd; Rd×d). Assuming the prior
+has a p.d.f. π, the KSD-Bayes generalised posterior has a p.d.f.
+πD
+n (θ) ∝π(θ) exp (−βn{η(θ) · Λnη(θ) + η(θ) · νn}) ,
+where Λn ∈Rk×k and νn ∈Rk are deﬁned as
+Λn := 1
+n2
+n
+X
+i,j=1
+∇t(xi) · K(xi, xj)∇t(xj),
+νn := 1
+n2
+n
+X
+i,j=1
+∇t(xi) ·
+ ∇xj · K(xi, xj)
+
++ ∇t(xj) ·
+ ∇xi · K(xi, xj)
+
++ 2∇t(xi) · K(xi, xj)∇b(xj).
+For a natural exponential family we have η(θ) = θ, and the prior π(θ) ∝exp(−1
+2(θ −µ) ·
+Σ−1(θ −µ)) leads to a generalised posterior
+πD
+n (θ) ∝exp
+
+−1
+2(θ −µn) · Σ−1
+n (θ −µn)
+
+,
+where Σ−1
+n := Σ−1 + 2βnΛn and µn := Σ−1
+n (Σ−1µ −νn).
+The proof is in Appendix B.2. That the Gaussian distribution will be conjugate in KSD-
+Bayes, even in the presence of intractable likelihood, is remarkable and notably diﬀerent
+from the classical Bayesian case, albeit at a O(n2) computational cost. Strategies to further
+reduce this computational cost are discussed in Section 3.4. It is well known that certain
+minimum discrepancy estimators, such as the score matching estimator (Hyv¨arinen, 2005)
+and the minimum KSD estimator (Barp et al., 2019), have closed forms in the case of an
+exponential family models; it is similar reasoning that has led us to Proposition 2.
+8
+
+=== PAGE 9 ===
+3.4
+Non-Conjugate Inference and Computational Cost
+To access the generalised posterior in the non-conjugate case, existing MCMC algorithms for
+tractable likelihood can be used. The per-iteration computational cost appears to be O(n2)
+since, for each state θ visited along the sample path, the KSD in (8) must be evaluated.
+However, various strategies enable this computational cost to be mitigated. For concreteness
+of the discussion that follows, we consider the Langevin Stein operator, for which
+(8)
++C
+= 1
+n2
+n
+X
+i=1
+n
+X
+j=1
+ ∇log pθ(xi) · K(xi, xj)∇log pθ(xj) + ∇log pθ(xi) · ∇xj · K(xi, xj)
++∇log pθ(xj) · ∇xi · K(xi, xj)
+
+where the equality holds up to a θ-independent constant.
+Memoisation: The above expression depends on θ only through the terms {∇log pθ(xi)}n
+i=1,
+of which there are O(n), while all other terms involving K, of which there are O(n2), can be
+computed once and memoised. The double summation still necessitates O(n2) computational
+cost but this operation is embarrassingly parallel.
+Finite rank kernel: Computational cost can be reduced from O(n2) to O(n) using a ﬁnite
+rank kernel. A useful and important example is the rank one kernel K(x, x′) = Id, which
+reduces (8) to
+(8)
++C
+=
+
+1
+n
+n
+X
+i=1
+∇log pθ(xi)
+
+2
+and is closely related to divergences used in score matching (Hyv¨arinen, 2005). Random
+ﬁnite rank approximations of the kernel can also considered in this context (Huggins and
+Mackey, 2018).
+Stochastic approximation: The construction of low-cost unbiased estimators for (8) is
+straight-forward via sampling mini-batches from the dataset. This enables a variety of exact
+and approximate algorithms for posterior approximation to be exploited (e.g. Ma et al.,
+2015). Alternatively, Huggins and Mackey (2018); Gorham et al. (2020) argued for stochastic
+approximations of KSD that could be used.
+3.5
+Limitations of KSD-Bayes
+A divergence D(Q||P) induces an information geometry (Amari, 1997), encoding a particular
+sense in which Q can be considered to diﬀer from P. As such, all divergence exhibit patholo-
+gies, meaning that certain characteristics that distinguish Q from P are less easily detected.
+A documented pathology of gradient-based discrepancies, including the Langevin KSD, is
+their insensitivity to the existence of high-probability regions which are well-separated; see
+Gorham et al. (Section 5.1 2019) and Wenliang (2020). To see this, consider a Gaussian
+mixture model
+pθ(x) =
+θ
+√
+2π exp
+
+−(x −µ)2
+2
+
++ (1 −θ)
+√
+2π
+exp
+
+−(x + µ)2
+2
+
+(11)
+9
+
+=== PAGE 10 ===
+(a) θ = 0.2, µ = 5
+(b) θ = 0.5, µ = 5
+(c) θ = 0.8, µ = 5
+(d) KSD2 for µ = 5
+(e) θ = 0.2, µ = 2
+(f) θ = 0.5, µ = 2
+(g) θ = 0.8, µ = 2
+(h) KSD2 for µ = 2
+Figure 1: Illustrating the insensitivity to mixture proportions of KSD. Panels (a-c,e-g) display
+the density function pθ(x) from (11) together with the gradient ∇log pθ(x), the latter rescaled
+to ﬁt onto the same plot. Panels (d,h) display the discrepancy KSD2(Pθ∥Pn), where Pn is
+an empirical distribution of n = 1000 samples from the model with θ = 0.5.
+where θ ∈[0, 1] speciﬁes the mixture ratio and µ ∈R controls the separation between
+the two components. If the two components are well-separated i.e. µ ≫1, the gradient
+∇log pθ becomes insensitive to θ and hence a gradient-based divergence such as KSD will
+be insensitive to θ, as demonstrated in Figure 1. For this reason, caution is warranted when
+gradient-based discrepancies are used. However, in practice direct inspection of the dataset
+and knowledge of how Pθ is parametrised can be used to ascertain whether either distribution
+is multi-modal. Our applications in Section 6 are not expected to be multi-modal (with the
+exception of the kernel exponential family in Section 6.3 which was selected to demonstrate
+the insensitivity to mixing proportions of KSD-Bayes).
+A second limitation of KSD-Bayes is non-invariance to a change of coordinates in the
+dataset. This is a limitation of loss-based estimators in general. In Section 5.1 we recommend
+a data-adaptive choice of kernel, which serves to provide approximate invariance to aﬃne
+transformations of the dataset.
+As usual in statistical analyses, we recommend post-hoc
+assessment of the sensitivity of inferences to perturbations of the dataset.
+Despite these two limitations, KSD-Bayes represents a ﬂexible and eﬀective procedure
+for generalised Bayesian inference in the context of an intractable likelihood. Our attention
+turns next to theoretical analysis of KSD-Bayes.
+4
+Theoretical Assessment
+This section contains a comprehensive theoretical treatment of KSD-Bayes. The main results
+are posterior consistency and a Bernstein–von Mises theorem in Section 4.2, and global bias-
+robustness of the generalised posterior in Section 4.3. In obtaining these results we have
+developed novel intermediate results concerning an important V-statistic estimator for KSD;
+10
+
+=== PAGE 11 ===
+these are anticipated to be of independent interest, so we present these in Section 4.1 of the
+main text. Note that all theory is valid for the misspeciﬁed regime where P need not be
+an element of {Pθ : θ ∈Θ}. Moreover, the results in Section 4.1 and Section 4.2 hold for
+general data domains X. For the entirety of this section we set β = 1, with all results for
+β ̸= 1 immediately recovered by replacing K with βK. The results of this section motivate
+a speciﬁc choice for β that is described in Section 5.
+Standing Assumptions 2: The dataset {xi}n
+i=1 consists of independent samples generated
+from P ∈P(X), with empirical distribution denoted Pn := (1/n) Pn
+i=1 δxi. The set Θ ⊆Rp
+is open, convex and bounded3. Assumption 1 holds with Q = Pθ for every θ ∈Θ.
+Notation: For shorthand, let ∂1, ∂2 and ∂3 denote the partial derivatives (∂/∂θ(h)), (∂2/∂θ(h)∂θ(k))
+and (∂3/∂θ(h)∂θ(k)∂θ(l)) for h, k, l ∈{1, . . . , p}, where to reduce notation the indices (h, k, l)
+are left implicit. The gradient and Hessian operators are [∇θ](h) = (∂/∂θ(h)) and [∇2
+θ](h,k) =
+(∂2/∂θ(h)∂θ(k)).
+4.1
+Minimum KSD Estimators
+First we present novel analysis of the V-statistic in (8). Note that a U-statistic estimator of
+KSD was analysed in Barp et al. (2019), but only for the so-called diﬀusion Stein operator,
+a variant (or standardisation) of the Langevin Stein operator in (5). Our results for the V-
+statistic do not depend on a speciﬁc form of SPθ, and may hence be of independent interest.
+Despite the bias present in a V-statistic, our standing assumptions are suﬃcient to derive
+the following consistency result:
+Lemma 1 (a.s. Pointwise Convergence). For each θ ∈Θ,
+KSD2(Pθ∥Pn) −KSD2(Pθ∥P)
+a.s.
+−→0.
+The proof is contained in Appendix B.3.1. If we impose further regularity, we can obtain a
+uniform convergence result. It will be convenient to introduce a collection of assumptions
+that are indexed by rmax ∈{0, 1, 2, . . . }, as follows:
+Assumption 2 (rmax). For all integers 0 ≤r ≤rmax, the following conditions hold:
+(1) the map θ 7→∂rSPθ[h](x) exists and is continuous, for all h ∈H and x ∈X;
+(2) the map h 7→(∂rSPθ)[h](x) is a continuous linear functional on H, for each x ∈X;
+(3) EX∼P[supθ∈Θ((∂rSPθ)(∂rSPθ)K(X, X))] < ∞,
+where (∂0SPθ) := SPθ; note that (2) with r = 0 is implied from Standing Assumption 2.
+3It simpliﬁes presentation to assume the parameter set Θ is bounded; there is no loss of generality since
+re-parametrisation can be performed.
+11
+
+=== PAGE 12 ===
+In the expression above, the ﬁrst and second (∂rSPθ) are applied, respectively, to the ﬁrst and
+second argument of K, as with SPθSPθK(x, x). These assumptions become concrete when
+considering a speciﬁc Stein operator; the case of the Langevin Stein operator is presented in
+Appendix B.3.5.
+Lemma 2 (a.s. Uniform Convergence). Suppose Assumption 2 (rmax = 1) holds. Then
+sup
+θ∈Θ
+KSD2(Pθ∥Pn) −KSD2(Pθ∥P)
+
+a.s.
+−→0.
+The proof is contained in Appendix B.3.2.
+Our next results concern consistency and asymptotic normality of the estimator θn that
+minimises the V-statistic in (8).
+Assumption 3. There exist minimisers θn of KSD(Pθ∥Pn) for all suﬃciently large n ∈N,
+and there exists a unique θ∗s.t. KSD(Pθ∗∥P) < inf{θ∈Θ:∥θ−θ∗∥2≥ϵ} KSD(Pθ∥P) for any ϵ > 0.
+Lemma 3 (Strong Consistency). Suppose Assumptions 2 (rmax = 1) and 3 hold.
+Then
+θn
+a.s.
+−→θ∗.
+The proof is contained in Appendix B.3.3. For the well-speciﬁed case where ∃θ0 s.t. Pθ0 = P,
+the uniqueness of θ∗holds automatically if KSD is a proper divergence i.e. KSD(P∥Q) =
+0 ⇐⇒P = Q. For example, if the preconditions of Barp et al. (2019, Proposition 1) are
+satisﬁed and the parametrisation θ 7→Pθ is injective, the minimum is uniquely attained.
+Asymptotic normality of θn can be established if further regularity is imposed:
+Lemma 4 (Asymptotic Normality). Suppose Assumptions 2 (rmax = 3) and 3 hold. Let
+H∗:= ∇2
+θ KSD2(Pθ∥P)|θ=θ∗and J∗:= EX∼P[S(X, θ∗)S(X, θ∗)⊤], where we deﬁne the column
+vector S(x, θ) := EX∼P[∇θ(SPθSPθK(x, X))]. If H∗is non-singular,
+√n (θn −θ∗)
+d→N(0, H−1
+∗J∗H−1
+∗)
+where
+d→denotes the convergence in distribution.
+The proof is contained in Appendix B.3.4. These preliminaries on minimum KSD estimation
+are required for our main results on KSD-Bayes, presented next.
+4.2
+Posterior Consistency and Bernstein-von-Mises
+Armed with the technical results of Section 4.1, we can now establish consistency of KSD-
+Bayes and a Bernstein–von Mises result. Our consistency result requires a prior mass con-
+dition, similar to that of Cherief-Abdellatif and Alquier (2020):
+Assumption 4. The prior is assumed to
+1. admit a p.d.f. π that is continuous at θ∗, with π(θ∗) > 0;
+12
+
+=== PAGE 13 ===
+2. satisfy
+R
+Bn(α1) π(θ)dθ ≥e−α2
+√n for some constants α1, α2 > 0,
+where we deﬁne Bn(α1) := {θ ∈Θ : | KSD2(Pθ∥P) −KSD2(Pθ∗∥P)| ≤α1/√n}.
+Assumption 4 speciﬁes the amount of prior mass in a neighbourhood around the population-
+optimal value θ∗that is required. This is not a strong assumption and Appendix B.7 demon-
+strates how each of Assumptions 2 to 4 can be veriﬁed in the case of an exponential family
+model.
+Theorem 1 (Posterior Consistency). Suppose Assumptions 3 and 4 hold.
+Let σ(θ) :=
+EX∼P [SPθSPθK(X, X)]. Then, for all δ ∈(0, 1],
+P
+
+Z
+Θ
+KSD2(Pθ∥P)πD
+n (θ)dθ −KSD2(Pθ∗∥P)
+ > δ
+
+≤α1 + α2 + 8 supθ∈Θ σ(θ)
+δ√n
+where the probability is with respect to realisations of the dataset {xi}n
+i=1
+i.i.d.
+∼P.
+The proof is contained in Appendix B.4.
+Next, we derive a Bernstein–von Mises result.
+The pioneering work of Hooker and
+Vidyashankar (2014) and Ghosh and Basu (2016) established Bernstein–von Mises results
+for generalised posteriors deﬁned by α- and β-divergences. Unfortunately, the form of KSD
+is rather diﬀerent and diﬀerent theoretical tools are required to tackle it. Miller (2021) intro-
+duced a general approach to deriving Bernstein–von Mises results for generalised posteriors,
+demonstrating how the assumptions can be veriﬁed for several additive loss functions Ln.
+Our proof builds on Miller (2021), demonstrating that the required assumptions can also be
+satisﬁed by the non-additive KSD loss function in (8).
+Theorem 2 (Bernstein–von Mises). Suppose Assumption 2 (rmax = 3), 3, and part (1) of 4
+hold. Let ˆπD
+n the p.d.f. of the random variable √n(θ −θn) for θ ∼πD
+n , viewed as a p.d.f. on
+Rp. Let H∗:= ∇2
+θ KSD2(Pθ∥P)|θ=θ∗. If H∗is nonsingular,
+Z
+Rp
+ˆπD
+n (θ) −
+1
+det(2πH−1
+∗)1/2 exp
+
+−1
+2θ · H∗θ
+ dθ
+a.s.
+−→0,
+where the a.s. convergence is with respect to realisations of the dataset {xi}n
+i=1.
+The proof is contained in Appendix B.5. These positive results are encouraging, as they
+indicate the limitations of KSD-Bayes described in Section 3.5 are at worst a ﬁnite sample
+size eﬀect.
+However, we note that the asymptotic precision matrix H∗from Theorem 2
+diﬀers to the precision matrix H∗J−1
+∗H∗of the minimum KSD estimator from Lemma 4; this
+is analogous to fact that Bayesian credible sets can have asymptotically incorrect frequentist
+coverage if the statistical model is mis-speciﬁed (Kleijn and van der Vaart, 2012). This point
+will be addressed in Section 5.2.
+Remark 1. The analysis in Sections 4.1 and 4.2 covers general domains X and Stein op-
+erators SP. Henceforth, in the main text we restrict attention to X = Rd, but the case of a
+discrete domain X, and the identiﬁcation of an appropriate Stein operator in this context,
+are discussed in Appendix D.5.
+13
+
+=== PAGE 14 ===
+4.3
+Global Bias-Robustness of KSD-Bayes
+An important property of KSD-Bayes is that, through a suitable choice of kernel, the gen-
+eralised posterior can be made robust to contamination in the dataset. This robustness will
+now be rigorously established.
+Consider the ε-contamination model Pn,ϵ,y = (1 −ϵ)Pn + ϵδy, where y ∈X and ϵ ∈[0, 1]
+(see Huber and Ronchetti, 2009). In other words, the datum y is considered to be contaminat-
+ing the dataset {xi}n
+i=1. Robustness in the generalised Bayesian setting has been considered
+in Hooker and Vidyashankar (2014); Ghosh and Basu (2016); Nakagawa and Hashimoto
+(2020). In what follows we write Ln(θ) = L(θ; Pn) to make explicit the dependence of the
+loss function Ln on the dataset Pn. Following Ghosh and Basu (2016), we consider a gen-
+eralised posterior based on a (contaminated) loss L(θ; Pn,ϵ,y) with density πL
+n(θ; Pn,ϵ,y), and
+deﬁne the posterior inﬂuence function
+PIF(y, θ, Pn) := d
+dϵπL
+n(θ; Pn,ϵ,y)|ϵ=0.
+(12)
+Here the notation πL
+n(θ; Pn,ϵ,y) emphasises the dependence of the generalised posterior on
+the (contaminated) dataset Pn,ϵ,y. A generalised posterior πL
+n is called globally bias-robust if
+supθ∈Θ supy∈X | PIF(y, θ, Pn)| < ∞, meaning that the sensitivity of the generalised posterior
+to the contaminant y is limited. The following lemma provides general suﬃcient conditions
+for global bias-robustness to hold:
+Lemma 5. Let πL
+n be a generalised Bayes posterior for a ﬁxed n ∈N with a loss L(θ; Pn)
+and a prior π. Suppose L(θ; Pn) is lower-bounded and π(θ) is upper-bounded over θ ∈Θ, for
+any Pn. Denote D L(y, θ, Pn) := (d/dϵ)L(θ; Pn,ϵ,y)|ϵ=0. Then πL
+n is globally bias-robust if, for
+any Pn,
+1. supθ∈Θ supy∈X |D L(y, θ, Pn)| π(θ) < ∞, and
+2.
+R
+Θ supy∈X |D L(y, θ, Pn)| π(θ)dθ < ∞.
+The proof is contained in Appendix B.6.1.
+Note that standard Bayesian inference does
+not satisfy the conditions of Lemma 5 in general. Indeed, when L(θ; Pn) is the negative
+log likelihood, D L(y, θ, Pn) = log pθ(y) −Pn
+i=1 log pθ(xi), and the term log pθ(y) can be
+unbounded over y ∈X. This can occur even if the statistical model is not heavy-tailed, e.g.
+for a normal location model pθ on X = Rd. In contrast, the kernel K in KSD-Bayes provides
+a degree of freedom which can be leveraged to ensure that the conditions of Lemma 5 are
+satisﬁed;
+the speciﬁc form of D L(y, θ, Pn) for KSD-Bayes is derived in Appendix B.6.2.
+This enables us to derive suﬃcient conditions on K for global bias-robustness of KSD-Bayes,
+which we now present.
+Theorem 3 (Globally Bias-Robust). For each θ ∈Θ, let Pθ ∈PS(Rd) and let SPθ denote
+the Langevin Stein operator in (5). Let K ∈C1,1
+b (Rd × Rd; Rd×d). Suppose that π is bounded
+over Θ. If there exists a function γ : Θ →R such that
+sup
+y∈Rd
+
+∇y log pθ(y) · K(y, y)∇y log pθ(y)
+
+≤γ(θ)
+(13)
+14
+
+=== PAGE 15 ===
+and, in addition, supθ∈Θ |π(θ)γ(θ)| < ∞and
+R
+Θ π(θ)γ(θ)dθ < ∞, then KSD-Bayes is globally
+bias-robust.
+The proof is contained in Appendix B.6.3. The preconditions of Theorem 3 can be satisﬁed
+through an appropriate choice of kernel K; see Section 5.1. A comparison of KSD-Bayes to
+existing robust generalised Bayesian methodologies for tractable likelihood can be found in
+Appendix D.4. The diﬀerence in performance of robust and non-robust instances of KSD-
+Bayes is explored in detail in Section 6.
+5
+Default Settings for KSD-Bayes
+The previous section considered β to be ﬁxed, but an appropriate selection of β is essential
+to ensure the generalised posterior is calibrated. The choice of β is closely related to the
+choice of a Stein operator SPθ and kernel K; the purpose of this section is to recommend
+how these quantities are selected. If the recommendations of this section are followed, then
+KSD-Bayes has no remaining degrees of freedom to be speciﬁed.
+5.1
+Default Settings for SPθ and K
+For Euclidean domains X = Rd, we advocate the default use of the Langevin Stein operator
+SPθ in (5) and a kernel of the form
+K(x, x′) =
+M(x)M(x′)⊤
+(1 + (x −x′)⊤Σ−1(x −x′))γ ,
+(14)
+where Σ is a positive deﬁnite matrix, γ ∈(0, 1) is a constant, and M ∈C1
+b (Rd; Rd×d) will be
+called a matrix-valued weighting function4. For M(x) = Id, (14) is called an inverse multi-
+quadratic (IMQ) kernel.
+The IMQ kernel and the Langevin Stein operator have appealing
+properties in the context of KSD. Firstly, under mild conditions on P, KSD(P||Pn) →0
+implies that Pn converges weakly to P (Chen et al., 2019, Theorem 4). This convergence
+control ensures that small values of KSD(Pθ∥Pn) imply similarity between Pθ and Pn in the
+topology of weak convergence, so that minimising KSD is meaningful5. Secondly, and on a
+more practical level, the combination of Stein operator and IMQ kernel, with γ = 1/2, was
+found to work well in previous studies (Chen et al., 2019; Riabiz et al., 2021); we therefore
+also recommend γ = 1/2 as a default. The weighting function M(x) facilitates an eﬃciency-
+robustness trade-oﬀ: If global bias robustness is not required then we recommend setting
+M(x) = Id as a default, which enjoys the aforementioned properties of KSD. If global bias-
+robustness is required then we recommend selecting M(x) such that the supremum in (13)
+4The use of a non-constant weighting function is equivalent to replacing the Langevin Stein operator with
+a diﬀusion Stein operator whose diﬀusion matrix is M(x); see Gorham et al. (2019).
+5Note that other common kernels (e.g., Gaussian or Mat´ern kernels) fail to provide convergence control
+(Gorham and Mackey, 2017, Theorem 6).
+15
+
+=== PAGE 16 ===
+exists and the preconditions of Theorem 3 are satisﬁed; see the worked examples in Section 6
+and the further discussion in Appendix D.3.
+The theoretical analysis of Section 4 assumed that K is ﬁxed, but in our experiments we
+follow standard practice in the kernel methods community and recommend a data-adaptive
+choice of the matrix Σ. All experiments we report used the ℓ1-regularised sample covariance
+matrix estimator of Ollila and Raninen (2019). The sensitivity of KSD-Bayes to the choice
+of kernel parameters is investigated in Appendix D.1.
+5.2
+Default Setting for β
+For a simple normal location model, as described in Section 6.1, and in a well-speciﬁed
+setting, the asymptotic variance of the KSD-Bayes posterior with β = 1 is never smaller than
+that of the standard posterior. This provides a heuristic motivation for the default β = 1.
+However, in a misspeciﬁed setting smaller values of β are needed to avoid over-conﬁdence in
+the generalised posterior, taking misspeciﬁcation into account; see the recent review of Wu
+and Martin (2020). Here we aim to pick β such that the scale of the asymptotic precision
+matrix of the generalised posterior (H∗; Theorem 2) matches that of the minimum KSD
+point estimator (H∗J−1
+∗H∗; Lemma 4), an approach proposed in Lyddon et al. (2019). This
+ensures the scale of the generalised posterior matches the scale of the sampling distribution of
+a closely related estimator whose frequentist properties can be analysed when the statistical
+model is misspeciﬁed. Since P is unknown, estimators of H∗and J∗are required. We propose
+the following default for β:
+β = min (1, βn)
+where
+βn = tr(HnJ−1
+n Hn)
+tr(Hn)
+,
+(15)
+where the matrix H∗is approximated using Hn := ∇2
+θ KSD2(Pθ∥Pn)
+
+θ=θn, and the matrix J∗
+is approximated using
+Jn := 1
+n
+n
+X
+i=1
+Sn(xi, θn)Sn(xi, θn)⊤,
+Sn(x, θ) := 1
+n
+n
+X
+i=1
+∇θ(SPθSPθK(x, xi)).
+The minimum of β = 1 and β = βn taken in (15) provides a safeguard against selecting
+a value of β that over-shrinks the posterior covariance matrix — a phenomenon that we
+observed for the experiments reported in Sections 6.2 to 6.4, due to poor quality of the
+approximations Hn and Jn when n is small.
+The above expressions are derived for the
+exponential family model in Appendix B.7.
+This completes our methodological and theoretical development, and next we turn to
+empirical performance assessment.
+6
+Empirical Assessment
+In this section four distinct experiments are presented. The ﬁrst experiment, in Section 6.1,
+concerns a normal location model, allowing the standard posterior and our generalised pos-
+16
+
+=== PAGE 17 ===
+Figure 2: Posteriors and generalised posteriors for the normal location model. The true
+parameter value is θ = 1, while a proportion ϵ of the data were contaminated by noise of
+the form N(y, 1). In the top row y = 10 is ﬁxed and ϵ ∈{0, 0.1, 0.2} are considered, while
+in the bottom row ϵ = 0.1 is ﬁxed and y ∈{1, 10, 20} are considered.
+terior to be compared and conﬁrming our robustness results are meaningful. Section 6.2
+presents a two-dimensional precision estimation problem, where standard Bayesian compu-
+tation is challenging but computation with KSD-Bayes is trivial. Then, Section 6.3 presents
+a 25-dimensional kernel exponential family model, and Section 6.4 presents a 66-dimensional
+exponential graphical model; in both cases a Bayesian analysis has not, to-date, been at-
+tempted due to severe intractability of the likelihood. In addition, the kernel exponential
+family model allows us to explore a multi-modal dataset and to understand the potential
+limitations of KSD-Bayes in that context (c.f. Section 3.5). For all experiments, the default
+settings of Section 5 were used. An example of KSD-Bayes applied to a discrete dataset is
+presented in Appendix D.5.
+6.1
+Normal Location Model
+For expositional purposes we ﬁrst consider ﬁtting a normal location model Pθ = N(θ, 1) to
+a dataset {xi}n
+i=1. Our aim is to illustrate the robustness properties of KSD-Bayes, and we
+therefore generated the dataset using a contaminated data-generating model where, for each
+index i = 1, . . . , n independently, with probability 1 −ϵ the datum xi was drawn from Pθ
+with “true” parameter θ = 1, otherwise xi was drawn from Py = N(y, 1), so that y and ϵ
+control, respectively, the nature and extent of the contamination in the dataset. The task is
+to make inferences for θ based on a contaminated dataset of size n = 100. The prior on θ
+was N(0, 1).
+The standard Bayesian posterior is depicted in the leftmost panels of Figure 2, for varying
+ϵ (top row) and varying y (bottom row). Straightforward calculation shows that the expected
+17
+
+=== PAGE 18 ===
+(a) θ 7→| PIF(y = 2.0, θ, Pn)|
+(b) θ 7→| PIF(y = 20, θ, Pn)|
+Figure 3: Posterior inﬂuence function for the normal location model.
+posterior mean is
+n
+n+1 [θ + ϵ(y −θ)], which increases linearly as either y or ϵ are increased,
+with the other ﬁxed. This behaviour is evident in the leftmost panels of Figure 2. The
+generalised posterior from KSD-Bayes is depicted in the central panels of Figure 2. This
+generalised posterior is slightly less sensitive to contamination compared to the standard
+posterior. Moreover, the variance slightly increases whenever either ϵ or y are increased, as
+a result of estimating β (c.f. Section 5.2). In the rightmost panels of Figure 2 we display
+the robust generalised posterior using the weighting function M(x) = (1 + x2)−1/2, intended
+to bound the inﬂuence of large values in the dataset. This choice of M(x) vanishes just fast
+enough as |x| →∞to ensure that the bias-robustness conditions of Theorem 3 are satisﬁed;
+see Appendix D.3. The eﬀect is clear from the bottom right panel of Figure 2, where even
+for y = 20 (and ϵ ﬁxed to a small value, ϵ = 0.1) the robust generalised posterior remains
+centred close to the true value θ = 1. While our theoretical results relate to y and do not
+guarantee robustness when ϵ is increased, the top right panel in Figure 2 suggests that the
+robust generalised posterior is indeed robust in this regime as well. Figure 3 displays the
+posterior inﬂuence function (12) for this normal location model. This reveals that the stan-
+dard Bayesian posterior is not bias-robust, since the tails of the posterior are highly sensitive
+to the contaminant y. In contrast, the tails of the generalised posterior are insensitive to
+the contaminant. This appears to be the case for both weighting functions, despite only one
+weighting function satisfying the conditions of Theorem 3.
+6.2
+Precision Parameters in an Intractable Likelihood Model
+Our second experiment is due to Liu et al. (2019), and concerns an exponential family model
+pθ(x) = exp(θ · t(x) −a(θ) + b(x)), where θ ∈R2 are parameters to be inferred and x ∈R5.
+The model speciﬁcation is completed with
+t(x) = (tanh(x(4)), tanh(x(5))),
+b(x) = −0.5 P5
+i=1 x2
+(i) + 0.6x(1)x(2) + 0.2 P5
+i=3 x(1)x(i).
+Despite the apparent simplicity of this model, the term a(θ), which determines the normal-
+isation constant, is analytically intractable and exact simulation from this data-generating
+model is not straightforward (excluding the case θ = 0). As a consequence, standard Bayesian
+18
+
+=== PAGE 19 ===
+Figure 4: Posteriors and generalised posteriors for the Liu et al. (2019) model. The true
+parameter value is θ = 0, while a proportion ϵ of the data were contaminated by being
+shifted by an amount y = (10, 10).
+analysis is not practical without, for example, the development of model-speciﬁc numerical
+methods, such as cubature rules to approximate the intractable normalisation constant. In
+sharp contrast, the generalised posterior produced by KSD-Bayes is available in closed form
+for this model. Our aim here is to assess robustness of the generalised posterior, focusing
+on the setting where y is ﬁxed and ϵ is increased, since this is the regime for which our
+theoretical results do not hold. A dataset of size n = 500 was generated from the model Pθ
+with true parameter θ = (0, 0), so that Pθ has the form N(0, Σ) and can be exactly sampled.
+Each datum xi was, with probability ϵ, shifted to xi + y where y = (10, . . . , 10). The prior
+on θ was N(0, 102I).
+The left column in Figure 4 displays the standard posterior6, which is seen to be sensitive
+to contamination in the dataset, in much the same way observed for the normal location
+model in Section 6.1. The generalised posterior with M(x) = Id is depicted in the middle
+6To obtain these results, the intractable normalisation constant was approximated using a numerical
+cubature method. To do this, we recognise that pθ(x) = N(x; 0, Σ)rθ(x)/Cθ where rθ(x) = exp(θ1 tanh(x4)+
+θ2 tanh(x5)). Then Cθ =
+R
+rθ(x)dN(x; 0, Σ), which was approximated using (polynomial order 10) Gauss-
+Hermite cubature in 2D.
+19
+
+=== PAGE 20 ===
+column of Figure 4, and is seen to be more sensitive to contamination compared to the
+standard Bayesian posterior, in that the mean moves further from 0 as ϵ is increased. Finally,
+in the right column of Figure 4 we display the robust generalised posterior obtained with
+weighting function
+M(x) = diag
+ (1 + x2
+(1) + · · · + x2
+(5))−1/2, (1 + x2
+(1) + x2
+(2))−1/2, . . . , (1 + x2
+(1) + x2
+(5))−1/2
+,
+which ensures the criteria for bias-robustness in Theorem 3 are satisﬁed. From the ﬁgure, we
+observe that the robust generalised posterior remains centred close to the data-generating
+value θ = 0, even for the largest contamination proportion considered (ϵ = 0.2), with a
+variance that increases as ϵ is increased. At ϵ = 0, the spread of the robust generalised
+posterior is almost twice that of the standard posterior, which reﬂects the trade-oﬀbetween
+robustness and eﬃciency.
+6.3
+Robust Nonparametric Density Estimation
+Our third experiment concerns density estimation using the kernel exponential family, and
+explores the performance of KSD-Bayes when the dataset is multi-modal (c.f. Section 3.5).
+Let q denote a reference p.d.f. on Rd, and let κ : Rd × Rd →R be a reproducing kernel. The
+kernel exponential family model (Canu and Smola, 2006)
+pθ(x) ∝q(x) exp(⟨f, κ(·, x)⟩H(κ))
+(16)
+is parametrised by f, an element of the RKHS H(κ). The implicit normalisation constant of
+(16), if it exists, is typically an intractable function of f. There appears to be no Bayesian or
+generalised Bayesian treatment of (16) in the literature, which may be due to intractability
+of the likelihood. Indeed, we are not aware of a computational algorithm that would easily
+facilitate Bayesian inference for (16), so a standard Bayesian analysis will not be presented.
+As the theory in this paper is ﬁnite-dimensional, we consider a ﬁnite-rank approximation
+of elements in H(κ) of the form f(x) = Pp
+i=1 θ(i)φ(i)(x), with coeﬃcients θ(i) ∈R and
+basis functions φ(i) ∈H(κ), where we will take θ to be p = 25 dimensional. Finite rank
+approximations have previously been considered for frequentist learning of kernel exponential
+families in Strathmann et al. (2015); Sutherland et al. (2018). In our case, the ﬁnite rank
+approximation ensures that any prior we induce on f via a prior on the coeﬃcients θ(i) will be
+supported on H(κ). If one is interested in a well-deﬁned limit as p →∞then one will need
+to ensure a.s. convergence of the sum in this limit. If the φi are orthonormal in H(κ), and
+if the θ(i) are a priori independent, then E[∥f∥2
+H(κ)] = Pp
+i=1 E[θ2
+(i)] so a suﬃcient condition,
+for example, is E[θ2
+(i)] = O(n−1−δ) for some δ > 0.
+Our interest is in the performance of KSD-Bayes applied to a multi-modal dataset, and
+to explore these we considered the galaxy data of Postman et al. (1986); Roeder (1990),
+comprising n = 82 velocities in km/sec of galaxies from 6 well-separated conic sections
+of a survey of the Corona Borealis.
+The data were whitened prior to computation, but
+results are reported with the original scale restored. For the kernel exponential family we
+use q(x) = N(0, 32) and the kernel κ(x, y) = exp(−(x −y)2/2), which ensures that (16)
+20
+
+=== PAGE 21 ===
+0
+10
+20
+0
+1
+2
+3
+10-4
+0
+1
+2
+3
+4
+5
+104
+0
+1
+2
+3
+10-4
+0
+1
+2
+3
+4
+5
+104
+contaminated
+original
+0
+1
+2
+3
+4
+5
+104
+mean
+samples
+Figure 5: Generalised posteriors for the kernel exponential family model. A proportion ϵ of
+the data (top row) were contaminated.
+is normalisable due to Proposition 2 of Wenliang et al. (2019). For basis functions we use
+φ(i+1)(x) = (xi/
+√
+i!) exp(−x2/2), i = 0, . . . , 24, which are orthonormal in H(κ) (Steinwart
+et al., 2006). For our prior we let θ(i) ∼N(0, 102i−1.1), which is weakly informative within
+the constraint of having a well-deﬁned p →∞limit. Our contamination model replaces a
+proportion ϵ of the dataset with values independently drawn from N(y, 0.12), with y = 5,
+shown as black bars in the top row of Figure 5.
+The generalised posterior with M(x) = 1 is displayed in the second row of Figure 5, with
+the bottom row presenting a robust generalised posterior based on the weighting function
+M(x) = (1+x2)−1/2, which ensures the conditions of Theorem 3 are satisﬁed. The results we
+present are for ﬁxed y and increasing ϵ, since this regime is not covered by Theorem 3. The
+generalised posterior mean is a uni-modal density, which we attribute to the insensitivity of
+KSD to mixture proportions discussed in Section 3.5, but multi-modal densities are evident in
+sampled output. Our results indicate that the robust weighting function reduces sensitivity
+to contamination in the dataset (note how the mass in the central mode of the generalised
+posterior decreases when ϵ = 0.2, when the identity weighting function is used). Whether
+this insensitivity of KSD to well-separated regions in the dataset is desirable or not will
+depend on the application, but in this case it happens to be beneﬁcial.
+21
+
+=== PAGE 22 ===
+6.4
+Network Inference with Exponential Graphical Models
+Our ﬁnal example concerns an exponential graphical model, representing negative conditional
+relationships among a collection of random variables W = (W1, . . . , Wd), described in Yang
+et al. (2015, Sec. 2.5). The likelihood function is
+pW|θ(w|θ) ∝exp
+
+−
+X
+i
+θ(i)w(i) −
+X
+i<j
+θ(i,j)w(i)w(j)
+
+,
+(17)
+where w ∈(0, ∞)d and θ(i) > 0, θ(i,j) ≥0. The total number of parameters is p = d(d + 1)/2.
+Simulation from this model is challenging and the normalisation constant is an intractable
+integral, so in what follows a standard Bayesian analysis is not attempted. Our aim is to
+ﬁt (17) to a protein kinase dataset, mimicking an experiment presented by Yu et al. (2016)
+in the score-matching context. This dataset, originating in Sachs et al. (2005), consists of
+quantitative measurements of d = 11 phosphorylated proteins and phospholipids, simultane-
+ously measured from single cells using a ﬂuorescence-activated cell sorter, so the parameter
+θ is 66-dimensional. Nine stimulatory or inhibitory interventional conditions were combined
+to give a total of 7, 466 cells in the dataset. The data were square-root transformed and
+samples containing values greater than 10 standard deviations from their mean were judged
+to be bona ﬁde outliers and were removed. The remaining dataset of size n = 7, 449 was
+normalised to have unit standard deviation. In most cases the measurement reﬂects the
+activation state of the kinases, and scientiﬁc interest lies in the mechanisms that underpin
+their interaction7. These mechanisms are often summarised as a protein signalling network,
+whose nodes are the d proteins and whose edges correspond to the pairs of proteins that
+interact. An important statistical challenge is to estimate a protein signalling network from
+such a dataset (Oates, 2013). However, it is known that existing approaches to network in-
+ference are non-robust, in a general sense, with community challenges regularly highlighting
+the diﬀerent conclusions drawn by diﬀerent estimators applied to an identical dataset (Hill
+et al., 2016). Our interest is in whether networks estimated using KSD-Bayes are robust.
+For our experiment the variables w(i) were re-parametrised as x(i) := log(w(i)), in order
+that they are unconstrained and Pθ ∈PS(Rd). For the contamination model, a proportion
+ϵ of the data were replaced with the ﬁxed value y = (10, . . . , 10) ∈Rd. Parameters were a
+priori independent with θ(i) ∼NT(0, 1), θ(i,j) ∼NT(0, 1), where NT is the Gaussian distri-
+bution truncated to the positive orthant of Rp. This prior is conjugate to the likelihood, as
+explained in Section 3.3, and allows the generalised posterior to be exactly computed. Gen-
+eralised posteriors were produced both without and with the exponential weighting function
+[M(x)](i,i) = exp(−x(i)), the latter aiming to reduce sensitivity to large values in the dataset
+and coinciding with the identity weighting function at x = 0. From these, protein signalling
+networks were estimated using the s most signiﬁcant edges, deﬁned as the s largest values
+of ¯θ(i,j)/σ(i,j), where the generalised posterior marginal for θ(i,j) is NT(¯θ(i,j), σ2
+(i,j)). Results
+7There is no scientiﬁc basis to expect only negative conditional dependencies in the dataset; in this sense
+the model is likely to be misspeciﬁed. Our interest is in assessing the robustness properties of KSD-Bayes
+only, and no scientiﬁc conclusions will be drawn using this model.
+22
+
+=== PAGE 23 ===
+praf
+pmek
+plcg
+PIP2
+PIP3
+p44/42
+pakts473
+PKA
+PKC
+P38
+pjnk
+praf
+pmek
+plcg
+PIP2
+PIP3
+p44/42
+pakts473
+PKA
+PKC
+P38
+pjnk
+praf
+pmek
+plcg
+PIP2
+PIP3
+p44/42
+pakts473
+PKA
+PKC
+P38
+pjnk
+praf
+pmek
+plcg
+PIP2
+PIP3
+p44/42
+pakts473
+PKA
+PKC
+P38
+pjnk
+praf
+pmek
+plcg
+PIP2
+PIP3
+p44/42
+pakts473
+PKA
+PKC
+P38
+pjnk
+praf
+pmek
+plcg
+PIP2
+PIP3
+p44/42
+pakts473
+PKA
+PKC
+P38
+pjnk
+praf
+pmek
+plcg
+PIP2
+PIP3
+p44/42
+pakts473
+PKA
+PKC
+P38
+pjnk
+praf
+pmek
+plcg
+PIP2
+PIP3
+p44/42
+pakts473
+PKA
+PKC
+P38
+pjnk
+Figure 6: Exponential graphical model; estimated protein signalling networks as a function
+of the proportion ϵ of contamination in the dataset.
+are shown in Figure 6; to optimise visualisation we report results for s = 5, though for other
+values of s similar conclusions hold. It is interesting to observe little agreement between
+the networks returned when the identity weighting function is used, which may reﬂect the
+diﬃculty of the network inference task. Reduced sensitivity to ϵ was observed when the
+exponential weighting function was used. In Figure 6 we report the number of edges that
+are consistent with the network reported in Sachs et al. (2005, Fig. 3A); the use of the
+exponential weighting function resulted in more edges being consistent with this benchmark
+network.
+colorblack
+7
+Conclusion
+There is little existing literature concerning robust Bayesian inference in the setting of in-
+tractable likelihood. Existing approaches to Bayesian inference for intractable likelihood fall
+into three categories: (1) likelihood-free methods (such as approximate Bayesian computa-
+tion and Bayesian synthetic likelihood; Tavar´e et al., 1997; Beaumont et al., 2002; Marin
+et al., 2012; Price et al., 2018; Cherief-Abdellatif and Alquier, 2020; Frazier, 2020), (2) aux-
+iliary variable MCMC (such as the exchange algorithm and pseudo-marginal MCMC; Møller
+et al., 2006; Murray et al., 2006; Andrieu and Roberts, 2009; Liang, 2010; Lyne et al., 2015;
+Doucet et al., 2015; Andrieu et al., 2020), and (3) approximate likelihood methods (such as
+23
+
+=== PAGE 24 ===
+pseudo-likelihood and composite likelihood; Besag, 1974; Dryden et al., 2002; Eidsvik et al.,
+2014), which are of course also applicable beyond the Bayesian context. Both (1) and (2)
+rely on either the ability to simulate from the generative model or the ability to unbiasedly
+estimate the data likelihood, whilst (3) represents an ad hoc collection of approaches that
+are tailored to particular statistical models (see the recent surveys in Lyne et al., 2015; Park
+and Haran, 2018). These algorithms aim to approximate the standard Bayesian posterior,
+and do not attempt to confer robustness in situations where the model is misspeciﬁed.
+This paper proposed KSD-Bayes, a generalised Bayesian procedure for likelihoods that in-
+volve an intractable normalisation constant. KSD-Bayes provides robust generalised Bayesian
+inference in this context, including a theoretical guarantee of global bias-robustness over Θ.
+Moreover, and unlike existing Bayesian approaches to intractable likelihood, the generalised
+posterior can be approximated by standard sampling methods without additional levels of
+algorithmic complexity, even admitting conjugate analysis for the exponential family model.
+From a theoretical perspective, the soundness of KSD-Bayes, in terms of consistency and
+asymptotic normality of the generalised posterior, was established.
+Although KSD-Bayes has several appealing features, it is not a panacea for intractable
+likelihood. The generalised posterior is not invariant to transformations of the dataset and,
+as discussed in Section 3.5, KSD can suﬀer from insensitivity to mixture proportions, which
+limits its applicability to models and datasets that are not “too multi-modal”. The selection
+of β remains an open problem for generalised Bayesian inference, and further regularisation
+may be required when the parameter θ is high-dimensional relative to the size n of the
+dataset. These are challenging issues for future work. In addition, our experiments focused
+on continuous data, though our theory was general. The empirical performance of KSD-
+Bayes for discrete data remains to be assessed.
+Acknowledgements:
+TM was supported EPSRC grant EP/N510129/1 at the Alan Tur-
+ing Institute, UK. JK was funded by EPSRC grant EP/L016710/1 and the Facebook Fel-
+lowship Programme. FXB and CJO were supported by the Lloyd’s Register Foundation
+programme on data-centric engineering at The Alan Turing Institute under the EPSRC
+grant EP/N510129/1.
+The authors thank the Associate Editor and three Reviewers for
+detailed feedback that led to an improved manuscript, and Oscar Key for pointing out an
+indexing error in an earlier version of the manuscript.
+References
+P. Alquier, J. Ridgway, and N. Chopin. On the properties of variational approximations of Gibbs
+posteriors. Journal of Machine Learning Research, 17(236):1–41, 2016.
+S. Amari. Information geometry. Contemporary Mathematics, 203:81–96, 1997.
+C. Andrieu and G. O. Roberts. The pseudo-marginal approach for eﬃcient Monte Carlo computa-
+tions. The Annals of Statistics, 37(2):697–725, 2009.
+24
+
+=== PAGE 25 ===
+C. Andrieu, S. Yıldırım, A. Doucet, and N. Chopin. Metropolis–Hastings with averaged acceptance
+ratios. arXiv:2101.01253, 2020.
+A. Barp, F.-X. Briol, A. Duncan, M. Girolami, and L. Mackey. Minimum Stein discrepancy esti-
+mators. In Proceedings of the 32nd International Conference on Neural Information Processing
+Systems, 2019.
+A. Basu, H. Shioya, and C. Park. Statistical Inference: The Minimum Distance Approach. Chapman
+and Hall/CRC, 2019.
+A. G. Baydin, B. A. Pearlmutter, A. A. Radul, and J. M. Siskind. Automatic diﬀerentiation in
+machine learning: A survey. Journal of Machine Learning Research, 18(153):1–43, 2018.
+M. A. Beaumont, W. Zhang, and D. J. Balding. Approximate Bayesian computation in population
+genetics. Genetics, 162(4):2025–2035, 2002.
+J. Berger, E. Moreno, L. Pericchi, M. Bayarri, J. Bernardo, J. Cano, J. Horra, J. Mart´ın, D. R´ıos-
+Ins´ua, B. Betr`o, A. Dasgupta, P. Gustafson, and L. W. and. An overview of robust Bayesian
+analysis. TEST: An Oﬃcial Journal of the Spanish Society of Statistics and Operations Research,
+3(1):5–124, 1994.
+J. M. Bernardo and A. F. Smith. Bayesian Theory. John Wiley & Sons, 2009.
+J. Besag. Spatial interaction and the statistical analysis of lattice systems. Journal of the Royal
+Statistical Society. Series B (Methodological), 36(2):192–236, 1974.
+J. Besag. On the statistical analysis of dirty pictures. Journal of the Royal Statistical Society.
+Series B (Methodological), 48(3):259–302, 1986.
+P. G. Bissiri, C. C. Holmes, and S. G. Walker. A general framework for updating belief distributions.
+Journal of the Royal Statistical Society. Series B (Methodological), 78(5):1103, 2016.
+S. Canu and A. Smola. Kernel methods and the exponential family. Neurocomputing, 69(7-9):
+714–720, 2006.
+A. Caponnetto, C. A. Micchelli, M. Pontil, and Y. Ying. Universal multi-task kernels. Journal of
+Machine Learning Research, 9:1615–1646, 2008.
+C. Carmeli, E. De Vito, and A. Toigo. Vector valued reproducing kernel Hilbert spaces of integrable
+functions and Mercer theorem. Analysis and Applications, 10:377–408, 2006.
+C. Carmeli, E. De Vito, A. Toigo, and V. Umanit`a. Vector valued reproducing kernel Hilbert spaces
+and universality. Analysis and Applications, 8(1):19–61, 2010.
+W. Y. Chen, A. Barp, F.-X. Briol, J. Gorham, M. Girolami, L. Mackey, and C. J. Oates. Stein
+point Markov chain Monte Carlo. In Proceedings of the 36th International Conference on Machine
+Learning, pages 1011–1021, 2019.
+25
+
+=== PAGE 26 ===
+B.-E. Cherief-Abdellatif and P. Alquier. MMD-Bayes: Robust Bayesian estimation via maximum
+mean discrepancy. In Proceedings of the 2nd Symposium on Advances in Approximate Bayesian
+Inference, pages 1–21, 2020.
+V. Chernozhukov and H. Hong. An MCMC approach to classical estimation. Journal of Econo-
+metrics, 115(2):293–346, 2003.
+K. Chwialkowski, H. Strathmann, and A. Gretton. A kernel test of goodness of ﬁt. In Proceedings
+of the 33rd International Conference on Machine Learning, pages 2606–2615, 2016.
+J. Davidson. Stochastic Limit Theory: An Introduction for Econometricians. Oxford University
+Press, 1994.
+P. J. Diggle. A point process modelling approach to raised incidence of a rare phenomenon in the
+vicinity of a prespeciﬁed point. Journal of the Royal Statistical Society. Series A (Statistics in
+Society), 153(3):349–362, 1990.
+A. Doucet, M. K. Pitt, G. Deligiannidis, and R. Kohn. Eﬃcient implementation of Markov chain
+Monte Carlo when using an unbiased likelihood estimator. Biometrika, 102(2):295–313, 2015.
+I. Dryden, L. Ippoliti, and L. Romagnoli. Adjusted maximum likelihood and pseudo-likelihood
+estimation for noisy Gaussian Markov random ﬁelds. Journal of Computational and Graphical
+Statistics, 11(2):370–388, 2002.
+R. Durrett. Probability: Theory and Examples (4th Edition). Cambridge University Press, 2010.
+J. Eidsvik, B. A. Shaby, B. J. Reich, M. Wheeler, and J. Niemi. Estimation and prediction in spatial
+models with block composite likelihoods. Journal of Computational and Graphical Statistics, 23
+(2):295–315, 2014.
+D. T. Frazier.
+Robust and eﬃcient approximate Bayesian computation: A minimum distance
+approach. arXiv:2006.14126, 2020.
+N. Friel and A. N. Pettitt. Marginal likelihood estimation via power posteriors. Journal of the
+Royal Statistical Society: Series B (Statistical Methodology), 70(3):589–607, 2008.
+A. Ghosh and A. Basu. Robust Bayes estimation using the density power divergence. Annals of
+the Institute of Statistical Mathematics, 68:413–437, 2016.
+F. Giummol`e, V. Mameli, E. Ruli, and L. Ventura.
+Objective Bayesian inference with proper
+scoring rules. Test, 28(3):728–755, 2019.
+J. Gorham and L. Mackey. Measuring sample quality with Stein’s method. In Proceedings of the
+28th International Conference on Neural Information Processing Systems, 2015.
+J. Gorham and L. Mackey. Measuring sample quality with kernels. In Proceedings of the 34th
+International Conference on Machine Learning, pages 1292–1301, 2017.
+J. Gorham, A. B. Duncan, S. J. Vollmer, and L. Mackey. Measuring sample quality with diﬀusions.
+The Annals of Applied Probability, 29(5):2884–2928, 2019.
+26
+
+=== PAGE 27 ===
+J. Gorham, A. Raj, and L. Mackey. Stochastic Stein discrepancies. In Proceedings of the 34th
+International Conference on Neural Information Processing Systems, 2020.
+P. Gr¨unwald. Safe learning: Bridging the gap between Bayes, MDL and statistical learning theory
+via empirical convexity. In Proceedings of the 24th Annual Conference on Learning Theory, pages
+397–420, 2011.
+P. Gr¨unwald. The safe Bayesian. In Proceedings of the 23rd International Conference on Algorithmic
+Learning Theory, pages 169–183, 2012.
+S. M. Hill, L. M. Heiser, T. Cokelaer, M. Unger, N. K. Nesser, D. E. Carlin, Y. Zhang, A. Sokolov,
+E. O. Paull, C. K. Wong, et al.
+Inferring causal molecular networks: Empirical assessment
+through a community-based eﬀort. Nature Methods, 13(4):310–318, 2016.
+W. Hoeﬀding. The strong law of large numbers for U-statistics. Institute of Statistics Mimeo Series,
+302, 1961.
+C. Holmes and S. Walker. Assigning a value to a power likelihood in a general Bayesian model.
+Biometrika, 104(2):497–503, 2017.
+G. Hooker and A. N. Vidyashankar. Bayesian model robustness via disparities. Test, 23(3):556–584,
+2014.
+P. J. Huber and E. M. Ronchetti. Robust Statistics. Wiley, 2009.
+J. H. Huggins and L. Mackey. Random feature Stein discrepancies. In Proceedings of the 32nd
+International Conference on Neural Information Processing Systems, pages 1903–1913, 2018.
+A. Hyv¨arinen.
+Estimation of non-normalized statistical models by score matching.
+Journal of
+Machine Learning Research, 6(24):695–709, 2005.
+J. Jewson, J. Q. Smith, and C. Holmes. Principled Bayesian minimum divergence inference. En-
+tropy, 20(6):442, 2018.
+X. Jiang, Q. Li, and G. Xiao. Bayesian modeling of spatial transcriptomics data via a modiﬁed
+Ising model. arXiv:2104.13957, 2021.
+M. Kim, S. Bhattacharya, and T. Maiti. Variational Bayes algorithm and posterior consistency of
+Ising model parameter estimation. arXiv:2109.01548, 2021.
+B. J. Kleijn and A. W. van der Vaart. The Bernstein-von-Mises theorem under misspeciﬁcation.
+Electronic Journal of Statistics, 6:354–381, 2012.
+J. Knoblauch, J. Jewson, and T. Damoulas. Generalized variational inference: Three arguments
+for deriving new posteriors. arXiv:1904.02063, 2019.
+F. Liang. A double Metropolis-Hastings sampler for spatial models with intractable normalizing
+constants. Journal of Statistical Computation and Simulation, 80(9):1007–1022, 2010.
+27
+
+=== PAGE 28 ===
+B. G. Lindsay. Eﬃciency versus robustness: The case for minimum Hellinger distance and related
+methods. The Annals of Statistics, 22(2):1081–1114, 1994.
+Q. Liu, J. Lee, and M. Jordan. A kernelized Stein discrepancy for goodness-of-ﬁt tests. In Proceed-
+ings of the 33rd International Conference on Machine Learning, pages 276–284, 2016.
+S. Liu, T. Kanamori, W. Jitkrittum, and Y. Chen. Fisher eﬃcient inference of intractable models.
+In Proceedings of the 32nd International Conference on Neural Information Processing Systems,
+2019.
+S. P. Lyddon, C. C. Holmes, and S. G. Walker. General Bayesian updating and the loss-likelihood
+bootstrap. Biometrika, 106(2):465–478, 2019.
+A.-M. Lyne, M. Girolami, Y. Atchad´e, H. Strathmann, and D. Simpson.
+On Russian roulette
+estimates for Bayesian inference with doubly-intractable likelihoods. Statistical Science, 30(4):
+443–467, 2015.
+Y.-A. Ma, T. Chen, and E. Fox. A complete recipe for stochastic gradient MCMC. In Proceedings of
+the 28th International Conference on Neural Information Processing Systems, pages 2917–2925,
+2015.
+J.-M. Marin, P. Pudlo, C. P. Robert, and R. Ryder. Approximate Bayesian computational methods.
+Statistics and Computing, 22(6), 2012.
+J. W. Miller. Asymptotic normality, concentration, and coverage of generalized posteriors. Journal
+of Machine Learning Research, 22(168):1–53, 2021.
+J. W. Miller and D. B. Dunson. Robust Bayesian inference via coarsening. Journal of the American
+Statistical Association, 114(527):1113–1125, 2019.
+M. Moores, G. Nicholls, A. Pettitt, and K. Mengersen. Scalable Bayesian inference for the inverse
+temperature of a hidden Potts model. Bayesian Analysis, 15(1):1–27, 2020.
+I. Murray, Z. Ghahramani, and D. J. C. MacKay. MCMC for doubly-intractable distributions.
+In Proceedings of the 22nd Annual Conference on Uncertainty in Artiﬁcial Intelligence, pages
+359–366, 2006.
+J. Møller, A. N. Pettitt, R. Reeves, and K. K. Berthelsen. An eﬃcient Markov chain Monte Carlo
+method for distributions with intractable normalising constants.
+Biometrika, 93(2):451–458,
+2006.
+T. Nakagawa and S. Hashimoto. Robust Bayesian inference via γ-divergence. Communications in
+Statistics - Theory and Methods, 49(2):343–360, 2020.
+W. K. Newey and D. McFadden. Large sample estimation and hypothesis testing. In Handbook of
+Econometrics, volume 4, pages 2111–2245, 1994.
+C. J. Oates. Bayesian inference for protein signalling networks. PhD thesis, University of Warwick,
+2013.
+28
+
+=== PAGE 29 ===
+E. Ollila and E. Raninen. Optimal shrinkage covariance matrix estimation under random sampling
+from elliptical distributions. IEEE Transactions on Signal Processing, 67(10):2707–2719, 2019.
+J. Park and M. Haran. Bayesian inference in the presence of intractable normalizing functions.
+Journal of the American Statistical Association, 113(523):1372–1390, 2018.
+V. I. Paulsen and M. Raghupathi. An Introduction to the Theory of Reproducing Kernel Hilbert
+Spaces. Cambridge University Press, 2016.
+M. Postman, J. Huchra, and M. Geller. Probes of large-scale structure in the corona borealis region.
+The Astronomical Journal, 92:1238–1247, 1986.
+L. F. Price, C. C. Drovandi, A. Lee, and D. J. Nott. Bayesian synthetic likelihood. Journal of
+Computational and Graphical Statistics, 27(1):1–11, 2018.
+M. Riabiz, W. Chen, J. Cockayne, P. Swietach, S. A. Niederer, L. Mackey, and C. J. Oates.
+Optimal thinning of MCMC output. Journal of the Royal Statistical Society: Series B (Statistical
+Methodology), 2021. To appear.
+K. Roeder. Density estimation with conﬁdence sets exempliﬁed by superclusters and voids in the
+galaxies. Journal of the American Statistical Association, 85(411):617–624, 1990.
+K. Sachs, O. Perez, D. Pe’er, D. A. Lauﬀenburger, and G. P. Nolan.
+Causal protein-signaling
+networks derived from multiparameter single-cell data. Science, 308(5721):523–529, 2005.
+C. Stein. A bound for the error in the normal approximation to the distribution of a sum of depen-
+dent random variables. Proceedings of the 6th Berkeley Symposium on Mathematical Statistics
+and Probability, Volume 2: Probability Theory, 1972.
+I. Steinwart and A. Christmann. Support Vector Machines. Springer, 2008.
+I. Steinwart, D. Hush, and C. Scovel. An explicit description of the reproducing kernel Hilbert
+spaces of Gaussian RBF kernels. IEEE Transactions on Information Theory, 52(10):4635–4643,
+2006.
+H. Strathmann, D. Sejdinovic, S. Livingstone, Z. Szabo, and A. Gretton. Gradient-free Hamiltonian
+Monte Carlo with eﬃcient kernel exponential families. In Proceedings of the 28th International
+Conference on Neural Information Processing Systems, 2015.
+D. J. Sutherland, H. Strathmann, M. Arbel, and A. Gretton. Eﬃcient and principled score es-
+timation with Nystr¨om kernel exponential families.
+In Proceedings of the 21st International
+Conference on Artiﬁcial Intelligence and Statistics, pages 652–660, 2018.
+S. Tavar´e, D. J. Balding, R. C. Griﬃths, and P. Donnelly. Inferring coalescence times from DNA
+sequence data. Genetics, 145(2):505–518, 1997.
+A. van der Vaart. Asymptotic Statistics. Cambridge University Press, 1998.
+M. J. Wainwright. High-Dimensional Statistics: A Non-Asymptotic Viewpoint. Cambridge Univer-
+sity Press, 2019.
+29
+
+=== PAGE 30 ===
+D. Wang, Z. Tang, C. Bajaj, and Q. Liu. Stein variational gradient descent with matrix-valued
+kernels. In Proceedings of the 32nd International Conference on Neural Information Processing
+Systems, 2019.
+L. Wenliang, D. J. Sutherland, H. Strathmann, and A. Gretton. Learning deep kernels for exponen-
+tial family densities. In Proceedings of the 36th International Conference on Machine Learning,
+pages 6737–6746, 2019.
+L. K. Wenliang. Blindness of score-based methods to isolated components and mixing proportions.
+arXiv:2008.10087, 2020.
+P. M. Williams. Bayesian conditionalisation and the principle of minimum information. The British
+Journal for the Philosophy of Science, 31(2):131–144, 1980.
+P.-S. Wu and R. Martin. A comparison of learning rate selection methods in generalized Bayesian
+inference. arXiv:2012.11349, 2020.
+E. Yang, P. Ravikumar, G. I. Allen, and Z. Liu. Graphical models via univariate exponential family
+distributions. Journal of Machine Learning Research, 16(115):3813–3847, 2015.
+J. Yang, Q. Liu, V. Rao, and J. Neville. Goodness-of-ﬁt testing for discrete distributions via Stein
+discrepancy. In Proceedings of the 35th International Conference on Machine Learning, pages
+5561–5570, 2018.
+M. Yu, M. Kolar, and V. Gupta. Statistical inference for pairwise graphical models using score
+matching. In Proceedings of the 29th International Conference on Neural Information Processing
+Systems, 2016.
+A. Zellner. Optimal information processing and Bayes’s theorem. The American Statistician, 42
+(4):278–280, 1988.
+30
+
+=== PAGE 31 ===
+Supplementary Material
+This electronic supplement contains proofs for all theoretical results in the main text, as
+well as the additional empirical results referred to in the main text. First, in Appendix A a
+formal deﬁnition of a vector-valued RKHS is provided. Proofs for the results in the main text
+are contained in Appendix B, with the statements and proofs of auxiliary technical lemmas
+contained in Appendix C. Additional empirical results are contained in Appendix D.
+A
+Background on Vector-Valued RKHS
+This appendix contains background on the matrix-valued kernels used in the main text. Our
+main references are Carmeli et al. (2006); Caponnetto et al. (2008); Carmeli et al. (2010).
+For simplicity we start with the scalar-valued case and deﬁne a scalar-valued kernel:
+Deﬁnition 2 (Scalar-valued kernel). A function k : X × X →R is called a (scalar-valued)
+kernel if
+(i) k is symmetric; i.e. k(x, x′) = k(x′, x) for all x, x′ ∈X,
+(ii) k is positive semi-deﬁnite; i.e. Pn
+i=1
+Pn
+j=1 cicjk(xi, xj) ≥0 for all n ∈N, c1, . . . , cn ∈
+R and all x1, . . . , xn ∈X.
+To every scalar-valued kernel is an associated Hilbert space H of functions h : X →R,
+called the reproducing kernel Hilbert space (RKHS) of the kernel.
+Deﬁnition 3 (Reproducing kernel Hilbert space). A Hilbert space H is said to be reproduced
+by a kernel k : X × X →R if
+(i) k(x, ·) ∈H for all x ∈X,
+(ii) ⟨h, k(x, ·)⟩H = h(x) for all x ∈X and h ∈H.
+Item (ii) is called the reproducing property of k in H.
+It can be shown that, for every kernel k, there exists a unique Hilbert space H reproduced
+by k (Paulsen and Raghupathi, 2016, Theorem 2.14). These deﬁnitions can be generalised
+in the form of a matrix-valued kernel K : X × X →Rm×m.
+Deﬁnition 4 (Matrix-valued kernel). A function K : X × X →Rm×m, m > 1, is called a
+(matrix-valued) kernel if
+(i) K is symmetric; i.e. K(x, x′) = K(x′, x) for all x, x′ ∈X,
+(ii) k is positive semi-deﬁnite; i.e. Pn
+i=1
+Pn
+j=1 ci ·k(xi, xj)cj ≥0 for all n ∈N, c1, . . . , cn ∈
+Rm and all x1, . . . , xn ∈X.
+31
+
+=== PAGE 32 ===
+As a direct generalisation of the scalar-valued case, there exists a uniquely associated
+Hilbert space H of functions h : X →Rm to every matrix-valued kernel K : X ×X →Rm×m.
+To deﬁne this Hilbert space, whose inner product we denote ⟨·, ·⟩H, some additional notation
+is required: Let F be a Rm×m-valued function and let Fi,−denote the vector-valued function
+Fi,−: X →Rm deﬁned by the the i-th row of F. Similarly, let G be a Rm×m-valued function
+and let G−,j denote the vector-valued function G−,j : X →Rm deﬁned by the j-th column
+of G. Formally deﬁne the symbols ⟨F, g⟩H, ⟨f, G⟩H and ⟨F, G⟩H as follows
+⟨F, g⟩H :=
+
+
+⟨F1,−, g⟩H
+...
+⟨Fm,−, g⟩H
+
+∈Rm,
+⟨f, G⟩H :=
+
+
+⟨f, G−,1⟩H
+...
+⟨f, G−,m⟩H
+
+∈Rm,
+⟨F, G⟩H :=
+
+
+⟨F1,−, G−,1⟩H
+· · ·
+⟨F1,−, G−,m⟩H
+...
+...
+⟨Fm,−, G−,1⟩H
+· · ·
+⟨Fm,−, G−,m⟩H
+
+∈Rm×m,
+where these are to be interpreted as compound symbols only (i.e. we are not attempting
+to deﬁne an inner product on matrix-valued functions).
+Then, the generalisation of the
+reproducing property (item (ii) in Deﬁnition 3) to a matrix-valued kernel K is
+h(x) = ⟨h, K(x, ·)⟩H =
+
+
+⟨h, K−,1(x, ·)⟩H
+...
+⟨h, K−,m(x, ·)⟩H
+
+
+for all x ∈X and h ∈H (Carmeli et al., 2010). The generalisation of the symmetry property
+(item (i) in Deﬁnition 3) is straight-forward; K(x, x′) = K(x′, x) for all x, x′ ∈X. A Hilbert
+space H for which these two properties are satisﬁed is called a vector-valued RKHS that we
+say is reproduced by the matrix-valued kernel K. Matrix-valued kernels and their associated
+vector-valued RKHS have recently been exploited in the context of Stein’s method (e.g. Barp
+et al., 2019; Wang et al., 2019).
+B
+Proofs of Theoretical Results
+This appendix provides proofs for all theoretical results in the main text. On occasion we
+refer to auxiliary theoretical results, which are stated and proven in Appendix C.
+B.1
+Proof of Result in Section 2
+The following properties of the Stein operator SQ will be useful:
+Lemma 6. Under Assumption 1, we have, for all x, x′ ∈X and h ∈H,
+(i) SQK(x, ·) ∈H ,
+32
+
+=== PAGE 33 ===
+(ii) SQ[h](x) = ⟨h(·), SQK(x, ·)⟩H ,
+(iii) |SQSQK(x, x′)| ≤
+p
+SQSQK(x, x)
+p
+SQSQK(x′, x′) .
+Proof. First of all, since h 7→SQ[h](x) is a continuous linear functional on H for each ﬁxed
+x ∈X by assumption, from the Riesz representation theorem (Steinwart and Christmann,
+2008, Theorem A.5.12) there exists a representer gx ∈H for each ﬁxed x ∈X s.t.
+SQ[h](x) = ⟨h, gx⟩H.
+Second of all, the reproducing property h(x′) = ⟨h(·), K(·, x′)⟩H holds for any h ∈H, where
+we recall that the inner product between h ∈H and a matrix-valued function K(x, ·) is
+deﬁned in Appendix A. By the reproducing property, for all x, x′ ∈X,
+gx(x′) = ⟨gx, K(·, x′)⟩H = SQ [K(·, x′)] (x) = SQK(x, x′).
+(18)
+In particular, SQK(x, ·) ∈H since gx ∈H, establishing item (i).
+Based on these two
+observations, we can rewrite SQ[h](x) at each ﬁxed x ∈X as
+SQ[h](x) = ⟨h, gx⟩H = ⟨h(·), SQK(x, ·)⟩H,
+(19)
+establishing item (ii). We now apply (19) with h(·) = SQK(x′, ·) to deduce that
+SQSQK(x′, x) = SQ [SQK(x′, ·)] (x) = ⟨SQK(x′, ·), SQK(x, ·)⟩H.
+(20)
+Applying the Cauchy-Schwarz inequality,
+|SQSQK(x, x′)| = |⟨SQK(x, ·), SQK(x′, ·)⟩H| ≤∥SQK(x, ·)∥H∥SQK(x′, ·)∥H.
+Here for each x ∈X the norm term can computed using (20):
+∥SQK(x, ·)∥H =
+p
+⟨SQK(x, ·), SQK(x, ·)⟩H =
+p
+SQSQK(x, x)
+Therefore for all x, x′ ∈X we have
+|SQSQK(x, x′)| ≤
+p
+SQSQK(x, x)
+p
+SQSQK(x′, x′),
+establishing item (iii).
+B.1.1
+Proof of Proposition 1
+Proof. From item (ii) of Lemma 6, for each x ∈X, h ∈H, we have
+SQ[h](x) = ⟨h(·), SQK(x, ·)⟩H.
+Taking the expectation of both sides,
+EX∼P [SQ[h](X)] = EX∼P [⟨h(·), SQK(X, ·)⟩H] = ⟨h(·), EX∼P [SQK(X, ·)]⟩H .
+(21)
+33
+
+=== PAGE 34 ===
+Here since the inner product is continuous liner operator, the expectation and inner product
+can be exchanged if the function x 7→SQK(x, ·) is Bochner P-integrable (Steinwart and
+Christmann, 2008, A.32). This is indeed the case, since from item (ii) of Lemma 6 again,
+and Jensen’s inequality,
+EX∼P [∥SQK(X, ·)∥H] = EX∼P
+hp
+⟨SQK(X, ·), SQK(X, ·)⟩H
+i
+= EX∼P
+hp
+SQSQK(X, X)
+i
+≤
+p
+EX∼P [SQSQK(X, X)] < ∞
+where the last term is ﬁnite by Assumption 1. A standard argument based on the Cauchy–
+Schwarz inequality gives
+sup
+∥h∥H≤1
+
+h(·), EX∼P
+
+SQK(X, ·)
+
+H
+ =
+EX∼P
+
+SQK(X, ·)
+
+H
+=
+q
+EX∼P [SQK(X, ·)] , EX′∼P [SQK(X′, ·)]
+
+H
+=
+q
+EX,X′∼P
+
+SQK(X, ·), SQK(X′, ·)
+
+H
+
+=
+q
+EX,X′∼P [SQSQK(X, X′)]
+(22)
+where X and X′ are independent, and we again appeal to Bochner P-integrability to inter-
+change expectation and inner product. Thus from (21) and (22) we have
+KSD2(Q∥P) =
+ 
+sup
+∥h∥H≤1
+EX∼P [SQ[h](X)]
+
+!2
+= EX,X′∼P [SQSQK(X, X′)] ,
+as claimed.
+B.1.2
+Verifying Assumption 1 for the Langevin Stein Operator
+This section demonstrates how to verify the assumption that h 7→SQ[h](x) is a continuous
+linear functional on H for each ﬁxed x ∈X in the case where SQ is the Langevin Stein opera-
+tor (5) for Q ∈PS(Rd). Since a linear functional is continuous if and only if it is bounded, we
+aim to show that, for each ﬁxed x ∈X, there exist a constant Cx s.t. |SQ[h](x)| ≤Cx∥h∥H
+for all h ∈H.
+For each ﬁxed x ∈Rd, the Langevin Stein operator SQ is given as
+SQ[h](x) = ∇log q(x) · h(x) + ∇· h(x).
+From the reproducing property h(x) = ⟨h, K(x, ·)⟩H for any h ∈H, we have
+SQ[h](x) = ∇log q(x) · ⟨h, K(x, ·)⟩H + ∇x · ⟨h, K(x, ·)⟩H
+= ⟨h, K(x, ·)∇log q(x)⟩H + ⟨h, ∇x · K(x, ·)⟩H
+34
+
+=== PAGE 35 ===
+where the order of inner product and other operators is exchangeable by the continuity of
+⟨h, ·⟩H : H →R (Steinwart and Christmann, 2008, Corollary 4.36). Then by the Cauchy–
+Schwarz inequality,
+|SQ[h](x)| ≤
+
+∥K(x, ·)∇log q(x)∥H + ∥∇x · K(x, ·)∥H
+
+∥h∥H
+=
+p
+∇log q(x) · K(x, x)∇log q(x) +
+p
+∇· (∇· K(x, x))
+
+∥h∥H =: Cx∥h∥H.
+where the ﬁrst and second gradient of ∇· (∇· K(x, x)) are taken each with respect to the
+ﬁrst and second argument of K. For the constant Cx to exist, it is suﬃcient to require
+that ∇log q(x), K(x, x) and ∇· (∇· K(x, x)) exist. This is the case when, for example,
+Q ∈PS(Rd) and K ∈C1,1
+b (Rd × Rd; Rd×d), as assumed in Gorham and Mackey (2017).
+B.2
+Proofs of Results in Section 3
+B.2.1
+Proof of Proposition 2
+Proof. From (9), SPθSPθK is given by
+SPθSPθK(x, x′)
++C
+= ∇log pθ(x) · K(x, x′)∇log pθ(x′)
+|
+{z
+}
+(∗1)
++ ∇log pθ(x) · (∇x′ · K(x, x′))
+|
+{z
+}
+(∗2)
++ ∇log pθ(x′) · (∇x · K(x, x′))
+|
+{z
+}
+(∗3)
+,
+where
++C
+= indicates equality up to an additive term that is θ-independent. The exponential
+family model in (10) satisﬁes ∇log pθ(x) = ∇t(x)η(θ) + ∇b(x). Thus for term (∗1) we have
+n
+X
+i=1
+n
+X
+j=1
+(∗1) =
+n
+X
+i=1
+n
+X
+j=1
+(∇t(xi)η(θ)) · K(xi, xj)∇t(xj)η(θ) + ∇b(xi) · K(xi, xj)∇t(xj)η(θ)
++ (∇t(xi)η(θ)) · K(xi, xj)∇b(xj) + ∇b(xi) · K(xi, xj)∇b(xj)
++C
+= η(θ) ·
+ n
+X
+i=1
+n
+X
+j=1
+∇t(xi)⊤K(xi, xj)∇t(xj)
+!
+η(θ)
++ η(θ) ·
+ 
+2
+n
+X
+i=1
+n
+X
+j=1
+∇t(xi)⊤K(xi, xj)∇b(xj)
+!
+(23)
+35
+
+=== PAGE 36 ===
+where the last equality follows from symmetry of K. For terms (∗2) and (∗3),
+n
+X
+i=1
+n
+X
+j=1
+(∗2) =
+n
+X
+i=1
+n
+X
+j=1
+(∇t(xi)η(θ)) · (∇x′ · K(xi, xj)) + ∇b(xi) · (∇x′ · K(xi, xj))
++C
+= η(θ) ·
+ n
+X
+i=1
+n
+X
+j=1
+∇t(xi)⊤(∇x′ · K(xi, xj))
+!
+,
+(24)
+n
+X
+i=1
+n
+X
+j=1
+(∗3) =
+n
+X
+i=1
+n
+X
+j=1
+(∇t(xi)η(θ)) · (∇x · K(xi, xj)) + ∇b(xj) · (∇x · K(xi, xj))
++C
+= η(θ) ·
+ n
+X
+i=1
+n
+X
+j=1
+∇t(xj)⊤(∇x · K(xi, xj))
+!
+.
+(25)
+From Section 3.2, the KSD-Bayes posterior is
+πD
+n (θ) ∝π(θ) exp
+ 
+−βn
+(
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+(∗1) + (∗2) + (∗3)
+)!
+,
+so we may collect together terms in Equations (23) to (25) to obtain the expressions in
+Proposition 2.
+B.3
+Proofs of Results in Section 4.1
+B.3.1
+Proof of Lemma 1 (a.s. Pointwise Convergence)
+Proof. Let fn(θ) := KSD2(Pθ∥Pn) and f(θ) := KSD2(Pθ∥P). Decomposing the double sum-
+mation of fn(θ) into the diagonal term (i = j) and non-diagonal term (i ̸= j),
+fn(θ) = 1
+n2
+n
+X
+i=1
+SPθSPθK(xi, xi) + 1
+n2
+n
+X
+i=1
+n
+X
+j̸=i
+SPθSPθ(xi, xj)
+= 1
+n
+1
+n
+n
+X
+i=1
+SPθSPθK(xi, xi)
+|
+{z
+}
+(∗a)
++n −1
+n
+1
+n(n −1)
+n
+X
+i=1
+n
+X
+j̸=i
+SPθSPθK(xi, xi)
+|
+{z
+}
+(∗b)
+.
+Fix θ ∈Θ. From the strong law of large number (Durrett, 2010, Theorem 2.5.10),
+(∗a) = 1
+n
+n
+X
+i=1
+SPθSPθK(xi, xi)
+a.s.
+−→EX∼P [SPθSPθK(X, X)] ,
+provided that EX∼P [|SPθSPθK(X, X)|] < ∞. From the positivity of SPθSPθK(x, x), we have
+EX∼P [|SPθSPθK(X, X)|] = EX∼P [SPθSPθK(X, X)], which has been assumed to exist. The
+36
+
+=== PAGE 37 ===
+form of (b) is called an unbiased statistic (or U-statistic for short) and Hoeﬀding (1961)
+proved the strong law of large numbers
+(∗b) =
+1
+n(n −1)
+n
+X
+i=1
+n
+X
+j̸=i
+SPθSPθK(xi, xj)
+a.s.
+−→EX,X′∼P [SPθSPθK(X, X′)] ,
+whenever EX,X′∼P [|SPθSPθK(X, X′)|] < ∞. From item (iii) of Lemma 6 and Jensen’s in-
+equality, we have EX,X′∼P [|SPθSPθK(X, X′)|] ≤EX∼P [SPθSPθK(X, X)] where the right hand
+side is again assumed to exist. Therefore, since 1/n →0 and (n −1)/n →1,
+fn(θ) = 1
+n(∗a) + n −1
+n
+(∗b)
+a.s.
+−→EX,X′∼P [SPθSPθK(X, X′)] = f(θ),
+where the argument holds for each ﬁxed θ ∈Θ.
+B.3.2
+Proof of Lemma 2 (a.s. Uniform Convergence)
+Proof. Let fn(θ) := KSD2(Pθ∥Pn) and f(θ) := KSD2(Pθ∥P). Recall that Θ ⊂Rp is bounded.
+Theorem 21.8 in Davidson (1994) implies that fn
+a.s.
+−→f uniformly on Θ if and only if (a)
+fn
+a.s.
+−→f pointwise on Θ and (b) {fn}∞
+n=1 is strongly stochastically equicontinuous on Θ.
+The condition (a) is immediately implied by Lemma 1 and we hence show the condition (b)
+in the remainder.
+By Davidson (1994, Theorem 21.10), {fn}∞
+n=1 is strongly stochastically equicontinuous
+on Θ if there exists a stochastic sequence {Ln}∞
+n=1, independent of θ, s.t.
+|fn(θ) −fn(θ′)| ≤Ln∥θ −θ′∥2,
+∀θ, θ′ ∈Θ
+and
+lim sup
+n→∞Ln < ∞a.s.
+Since fn is continuously diﬀerentiable on Θ, and Θ is assumed to be open and convex, the
+mean value theorem yields
+|fn(θ) −fn(θ′)| ≤sup
+θ∈Θ
+∥∇θfn(θ)∥2∥θ −θ′∥2,
+∀θ, θ′ ∈Θ.
+Lemma 14 (the ﬁrst of our auxiliary results, stated and proved in Appendix C) implies
+that supθ∈Θ ∥∇θfn(θ)∥2 < ∞a.s.
+for all suﬃciently large n.
+Therefore, setting Ln =
+supθ∈Θ ∥∇θfn(θ)∥2 concludes the proof.
+B.3.3
+Proof of Lemma 3 (Strong Consistency)
+The following result from real analysis will be required:
+Lemma 7. Let Θ ⊂Rp be open and bounded. Let fn : Θ →R and f : Θ →R be continuous
+functions. Assume that (i) there exists an unique θ∗∈Θ s.t. f(θ∗) < inf{θ∈Θ:∥θ−θ∗∥2≥ϵ} f(θ)
+for any ϵ > 0, and (ii) supθ∈Θ |fn(θ) −f(θ)| →0 as n →∞. Let {θn}∞
+n=1 be any sequence
+s.t. θn ∈arg minθ∈Θ fn(θ) for all suﬃciently large n. Then θn →θ∗as n →∞.
+37
+
+=== PAGE 38 ===
+Proof. The following argument is similar to that used in van der Vaart (1998, Theorem 5.7)
+and Newey and McFadden (1994, Theorem 2.1).
+Fix η > 0 and consider n suﬃciently
+large that θn is well-deﬁned. From (ii), for all suﬃciently large n, we have the uniform
+bound |f(θ) −fn(θ)| < η/2 over θ ∈Θ. Since θn is a minimiser of fn, we therefore have
+f(θn) < fn(θn)+η/2 < fn(θ∗)+η/2 < f(θ∗)+η. Since η > 0 was arbitrary, we may take η =
+inf{θ∈Θ:∥θ−θ∗∥2≥ϵ} f(θ)−f(θ∗), where η > 0 from (i), to see that f(θn) < inf{θ∈Θ:∥θ−θ∗∥2≥ϵ} f(θ).
+Thus we have shown that θn ∈{θ ∈Θ : ∥θ −θ∗∥2 < ϵ} for all suﬃciently large n. Since the
+argument holds for ϵ > 0 arbitrarily small, the result is established.
+Now we can prove Lemma 3:
+Proof of Lemma 3. Let fn(θ) := KSD2(Pθ∥Pn) and f(θ) := KSD2(Pθ∥P). From Assump-
+tion 3, there exists an unique θ∗∈Θ s.t. f(θ∗) < inf{θ∈Θ:∥θ−θ∗∥2≥ϵ} f(θ) for any ϵ > 0, and
+θn ∈Θ minimises fn a.s. for all suﬃciently large n. Since Assumption 2 (rmax = 1) hold,
+fn is continuous a.s. and supθ∈Θ |fn(θ) −f(θ)|
+a.s.
+→0 by Lemma 2. Thus the conditions of
+Lemma 7 are a.s. satisﬁed, from which it follows that θn
+a.s.
+−→θ∗.
+B.3.4
+Proof of Lemma 4 (Asymptotic Normality)
+Proof. Let fn(θ) := KSD2(Pθ∥Pn) and f(θ) := KSD2(Pθ∥P). It was assumed that, for any
+h ∈H and x ∈X, the map θ 7→SPθ[h](x) is three times continuously diﬀerentiable, from
+which it follows that fn is three times continuously diﬀerentiable as well. Since θn minimises
+fn for all suﬃciently large n, we have ∇fn(θn) = 0. Hence a second order Taylor expansion
+around θ∗yields
+0 = ∇fn(θn) = ∇fn(θ∗) + ∇2fn(θ∗)(θn −θ∗) + (θn −θ∗) · ∇3fn(θ′
+n)(θn −θ∗)
+where θ′
+n = αθ∗+ (1 −α)θn for some α ∈[0, 1]. By transposing the terms properly and
+scaling the both side by √n, we have
+√n(θn −θ∗) =
+
+∇2fn(θ∗)
+|
+{z
+}
+(∗1)
++ (θn −θ∗) · ∇3fn(θ′
+n)
+|
+{z
+}
+(∗2)
+−1
+−√n∇fn(θ∗)
+|
+{z
+}
+(∗3)
+
+.
+In the remainder, we show the convergence of (∗1), (∗2) and (∗3), and apply the Slutsky’s
+theorem to see the convergence in distribution of √n(θ −θn).
+Term (∗1): From the auxiliary result Lemma 15 in Appendix C, we have that ∇2fn(θ∗)
+a.s.
+→
+∇2f(θ∗) = H∗where H∗is positive semi-deﬁnite.
+Term (∗2): From the Cauchy–Schwarz inequality and auxiliary result Lemma 14 in Ap-
+pendix C,
+lim sup
+n→∞
+(θn −θ∗) · ∇3fn(θ′
+n)
+
+2 ≤lim sup
+n→∞sup
+θ∈Θ
+∥∇3fn(θ)∥2∥θn −θ∗∥2
+≤lim sup
+n→∞sup
+θ∈Θ
+∥∇3fn(θ)∥2
+|
+{z
+}
+<∞a.s.
+× lim sup
+n→∞∥θn −θ∗∥2
+38
+
+=== PAGE 39 ===
+Since Lemma 3 implies that ∥θn −θ∗∥2
+a.s.
+→0, we have (∗2)
+a.s.
+→0.
+Term (∗3):
+Let F(x, x′) := ∇θ(SPθSPθK(x, x′))|θ=θ∗∈Rp and recall that S(x, θ∗) =
+EX∼P [F(x, X)] ∈Rp. Then
+√n∇fn(θ∗) = √n
+ 
+1
+n2
+n
+X
+i=1
+F(xi, xi) + 1
+n2
+n
+X
+i=1
+n
+X
+j̸=i
+F(xi, xj)
+!
+=
+1
+√n
+1
+n
+n
+X
+i=1
+F(xi, xi)
+|
+{z
+}
+(∗a)
++n −1
+n
+√n
+n(n −1)
+n
+X
+i=1
+n
+X
+j̸=i
+F(xi, xj)
+|
+{z
+}
+(∗b)
+.
+First, it follows from the strong law of large number (Durrett, 2010, Theorem 2.5.10) that
+(∗a)
+a.s.
+→EX∼P[F(X, X)] whenever EX∼P[∥F(X, X)
+
+∥2] < ∞.
+Second, since (∗b) is a U-
+statistic multiplied by √n, it follows from van der Vaart (1998, Theorem 12.3) that (∗b)
+p→
+(1/√n) Pn
+i=1 S(xi, θ∗) whenever EX,X′∼P[∥F(X, X′)∥2
+2] < ∞. (Here
+p→denotes convergence
+in probability.) Both the required conditions indeed hold from the auxiliary result Lemma 16
+in Appendix C. Thus we have
+√n∇fn(θ∗) =
+1
+√n(∗a) + n −1
+n
+(∗b)
+p
+−→
+1
+√n
+n
+X
+i=1
+S(xi, θ∗).
+This convergence in probability implies that √n∇fn(θ∗) and (1/√n) Pn
+i=1 S(xi, θ∗) converge
+in distribution to the same limit. Therefore we may apply the central limit theorem for
+(1/√n) Pn
+i=1 S(xi, θ∗) to obtain the asymptotic distribution of √n∇fn(θ∗).
+Again from
+van der Vaart (1998, Theorem 12.3), we have
+1
+√n
+n
+X
+i=1
+S(xi, θ∗)
+d
+−→N (0, J∗) ,
+J∗= EX∼P
+
+S(X, θ∗)S(X, θ∗)⊤
+whenever EX,X′∼P [∥F(X, X′)∥2
+2] < ∞, which implies the existence of the covariance matrix
+J∗. Hence √n∇fn(θ∗)
+d→N (0, J∗).
+Collecting together these results, we have shown that
+(∗1)
+a.s.
+−→H∗,
+(∗2)
+a.s.
+−→0,
+(∗3)
+d
+−→N (0, J∗) .
+Since H∗is guaranteed to be at least positive semi-deﬁnite, it is in fact strictly positive
+deﬁnite if H∗is non-singular, as we assumed. Finally, Slutsky’s theorem allows us to conclude
+that √n(θ −θn)
+d→N (0, H−1
+∗J∗H−1
+∗) as claimed.
+B.3.5
+Verifying Assumption 2 for the Langevin Stein Operator
+Here we compute the quantities involved in Assumption 2 for the Langevin Stein operator
+SPθ with Pθ ∈PS(Rd). In this case,
+∂rSPθ[h](x) = ∂r ∇x log pθ(x) · h(x)
+
++ ∂r ∇x · h(x)
+
+=
+ ∂r∇x log pθ(x)
+
+· h(x).
+(26)
+39
+
+=== PAGE 40 ===
+The operator ∂rSPθ in (26) is therefore well-deﬁned and θ 7→∂rSPθ[h](x) is continuous
+whenever θ 7→∇x log pθ(x) is r-times continuously diﬀerentiable over Θ.
+For each ﬁxed
+x ∈X, it is clear that h 7→(∂rSPθ)[h](x) is a continuous linear functional on H. Then the
+term (∂rSPθ)(∂rSPθ)K(x, x) appearing in the ﬁnal part of Assumption 2 takes the explicit
+form
+(∂rSPθ)(∂rSPθ)K(x, x) =
+ ∂r∇x log pθ(x)
+
+· K(x, x)
+ ∂r∇x log pθ(x)
+
+.
+(27)
+The regularity of (27) therefore depends on K and Pθ. See Appendix B.7, where (27) is
+computed for an exponential family model.
+B.4
+Proof of Theorem 1 (Posterior Consistency)
+The following preliminary lemma is required, which takes inspiration from Alquier et al.
+(2016); Cherief-Abdellatif and Alquier (2020).
+Let fn(θ) = KSD2(Pθ∥Pn) and f(θ) =
+KSD2(Pθ∥P).
+Lemma 8. Suppose Assumption 3 and Assumption 4 hold. For all δ ∈(0, 1], with probability
+at least 1 −δ,
+Z
+Θ
+f(θ)πD
+n (θ)dθ ≤f(θ∗) +
+
+α1 + α2 + 8 supθ∈Θ σ(θ)
+δ
+ 1
+√n.
+where the probability is taken with respect to realisations of the dataset {xi}n
+i=1
+i.i.d.
+∼P.
+Proof. From the auxiliary result Theorem 4 in Appendix C, we have a concentration inequal-
+ity
+P (|fn(θ) −f(θ)| ≥δ) ≤4σ(θ)
+δ√n ≤4 supθ∈Θ σ(θ)
+δ√n
+(28)
+for each θ ∈Θ, where the probability is taken with respect to the samples X1, . . . , Xn
+i.i.d.
+∼P.
+Taking the complement and re-scaling δ, (28) is equivalent to
+P
+
+|fn(θ) −f(θ)| ≤4 supθ∈Θ σ(θ)
+δ√n
+
+≥1 −δ.
+(29)
+Notice that by virtue of the absolute value, the following inequalities hold simultaneously
+with probability at least 1 −δ:
+f(θ) ≤fn(θ) + 4 supθ∈Θ σ(θ)
+δ√n
+.
+(30)
+fn(θ) ≤f(θ) + 4 supθ∈Θ σ(θ)
+δ√n
+.
+(31)
+40
+
+=== PAGE 41 ===
+Taking an expectation with respect to the generalised posterior on both side of (30) yields,
+with probability at least 1 −δ,
+Z
+Θ
+f(θ)πD
+n (θ)dθ ≤
+Z
+Θ
+fn(θ)πD
+n (θ)dθ + 4 supθ∈Θ σ(θ)
+δ√n
+In order to apply the identity (3) of Knoblauch et al. (2019, Theorem 1), we add the term
+(1/n) KL(πD
+n ∥π) ≥0 in the right hand side and see that, with probability at least 1 −δ,
+Z
+Θ
+f(θ)πD
+n (θ)dθ ≤1
+n
+Z
+Θ
+nfn(θ)πD
+n (θ)dθ + KL(πD
+n ∥π)
+
++ 4 supθ∈Θ σ(θ)
+δ√n
+.
+Then from the identity (3), the bracketed term on the right hand side is the solution to the
+following variational problem over P(Θ):
+Z
+Θ
+f(θ)πD
+n (θ)dθ ≤1
+n
+inf
+ρ∈P(Θ)
+Z
+Θ
+nfn(θ)ρ(θ)dθ + KL(ρ∥π)
+
++ 4 supθ∈Θ σ(θ)
+δ√n
+=
+inf
+ρ∈P(Θ)
+Z
+Θ
+fn(θ)ρ(θ)dθ + 1
+nKL(ρ∥π)
+
++ 4 supθ∈Θ σ(θ)
+δ√n
+.
+(32)
+Plugging (31) in (32), we have with probability at least 1 −δ,
+Z
+Θ
+f(θ)πD
+n (θ)dθ ≤
+inf
+ρ∈P(Θ)
+Z
+Θ
+f(θ)ρ(θ)dθ + 1
+nKL(ρ∥π)
+
++ 8 supθ∈Θ σ(θ)
+δ√n
+.
+(33)
+Plugging the trivial bound f(θ) ≤f(θ∗) + |f(θ) −f(θ∗)| into (33), we have
+(33) ≤f(θ∗) +
+inf
+ρ∈P(Θ)
+ Z
+Θ
+|f(θ) −f(θ∗)| ρ(θ)dθ + 1
+nKL(ρ∥π)
+
++ 8 supθ∈Θ σ(θ)
+δ√n
+.
+Notice that the inﬁmum term can be upper bounded by any choice of ρ ∈P(Θ). Letting
+Π(Bn) :=
+R
+Bn π(θ)dθ, we take ρ(θ) = π(θ)/Π(Bn) for θ ∈Bn and ρ(θ) = 0 for θ ̸∈Bn. Then
+Assumption 4 part (2) ensures that
+R
+Bn |f(θ) −f(θ∗)|ρ(θ)dθ ≤α1/√n and that KL(ρ∥π) =
+R
+Θ log (ρ(θ)/π(θ)) ρ(θ)dθ =
+R
+Bn −log(Π(Bn))π(θ)dθ/Π(Bn) = −log Π(Bn) ≤α2
+√n. Thus
+Z
+Θ
+f(θ)πD
+n (θ)dθ ≤f(θ∗) +
+
+α1 + α2 + 8 supθ∈Θ σ(θ)
+δ
+ 1
+√n,
+(34)
+with probability at least 1 −δ, as claimed.
+Now we turn to the proof of Theorem 1:
+Proof of Theorem 1. Since θ∗uniquely minimise f,
+f(θ) −f(θ∗) ≥0,
+∀θ ∈Θ
+=⇒
+Z
+Θ
+f(θ)πD
+n (θ)dθ −f(θ∗) ≥0.
+41
+
+=== PAGE 42 ===
+Thus, from Lemma 8,
+P
+
+Z
+Θ
+f(θ)πD
+n (θ)dθ −f(θ∗)
+ ≤
+
+α1 + α2 + 8 supθ∈Θ σ(θ)
+δ
+ 1
+√n
+
+≥1 −δ.
+Applying the simplifying upper bound
+α1 + α2 + 8 supθ∈Θ σ(θ)
+δ
+≤α1 + α2 + 8 supθ∈Θ σ(θ)
+δ
+,
+taking complement of the probability and performing a change of variables, we obtain the
+stated result.
+B.5
+Proof of Theorem 2 (Bernstein–von Mises)
+In this section we deﬁne the notation fn(θ) := KSD2(Pθ∥Pn) and f(θ) := KSD2(Pθ∥P).
+Similarly, denote Hn := ∇2
+θfn(θn) and H∗= ∇2
+θf(θ∗). Our aim is to verify the conditions
+of Theorem 4 in Miller (2021).
+The following technical lemma lists and establishes the
+conditions that are required:
+Lemma 9. Suppose that Assumption 2 (rmax = 3), Assumption 3, and part (1) of Assump-
+tion 4 hold. Assume that H is nonsingular. Then the following statements almost surely
+hold:
+1. the prior density π is continuous at θ∗and π(θ∗) > 0,
+2. θn →θ∗,
+3. the Taylor expansion fn(θ) = fn(θn) + 1
+2(θ −θn) · Hn(θ −θn) + rn(θ −θn) holds on Θ,
+where the remainder rn satisﬁes |rn(ϑ)| ≤C∥ϑ∥3
+2 for all ∥ϑ∥2 ≤ϵ, all suﬃciently large
+n and some C and ϵ > 0,
+4. Hn →H∗, where Hn is symmetric and H∗is positive deﬁnite,
+5. lim infn→∞(inf{θ∈Θ:∥θ−θn∥2≥ϵ} fn(θ) −fn(θn)) > 0 for any ϵ > 0.
+Proof. We sequentially prove each statement in the list.
+Part (1): Directly assumed in Assumption 4 part (1).
+Part (2): Assumption 2 (rmax = 3) and 3 are suﬃcient for Lemma 3 and hence θn
+a.s.
+→θ∗.
+Part (3): From Assumption 2 (rmax = 3), for all h ∈H and x ∈X the map θ 7→SPθ[h](x)
+is three times continuously diﬀerentiable, meaning that fn is three times continuously dif-
+ferentiable on Θ. Hence a second order Taylor expansion gives
+fn(θ) = fn(θn) + ∇fn(θn)(θ −θn) + 1
+2(θ −θn) · Hn(θ −θn) + rn(θ −θn)
+42
+
+=== PAGE 43 ===
+where, for all suﬃciently large n, ∇fn(θn) = 0 was assumed and the mean value form of the
+remainder term rn in the Taylor expansion provides a bound
+|rn(θ −θn)| ≤sup
+θ∈Θ
+∥∇3fn(θ)∥2∥θ −θn∥3
+2.
+Finally, lim supn→∞supθ∈Θ ∥∇3fn(θ)∥2 < ∞a.s. by the auxiliary Lemma 14 in Appendix C.
+Part (4): Hn is symmetric since the assumed regularity of fn allows the mixed second order
+partial derivatives of fn to be interchanged. The auxiliary Lemma 15 in in Appendix C
+establishes that Hn
+a.s.
+→H∗where H∗is positive semi-deﬁnite. Thus, since we assumed H∗is
+nonsingular, it follows that H∗is positive deﬁnite.
+Part (5): The inequality lim infn→∞(an + bn) ≥lim infn→∞an + lim infn→∞bn holds for any
+sequences of an, bn ∈R. Combining the property lim infn→∞(−bn) = −lim supn→∞bn, we
+have that lim infn→∞(an −bn) ≥lim infn→∞an −lim supn→∞bn. Applying this inequality,
+lim inf
+n→∞
+
+inf
+{θ∈Θ:∥θ−θn∥2≥ϵ} fn(θ) −fn(θn)
+
+≥lim inf
+n→∞
+inf
+{θ∈Θ:∥θ−θn∥2≥ϵ} fn(θ) −lim sup
+n→∞fn(θn) =: (∗)
+Since fn(·)
+a.s.
+→f(·) uniformly on Θ by Lemma 2 and θn
+a.s.
+→θ∗by Lemma 3,
+(∗)
+a.s.
+=
+inf
+{θ∈Θ:∥θ−θ∗∥2≥ϵ} f(θ) −f(θ∗) > 0
+where the last inequality follows from Assumption 3.
+Now we turn to the main proof:
+Proof of Theorem 2. Our aim is to verify the conditions of Theorem 4 in Miller (2021). Note
+that this result in Miller (2021) views {fn}∞
+n=1 as a deterministic sequence; we therefore aim
+to show that the conditions of Theorem 4 in Miller (2021) are a.s. satisﬁed by our random
+sequence {fn}∞
+n=1.
+Recall that the generalised posterior has p.d.f. πD
+n (θ) ∝exp (−nfn(θ)) π(θ) deﬁned on
+Θ ⊂Rp. This p.d.f. can be trivially extended to a p.d.f. on Rp by deﬁning π(θ) = 0 and
+(e.g.) fn(θ) = infθ∈Θ fn(θ) + 1 for all θ ∈Rp \ Θ. This brings us into the setting of Miller
+(2021). The assumptions of Miller (2021, Theorem 4) are precisely the list in the statement
+of Lemma 9, and the conclusion is that
+Z
+Rp
+ˆπD
+n (θ) −
+1
+det(2πH−1
+∗)1/2 exp
+
+−1
+2θ · H∗θ
+ dθ →0.
+(35)
+Thus, since from Lemma 9 the assumptions of Miller (2021, Theorem 4) are a.s. satisﬁed,
+the conclusion in Equation (35) a.s. holds, as claimed.
+43
+
+=== PAGE 44 ===
+B.6
+Proof of Robustness Results
+B.6.1
+Proof of Lemma 5
+Proof. First of all, (17) of Ghosh and Basu (2016) demonstrates that
+PIF(y, θ, Pn) = βnπL
+n(θ)
+
+−D L(y, θ, Pn) +
+Z
+Θ
+D L(y, θ′, Pn)πL
+n(θ′)dθ′
+
+.
+By Jensen’s inequality, we have an upper bounded
+sup
+θ∈Θ
+sup
+y∈X
+| PIF(y, θ, Pn)| ≤βn sup
+θ∈Θ
+πL
+n(θ)
+
+sup
+y∈X
+|D L(y, θ, Pn)| +
+Z
+Θ
+sup
+y∈X
+|D L(y, θ′, Pn)| πL
+n(θ′)dθ′
+
+.
+Recall that πL
+n(θ) = π(θ) exp(−βnL(θ; Pn))/Z where 0 < Z < ∞is the normalising constant.
+Thus we can obtain an upper bound πL
+n(θ) ≤π(θ) exp(−βn infθ∈Θ Ln(θ; Pn))/Z =: Cπ(θ) for
+some constant 0 < C < ∞, since Ln(θ; Pn) is lower bounded by assumption and n is ﬁxed.
+From this upper bound, we have
+sup
+θ∈Θ
+sup
+y∈X
+| PIF(y, θ, Pn)| ≤βnC sup
+θ∈Θ
+π(θ)
+
+sup
+y∈X
+|D L(y, θ, Pn)| + C
+Z
+Θ
+sup
+y∈X
+|D L(y, θ′, Pn)| π(θ′)dθ′
+
+≤βnC sup
+θ∈Θ
+
+π(θ) sup
+y∈X
+|D L(y, θ, Pn)|
+
++
+βnC2
+
+sup
+θ∈Θ
+π(θ)
+ Z
+Θ
+sup
+y∈X
+|D L(y, θ′, Pn)| π(θ′)dθ′.
+Since supθ∈Θ π(θ) < ∞by assumption in the statement of Lemma 5, it follows that
+sup
+θ∈Θ
+
+π(θ) sup
+y∈X
+|D L(y, θ, Pn)|
+
+< ∞
+and
+Z
+Θ
+π(θ) sup
+y∈X
+|D L(y, θ, Pn)| dθ < ∞
+are suﬃcient conditions for supθ∈Θ supy∈X | PIF(y, θ, Pn)| < ∞, as claimed.
+B.6.2
+The Form of D L(y, θ, Pn) for KSD
+The following lemma clariﬁes the form of D L(y, θ, Pn) for KSD:
+Lemma 10. For L(θ; Pn,ϵ,y) = KSD2(Pθ∥Pn,ϵ,y), we have
+D L(y, θ, Pn) = 2EX∼Pn
+
+SPθSPθK(X, y)
+
+−2EX,X′∼Pn
+
+SPθSPθK(X, X′)
+
+.
+(36)
+Proof. From the deﬁnition of the ϵ-contamination model as a mixture model, and using the
+symmetry of K, we have
+KSD2(Pθ∥Pn,ϵ,y) = EX,X′∼Pn,ϵ,y [SPθSPθK(X, X′)]
+= (1 −ϵ)2EX,X′∼Pn [SPθSPθK(X, X′)] + 2(1 −ϵ)ϵEX∼Pn [SPθSPθK(X, y)]
++ ϵ2SPθSPθK(y, y).
+44
+
+=== PAGE 45 ===
+Direct diﬀerentiation then yields
+D L(y, θ, Pn) = d
+dϵ KSD2(Pθ∥Pn,ϵ,y)
+
+ϵ=0
+= 2EX∼Pn
+
+SPθSPθK(X, y)
+
+−2EX,X′∼Pn
+
+SPθSPθK(X, X′)
+
+,
+as claimed.
+B.6.3
+Proof of Theorem 3
+Proof. From Lemma 5 with X = Rd, it is suﬃcient to show that
+(i) sup
+θ∈Θ
+ 
+π(θ) sup
+y∈Rd |D L(y, θ, Pn)|
+!
+< ∞
+and
+(ii)
+Z
+Θ
+sup
+y∈Rd |D L(y, θ, Pn)| π(θ)dθ < ∞.
+To establish (i) and (ii) we exploit the expression for D L(y, θ, Pn) in Lemma 10.
+This
+furnishes us with the bound
+ D L(y, θ, Pn)
+ ≤2EX∼Pn
+
+|SPθSPθK(X, y)|
+|
+{z
+}
+=:(∗1)
+
++ 2 EX,X′∼Pn
+
+SPθSPθK(X, X′)
+
+|
+{z
+}
+=:(∗2)
+.
+(37)
+From Lemma 6, (∗1) ≤
+p
+SPθSPθK(y, y)
+p
+SPθSPθK(X, X) and (∗2) ≤EX∼Pn[SPθSPθK(X, X)].
+Plugging these bounds into (37) and using Jensen’s inequality gives
+(37) ≤2
+q
+SPθSPθK(y, y)
+q
+EX∼Pn [SPθSPθK(X, X)] + 2EX∼Pn [SPθSPθK(X, X)] .
+(38)
+Now, observing that
+EX∼Pn
+
+SPθSPθK(X, X)
+
+≤EX∼Pn
+h
+sup
+y∈Rd(SPθSPθK(y, y))
+i
+= sup
+y∈Rd SPθSPθK(y, y)
+(39)
+and taking a supremum over y in (38), we obtain the bound
+sup
+y∈Rd |D L(y, θ, Pn)| ≤4 sup
+y∈Rd SPθSPθK(y, y).
+(40)
+Therefore, from (40), it suﬃces to verify the conditions
+(I) sup
+θ∈Θ
+ 
+π(θ) sup
+y∈Rd SPθSPθK(y, y)
+!
+< ∞
+and
+(II)
+Z
+Θ
+sup
+y∈Rd SPθSPθK(y, y)π(θ)dθ < ∞,
+which imply the original conditions (i) and (ii). To this end, in the remainder we (a) exploit
+the speciﬁc form of SPθ to derive the an explicit upper bound on supy∈Rd SPθSPθK(y, y), then
+(b) verify the conditions (I) and (II) based on this upper bound.
+45
+
+=== PAGE 46 ===
+Part (a): By the reproducing property of K, the deﬁnition of the diﬀusion Stein operator
+SPθ, and the fact (a1 + a2)2 ≤2(a2
+1 + a2
+2) for a1, a2 ∈R, we have the bound
+SPθSPθK(y, y) = ∥SPθK(y, ·)∥2
+H = ∥∇y log pθ(y) · K(y, ·) + ∇y · K(y, ·)∥2
+H
+≤2∥∇y log pθ(y) · K(y, ·)∥2
+H + 2 ∥∇y · K(y, ·)∥2
+H .
+For the ﬁrst term, the reproducing property of K gives that
+∥∇y log pθ(y) · K(y, ·)∥2
+H = ∇y log pθ(y) · K(y, y)∇y log pθ(y),
+while for the second term, and letting R(x, x′) := ∇x · (∇x′ · K(x, x′)), the reproducing
+property gives that
+∥∇yK(y, ·)∥2
+H =
+
+∇y · K(y, ·), ∇y · K(y, ·)
+
+H = R(y, y).
+Thus, taking the supremum with respect to y ∈Rd yields the upper bound,
+sup
+y∈Rd SPθSPθK(y, y) ≤2 sup
+y∈Rd
+ ∇y log pθ(y) · K(y, y)∇y log pθ(y)
+
++ 2 sup
+y∈Rd R(y, y).
+Since K ∈C1×1
+b
+(Rd ×Rd) by assumption, it follows that CMK := supy∈Rd R(y, y) < ∞. Thus
+we have arrived at
+sup
+y∈Rd SPθSPθK(y, y) ≤2γ(θ) + 2CMK,
+(41)
+where γ(θ) was deﬁned in the statement of Theorem 3.
+Part (b): Now we are in a position to verify conditions (I) and (II). For condition (I), we
+use (41) to obtain
+sup
+θ∈Θ
+
+π(θ) sup
+y∈Rd SPθSPθK(y, y)
+
+≤2 sup
+θ∈Θ
+π(θ)γ(θ) + 2CMK sup
+θ∈Θ
+π(θ)
+which is ﬁnite by assumption. Similarly, for condition (II), we use (41) to obtain
+Z
+Θ
+sup
+y∈Rd SPθSPθK(y, y)π(θ)dθ ≤2
+Z
+Θ
+π(θ)γ(θ)dθ + 2CMK
+Z
+Θ
+π(θ)dθ,
+which is also ﬁnite by assumption. This completes the proof.
+B.7
+Verifying Assumptions 2 to 4
+In this appendix we demonstrate how Assumptions 2 to 4 can be veriﬁed for the exponential
+family model when the Langevin Stein operator is employed. For simplicity, consider the case
+where the data dimension is d = 1, the parameter dimension is p = 1, and the conjugate
+46
+
+=== PAGE 47 ===
+prior π(θ) ∝exp(−θ2/2) is used. From (10), a canonical exponential family model with
+η(θ) = θ and X = R is given by
+pθ(x) = exp(θ · t(x) −a(θ) + b(x))
+where t : R →R, a : Θ →R and b : R →R. Accordingly, the log derivative is given by
+∇log pθ(x) = ∇t(x)θ + ∇b(x). Identical calculations to Proposition 2 show that the KSD of
+the exponential family model with the Langevin Stein operator takes a quadratic form
+KSD2(Pθ∥Pn) = C1,nθ2 + C2,nθ + C3,n
+and
+KSD2(Pθ∥P) = C1θ2 + C2θ + C3.
+where Ci,n = (1/n2) Pn
+i,j=1 ci(xi, xj) and Ci = EX,X′∼P[ci(X, X′)] and
+c1(x, x′) := ∇t(x) · K(x, x′)∇t(x′)
+c2(x, x′) := ∇t(x) ·
+ ∇x′ · K(x, x′)
+
++ ∇t(x′) ·
+ ∇x · K(x, x′)
+
++ 2∇t(x) · K(x, x′)∇b(x′)
+c3(x, x′) := b(x) · K(x, x′)b(x′) + ∇x · (∇x′ · K(x, x′))
++ b(x) · (∇x′ · K(x, x′)) + b(x′) · (∇x · K(x, x′)).
+Note that C1,n > 0 and C1 > 0 if a positive deﬁnite kernel K is used.
+Verifying Assumption 2 (rmax = 3): First, note that H∗= ∇2
+θ KSD2(Pθ∥P)|θ=θ∗is
+non-singular since ∇θ KSD2(Pθ∥P) = ∇2
+θ(C1θ2 + C2θ + C3) = 2C1 > 0. Now, as demon-
+strated in Section 4.1, when SPθ is the Langevin Stein operator, we have (∂rSPθ)[h](x) =
+(∂r∇x log pθ(x)) · h(x) and h 7→(∂rSPθ)[h](x) is a continuous linear functional on H for
+each ﬁxed x ∈X. In the exponential family case, the map θ 7→∇x log pθ(x) is inﬁnitely
+diﬀerentiable over Θ since it is polynomial, leading to
+∂1∇x log pθ(x) = ∇t(x),
+∂2∇x log pθ(x) = 0,
+∂3∇x log pθ(x) = 0.
+It is then clear that EX∼P[supθ∈Θ((∂rSPθ)(∂rSPθ)K(X, X))] < ∞for r = 2, 3. For r = 1,
+EX∼P
+
+sup
+θ∈Θ
+ (∂1SPθ)(∂1SPθ)K(X, X)
+
+= EX∼P [∇t(X) · K(X, X)∇t(X)] .
+(42)
+For the remaining term in Assumption 2, by essentially same calculations as Proposition 2,
+EX∼P
+
+sup
+θ∈Θ
+ SPθSPθK(X, X)
+
+= EX∼P
+
+sup
+θ∈Θ
+ c1(X, X)θ2 + c2(X, X)θ + c3(X, X)
+
+≤EX∼P
+
+c1(X, X) sup
+θ∈Θ
+θ2 + c2(X, X) sup
+θ∈Θ
+θ + c3(X, X)
+
+(43)
+Since Θ is a bounded set in R, it is clear that supθ∈Θ θ < ∞. The ﬁniteness of (42) and (43)
+can therefore be interpreted as ﬁnite moment conditions involving t, b, K and P.
+Verifying Assumption 3: If both KSD2(Pθ∥Pn) and KSD2(Pθ∥P) are of quadratic form
+with C1,n > 0 and C1 > 0, the estimator θn exists and the minimiser θ∗is unique over R. It
+47
+
+=== PAGE 48 ===
+depends on C1, C2, C3 whether θ∗is contained in Θ, but if we are free to select Θ then we may
+select it such that θ∗∈Θ. Since C1 > 0, the well-separated property of θ∗is automatically
+satisﬁed; i.e. KSD(Pθ∗, P) < inf{θ∈Θ:∥θ−θ∗∥2≥ϵ} KSD(Pθ, P) for all ϵ > 0.
+Verifying Assumption 4: Part (1) is immediately satisﬁed since the prior density π(θ) ∝
+exp(−θ2/2) is continuous and positive on Θ. For part (2), we ﬁrst have
+| KSD2(Pθ∥P) −KSD2(Pθ∗∥P)| = |C1θ2 + C2θ −C1θ2
+∗−C2θ∗| = C1
+(θ + Z2)2 −Z1
+
+where Z1 := C2
+2/(4C2
+1) + θ2
+∗+ (C2/C1)θ∗and Z2 := C2/(2C1) by completing the square. By
+the simple calculation, the set Bn(α1) = {θ ∈Θ : | KSD2(Pθ∥P) −KSD2(Pθ∗∥P)| ≤α1/√n}
+is then given by
+Bn(α1) =
+(
+θ ∈Θ : −
+
+α1
+C1
+√n + Z1
+ 1
+2
+−Z2 ≤θ ≤
+
+α1
+C1
+√n + Z1
+ 1
+2
+−Z2
+)
+While it is diﬃcult to derive an explicit inequality between Π(Bn) and exp(−α2
+√n), since
+it requires division into cases according to the values of C1, C2, C3, θ∗, and the set Θ, the
+explicit form of Bn renders it straightforward to numerically determine which values for
+α1 > 0 and α2 > 0 ensure that Π(Bn) ≥exp(−α2
+√n) holds for all n ∈N.
+Quantities Sn(x, θ) and Jn: Here we provide the explicit form of Sn(x, θ) and Jn used to
+determine the value of β for exponential family model. From the deﬁnition,
+Sn(x, θ) = 1
+n
+n
+X
+i=1
+∇θ
+ SPθSPθK(x, xi)
+
+= 2
+ 
+1
+n
+n
+X
+i=1
+c1(x, xi)
+!
+θ +
+ 
+1
+n
+n
+X
+i=1
+c2(x, xi)
+!
+.
+Let c1,n(x) := (1/n) Pn
+i=1 c1(x, xi) and c2,n(x) := (1/n) Pn
+i=1 c2(x, xi). From the deﬁnition,
+Jn = 1
+n
+n
+X
+i=1
+Sn(xi, θn)Sn(xi, θn)⊤= 1
+n
+n
+X
+i=1
+ 2c1,n(xi)θn + c2,n(xi)
+ 2c1,n(xi)θn + c2,n(xi)
+⊤.
+Together with Hn = C1,n, the default choice of β is given by (15) in Section 5.
+C
+Auxiliary Theoretical Results
+In Appendix B we exploited a number of auxiliary results, the details of which are now
+provided. Recall that Standing Assumptions 1 and 2 continue to hold throughout.
+C.1
+Derivative Bounds
+Our auxiliary results mainly concern moments of derivative quantities, and the aim of Ap-
+pendix C.1 is to establish the main bounds that will be used. Recall that ∂1, ∂2 and ∂3
+denote the partial derivatives (∂/∂θh), (∂2/∂θh∂θk) and (∂3/∂θh∂θk∂θl) respectively. For
+48
+
+=== PAGE 49 ===
+the proofs in Appendix C.1, we make the index explicit by re-writing them as ∂1
+(h), ∂2
+(h,k) and
+∂3
+(h,k,l). For x ∈X and (h, k, l) ∈{1, . . . , p}3, we deﬁne
+m0(x) := sup
+θ∈Θ
+q
+SPθSPθK(x, x),
+m1(x) := sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h=1
+(∂1
+(h)SPθ)(∂1
+(h)SPθ)K(x, x),
+m2(x) := sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h,k=1
+(∂2
+(h,k)SPθ)(∂2
+(h,k)SPθ)K(x, x),
+m3(x) := sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h,k,l=1
+(∂3
+(h,k,l)SPθ)(∂3
+(h,k,l)SPθ)K(x, x).
+where we continue to use the convention that the ﬁrst and second operator in expressions
+such as (∂1
+(h)SPθ)(∂1
+(h)SPθ)K(x, x′) are respectively applied to the ﬁrst and second argument
+of K. Further deﬁne
+M 1(x, x′) := m1(x)m0(x′) + m0(x)m1(x′),
+M 2(x, x′) := m2(x)m0(x′) + 2m1(x)m1(x′) + m0(x)m2(x′),
+M 3(x, x′) := m3(x)m0(x′) + 3m2(x)m1(x′) + 3m1(x)m2(x′) + m0(x)m3(x′).
+Based on these quantities, we now provide three technical results, Lemma 11, Lemma 13
+and Lemma 12.
+Lemma 11. Suppose Assumption 2 (rmax = 3) holds. For each r = 1, 2, 3, and for any
+x, x′ ∈X,
+sup
+θ∈Θ
+∇r
+θ
+ SPθSPθK(x, x′)
+
+2 ≤M r(x, x′).
+(44)
+If instead Assumption 2 (rmax = 1) holds, then (44) holds for r = 1.
+Proof. We ﬁrst derive the upper bound for r = 1 and then apply the same argument for the
+remaining upper bound for r = 2 and r = 3. By the deﬁnition of ∇θ,
+sup
+θ∈Θ
+∇θ
+ SPθSPθK(x, x′)
+
+2 = sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h=1
+
+∂1
+(h)
+ SPθSPθK(x, x′)
+2
+.
+(45)
+By Lemma 6 and Standing Assumption 2, we have SPθK(x, ·) ∈H for any x ∈X and
+(∗1) := ∂1
+(h)
+
+SPθSPθK(x, x′)
+
+= ∂1
+(h)
+
+⟨SPθK(x, ·), SPθK(x′, ·)⟩H
+
+.
+(46)
+From Assumption 2 (rmax = 1), the operator (∂1
+(h)SPθ) exists over Θ and satisﬁes the
+preconditions of Lemma 6. Hence, by setting SQ = (∂1
+(h)SPθ) in Lemma 6, we have that
+49
+
+=== PAGE 50 ===
+(∂1
+(h)SPθ)K(x, ·) ∈H for each x ∈X. Let fθ(·) = SPθK(x, ·) and gθ(·) = SPθK(x′, ·). Then
+the following product rule holds:
+∂1
+(h)⟨fθ, gθ⟩H = ⟨∂1
+(h)fθ, gθ⟩H + ⟨fθ, ∂1
+(h)gθ⟩H,
+(47)
+which is veriﬁed from deﬁnition of diﬀerentiation as a limit and continuity of the inner
+product. Note that ∂(h)fθ(·) = (∂1
+(h)SPθ)K(x, ·) ∈H and ∂(h)gθ(·) = (∂1
+(h)SPθ)K(x′, ·) ∈H.
+Therefore by (47) and the Cauchy–Schwarz inequality,
+(∗1) =
+
+∂1
+(h)SPθK(x, ·), SPθK(x′, ·)
+
+H +
+
+SPθK(x, ·), ∂1
+(h)SPθK(x′, ·)
+
+H
+≤
+(∂1
+(h)SPθ)K(x, ·)
+
+H
+|
+{z
+}
+(∗a)
+∥SPθK(x′, ·)∥H
+|
+{z
+}
+(∗b)
++ ∥SPθK(x, ·)∥H
+|
+{z
+}
+(∗c)
+(∂1
+(h)SPθ)K(x′, ·)
+
+H
+|
+{z
+}
+(∗d)
+.
+For the original term (45), by the triangle inequality,
+sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h=1
+(∗1)2 ≤sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h=1
+
+(∗a)(∗b) + (∗c)(∗d)
+2
+≤sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h=1
+(∗a)2(∗b)2 + sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h=1
+(∗c)2(∗d)2.
+For the term (∗a), expanding the norm yields that
+(∗a)2 =
+
+(∂1
+(h)SPθ)K(x, ·), (∂1
+(h)SPθ)K(x, ·)
+
+H = (∂1
+(h)SPθ)(∂1
+(h)SPθ)K(x, x).
+A similar argument applied to (∗b)2, (∗c)2 and (∗d)2 leads to the overall bound
+sup
+θ∈Θ
+∇θ
+ SPθSPθK(x, x′)
+
+2 ≤m1(x)m0(x′) + m0(x)m1(x′) = M 1(x, x′).
+The upper bounds for r = 2 and r = 3 are obtained by an analogous argument. Indeed,
+from the deﬁnition of ∇2
+θ and ∇3
+θ,
+sup
+θ∈Θ
+∇2
+θ
+ SPθSPθK(x, x′)
+
+2 = sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h,k=1
+
+∂2
+(h,k)
+ SPθSPθK(x, x′)
+2
+=: (∗′′),
+sup
+θ∈Θ
+∇3
+θ
+ SPθSPθK(x, x′)
+
+2 = sup
+θ∈Θ
+v
+u
+u
+t
+p
+X
+h,k,l=1
+
+∂3
+(h,k,l)
+ SPθSPθK(x, x′)
+2
+=: (∗′′′).
+From Assumption 2 (rmax = 3), the operators (∂2
+(h,k)SPθ) and (∂3
+(h,k,l)SPθ) exist over Θ and
+satisfy the preconditions of Lemma 6. Hence from Lemma 6, ∂2
+(h,k)fθ(·) = (∂2
+(h,k)SPθ)K(x, ·) ∈
+H and ∂3
+(h,k,l)fθ(·) = (∂3
+(h,k,l)SPθ)K(x, ·) ∈H for any x ∈X, and in turn ∂2
+(h,k)gθ(·) ∈H and
+∂3
+(h,k,l)gθ(·) ∈H. Repeated application of the product rule (47) gives that
+∂2
+(h,k)⟨fθ, gθ⟩H =⟨∂2
+(h,k)fθ, gθ⟩H + ⟨∂1
+(h)fθ, ∂1
+(k)gθ⟩H + ⟨∂1
+(k)fθ, ∂1
+(h)gθ⟩H + ⟨fθ, ∂2
+(h,k)gθ⟩H,
+∂3
+(h,k,l)⟨fθ, gθ⟩H =⟨∂3
+(h,k,l)fθ, gθ⟩H + ⟨∂2
+(h,k)fθ, ∂1
+(l)gθ⟩H + ⟨∂2
+(h,l)fθ, ∂1
+(k)gθ⟩H + ⟨∂2
+(k,l)fθ, ∂(h)gθ⟩H
++ ⟨∂1
+(h)fθ, ∂2
+(k,l)gθ⟩H + ⟨∂1
+(k)fθ, ∂2
+(h,l)gθ⟩H + ⟨∂1
+(l)fθ, ∂2
+(h,k)gθ⟩H + ⟨fθ, ∂3
+(h,k,l)gθ⟩H.
+50
+
+=== PAGE 51 ===
+Following the same argument as the preceding upper bound for r = 1, the triangle inequality
+and Cauchy–Schwarz imply that
+(∗′′) ≤m2(x)m0(x′) + m1(x)m1(x′) + m1(x)m1(x′) + m0(x)m2(x′)
+= m2(x)m0(x′) + 2m1(x)m1(x′) + m0(x)m2(x′) = M 2(x, x′),
+(∗′′′) ≤m3(x)m0(x′) + m2(x)m1(x′) + m2(x)m1(x′) + m2(x)m1(x′)
++ m1(x)m2(x′) + m1(x)m2(x′) + m1(x)m2(x′) + m0(x)m3(x′)
+= m3(x)m0(x′) + 3m2(x)m1(x′) + 3m1(x)m2(x′) + m0(x)m3(x′) = M 3(x, x′),
+which are the claimed upper bounds for the cases r = 2 and r = 3.
+Lemma 12. Suppose Assumption 2 (rmax = 3) holds. For r = 0, 1, 2, 3, EX∼P[|mr(X)|] < ∞
+and EX∼P[|mr(X)|2] < ∞. For r = 1, 2, 3, EX,X′∼P[|M r(X, X′)|] < ∞and EX∼P[|M r(X, X)|] <
+∞. If instead Assumption 2 (rmax = 1) holds, these results hold for 0 ≤r ≤1.
+Proof. First, note that positivity of mr(·) and M r(·) implies that the absolute value signs can
+be neglected. Moreover, from Jensen’s inequality (EX∼P[mr(X)])2 ≤EX∼P[mr(X)2]. Thus
+it is suﬃcient to show that (a) EX∼P[mr(X)2] < ∞, (b) EX,X′∼P[M r(X, X′)] < ∞and (c)
+EX∼P[M r(X, X)] < ∞.
+Part (a): The argument is analogous for each r = 0, 1, 2, 3 and we present it with r = 3.
+The bounded follows from Jensen’s inequality and the triangle inequality:
+EX∼P
+
+m3(X)2
+≤EX∼P
+"
+sup
+θ∈Θ
+p
+X
+h,k,l=1
+(∂3
+(h,k,l)SPθ)(∂3
+(h,k,l)SPθ)K(X, X)
+#
+≤
+p
+X
+h,k,l=1
+EX∼P
+
+sup
+θ∈Θ
+ (∂3
+(h,k,l)SPθ)(∂3
+(h,k,l)SPθ)K(X, X)
+
+where the terms in the sum are ﬁnite by Assumption 2 (rmax = 3).
+Part (b): Since X, X′ are independent in the expectation EX,X′∼P[M r(X, X′)], it is clear
+from the deﬁnition of M r that EX,X′∼P[M r(X, X′)] exists if the expectation of each term
+ms(X), s ≤r, exists. Thus by part (a), EX,X′∼P[M r(X, X′)] < ∞for r = 1, 2, 3.
+Part (c): From the deﬁnition of M r(x, x) for r = 1, 2, 3,
+EX∼P[M 1(X, X)] = 2EX∼P[m1(X)m0(X)],
+EX∼P[M 2(X, X)] = 2EX∼P[m2(X)m0(X)] + 2EX∼P[m1(X)m1(X)],
+EX∼P[M 3(X, X)] = 2EX∼P[m3(X)m0(X)] + 6EX∼P[m2(X)m1(X)].
+Applying the Cauchy Schwartz inequality for each term
+EX∼P[M 1(X, X)] ≤2
+p
+EX∼P[m1(X)2]
+p
+EX∼P[m0(X)2],
+EX∼P[M 2(X, X)] ≤2
+p
+EX∼P[m2(X)2]
+p
+EX∼P[m0(X)2] + 2
+p
+EX∼P[m1(X)2]
+p
+EX∼P[m1(X)2],
+EX∼P[M 3(X, X)] ≤2
+p
+EX∼P[m3(X)2]
+p
+EX∼P[m0(X)2] + 6
+p
+EX∼P[m2(X)2]
+p
+EX∼P[m1(X)2].
+51
+
+=== PAGE 52 ===
+Since each of the latter expectations is ﬁnite by part (a), EX∼P[M r(X, X)] < ∞for r = 1, 2, 3.
+Inspection of the proof reveals that these results hold for r = 0, 1 if instead Assumption 2
+(rmax = 1) holds.
+Lemma 13. Suppose Assumption 2 (rmax = 3) holds. Then, for r = 1, 2, 3,
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+M r(xi, xj)
+a.s
+−→EX,X′∼P[M r(X, X′)] < ∞.
+(48)
+If instead Assumption 2 (rmax = 1) holds, then (48) holds for r = 1.
+Proof. The proof is based on the strong law of large numbers, the suﬃcient conditions for
+which are provided by Lemma 12, which shows that EX∼P [|mr(X)|] < ∞for r = 0, 1, 2, 3
+under Assumption 2 (rmax = 3). Then the strong law of large numbers (Durrett, 2010,
+Theorem 2.5.10) yields that (1/n) Pn
+i=1 mr(xi)
+a.s.
+→EX∼P [mr(X)] =: (∗r) for r = 0, 1, 2, 3.
+Then, from the deﬁnition of M 1,
+lim
+n→∞
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+M 1(xi, xj) = lim
+n→∞
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+
+m1(xi)m0(xj) + m0(xi)m1(xj)
+
+= lim
+n→∞
+1
+n
+n
+X
+i=1
+m1(xi) × lim
+n→∞
+1
+n
+n
+X
+j=1
+m0(xj) + lim
+n→∞
+1
+n
+n
+X
+i=1
+m0(xi) × lim
+n→∞
+1
+n
+n
+X
+j=1
+m1(xj).
+Since each limit in the right hand side converges a.s. to either (∗0) or (∗1), so that
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+M 1(xi, xj)
+a.s.
+−→EX∼P[m1(X)] × EX∼P[m0(X)] + EX∼P[m0(X)] × EX∼P[m1(X)]
+=EX,X′∼P[m1(X)m0(X′) + m0(X)m1(X′)] = EX,X′∼P[M 1(X, X′)],
+where X, X′ are independent. An analogous argument holds for M 2(xi, xj) and M 3(xi, xj),
+giving that
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+M 2(xi, xj)
+a.s.
+−→(∗2)(∗0) + 2(∗1)(∗1) + (∗0)(∗2) = EX,X′∼P[M 2(X, X′)],
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+M 3(xi, xj)
+a.s.
+−→(∗3)(∗0) + 3(∗2)(∗1) + 3(∗1)(∗2) + (∗0)(∗3) = EX,X′∼P[M 3(X, X′)].
+Inspection of the proof reveals that (48) still holds for r = 1 if Assumption 2 (rmax = 1)
+holds instead.
+52
+
+=== PAGE 53 ===
+C.2
+Proof of Auxiliary Results
+Throughout this section we let fn(θ) := KSD2(Pθ∥Pn) and f(θ) := KSD2(Pθ∥P). Similarly
+to ∇2
+θ, we let ∇3
+θ := ∇θ ⊗∇θ ⊗∇θ denote the tensor product ⊗where each component is
+given by ∂3
+h,k,l. For a matrix a ∈Rp×p and tensor b ∈Rp×p×p, denote their Euclidean norms
+by ∥a∥2 and ∥b∥2.
+Lemma 14 (Derivatives a.s. Bounded). Suppose Assumption 2 (rmax = 3) holds. Then
+lim supn→∞supθ∈Θ ∥∇r
+θfn(θ)∥2 < ∞a.s. for r = 1, 2, 3. If instead Assumption 2 (rmax = 1)
+holds, then the result holds for r = 1.
+Proof. First of all, for ﬁnite n we have
+∇r
+θfn(θ) = ∇r
+θ
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+SPθSPθK(xi, xj) = 1
+n2
+n
+X
+i=1
+n
+X
+j=1
+∇r
+θ
+ SPθSPθK(xi, xj)
+
+.
+From the triangle inequality and Lemma 11, we further have
+sup
+θ∈Θ
+∥∇r
+θfn(θ)∥2 = 1
+n2
+n
+X
+i=1
+n
+X
+j=1
+sup
+θ∈Θ
+∇r
+θ
+ SPθSPθK(xi, xj)
+
+2 ≤1
+n2
+n
+X
+i=1
+n
+X
+j=1
+M r(xi, xj).
+It follows from Lemma 13 that (1/n2) Pn
+i=1
+Pn
+j=1 M r(xi, xj)
+a.s.
+−→EX,X′∼P[M r(X, X′)] < ∞.
+Therefore, a.s. lim supn→∞supθ∈Θ ∥∇r
+θfn(θ)∥2 < ∞. Inspection of the proof reveals that the
+argument still holds for r = 1 if Assumption 2 (rmax = 1) holds instead.
+Lemma 15 (A.S. Convergence of Derivatives). Suppose Assumption 2 (rmax = 3) and 3 hold.
+Then we have ∇r
+θfn(θ∗)
+a.s.
+→∇r
+θf(θ∗) for r = 1, 2, 3. Let Hn := ∇2
+θfn(θn) and H∗:= ∇2
+θf(θ∗).
+We further have Hn
+a.s.
+→H∗, where Hn and H∗are symmetric and H∗is semi positive deﬁnite.
+Proof. The proof is structured as follows: First we show (a) ∇r
+θfn(θ∗)
+a.s.
+→∇r
+θf(θ∗) for r =
+1, 2, 3.
+Then we show (b) Hn
+a.s.
+→H∗.
+Finally we show (c) Hn is symmetric and H∗is
+semi-positive deﬁnite.
+Part (a): The argument here is analogous to that used to prove Lemma 1, based on the
+decomposition
+∇r
+θfn(θ) = ∇r
+θ
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+SPθSPθK(xi, xj) = 1
+n2
+n
+X
+i=1
+n
+X
+j=1
+∇r
+θ
+ SPθSPθK(xi, xj)
+
+.
+Let F(x, x′) := ∇r
+θ
+ SPθSPθK(x, x′)
+
+to see that
+∇r
+θfn(θ) = 1
+n
+1
+n
+n
+X
+i=1
+F(xi, xi)
+|
+{z
+}
+(∗1)
++n −1
+n
+1
+n(n −1)
+n
+X
+i=1
+n
+X
+j̸=i
+F(xi, xj)
+|
+{z
+}
+(∗2)
+.
+53
+
+=== PAGE 54 ===
+It follows from the strong law of large number (Durrett, 2010, Theorem 2.5.10) that (∗1)
+a.s.
+→
+EX∼P[F(X, X)] provided EX∼P[∥F(X, X)∥2] < ∞. Similarly, it follows from the strong law
+of large number for U-statistics (Hoeﬀding, 1961) that (∗2)
+a.s.
+→EX,X′∼P[F(X, X′)] provided
+EX,X′∼P[∥F(X, X′)∥2] < ∞. Both the required conditions holds by Lemma 12 and the fact
+that ∥F(x, x′)∥2 ≤supθ∈Θ ∥∇r
+θ(SPθSPθK(x, x′))∥2 ≤M r(x, x′) from Lemma 11. Thus
+∇r
+θfn(θ)
+a.s.
+−→EX,X′∼P[F(X, X′)] = EX,X′∼P[∇r
+θ
+ SPθSPθK(xi, xj)
+
+].
+Since EX,X′∼P[∥F(X, X′)∥2] < ∞, we may apply the dominated convergence theorem to
+interchange expectation and diﬀerentiation:
+EX,X′∼P[∇r
+θ(SPθSPθK(X, X′))] = ∇r
+θEX,X′∼P[SPθSPθK(X, X′)] = ∇r
+θf(θ).
+Therefore, setting θ = θ∗, we conclude that ∇r
+θfn(θ∗)
+a.s.
+→∇r
+θf(θ∗).
+Part (b): First of all, by the triangle inequality,
+∇2
+θfn(θn) −∇2
+θf(θ∗)
+
+2 ≤
+∇2
+θfn(θn) −∇2
+θfn(θ∗)
+
+2
+|
+{z
+}
+(∗∗1)
++
+∇2
+θfn(θ∗) −∇2
+θf(θ∗)
+
+2
+|
+{z
+}
+(∗∗2)
+.
+By the mean value theorem applied to (∗∗1) and Lemma 14 (i.e. limn→∞supθ∈Θ ∥∇3
+θfn(θ)∥2 <
+∞a.s.), there a.s. exists a constant 0 < C < ∞s.t., for all suﬃciently large n,
+(∗∗1) =
+∇2
+θfn(θn) −∇2
+θfn(θ∗)
+
+2 ≤sup
+θ∈Θ
+∥∇3
+θfn(θ)∥2∥θn −θ∗∥2 ≤C∥θn −θ∗∥2.
+Then applying Lemma 3 (i.e. ∥θn −θ∗∥2
+a.s.
+→0), we have (∗∗1)
+a.s.
+→0. Further the preceding
+part (a) implied that (∗∗2)
+a.s.
+→0. Therefore, we conclude that ∇2
+θfn(θn)
+a.s.
+→∇2
+θf(θ∗).
+Part (c): Since fn is twice continuously diﬀerentiable over Θ by assumption, commutation
+of two partial derivatives ∂(h)∂(k)fn(θ) = ∂(k)∂(h)fn(θ) holds over Θ by the Clairaut’s theorem.
+Therefore the (h, k)-th entry and (k, h)-th entry of Hn = ∇2
+θfn(θn) are equal. An analogous
+argument applies to H∗= ∇2
+θf(θ∗), so that both Hn and H∗are symmetric. Furthermore,
+the Hessian H∗is semi positive deﬁnite since θ∗is the minimiser of f from Assumption 3.
+Lemma 16 (Moment Condition for Asymptotic Normality). Suppose that Assumption 2
+(rmax = 3) holds. Let F(x, x′) := ∇θ(SPθSPθK(x, x′)) for any ﬁxed θ ∈Θ. Then we have
+EX,X′∼P
+
+∥F(X, X′)∥2
+2
+
+< ∞and EX∼P [∥F(X, X)∥2] < ∞.
+Proof. First of all, it follows from Lemma 11 that for any x, x′ ∈X,
+∥F(x, x′)∥2 ≤sup
+θ∈Θ
+∥∇θ
+ SPθSPθK(x, x′)
+
+∥2 ≤M 1(x, x′).
+Thus for the ﬁrst moment we have EX∼P [∥F(X, X)∥2] ≤EX∼P[M 1(X, X)] < ∞from
+Lemma 12. For the second moment, EX,X′∼P
+
+∥F(X, X′)∥2
+2
+
+≤EX,X′∼P [M 1(X, X′)2] =: (∗).
+By deﬁnition,
+(∗) = EX,X′∼P
+h m1(X)m0(X′) + m0(X)m1(X′)
+2i
+= 4EX∼P
+
+m1(X)2
+EX∼P
+
+m0(X)2
+.
+Each of these latter expectations is ﬁnite by Lemma 12, which completes the proof.
+54
+
+=== PAGE 55 ===
+Theorem 4 (Concentration Inequality for KSD). Let σ(θ) := EX∼P[SPθSPθK(X, X)]. Then
+P (|fn(θ) −f(θ)| ≥δ) ≤4σ(θ)
+δ√n ,
+∀θ ∈Θ,
+where the probability is with respect to realisations of the dataset {xi}n
+i=1
+i.i.d.
+∼P.
+Proof. Since |a2 −b2| = |(a + b)(a −b)| = (a + b)|a −b| for all a, b ∈[0, ∞), we have the
+bound
+KSD2(Pθ∥Pn) −KSD2(Pθ∥P)
+
+|
+{z
+}
+=:(∗)
+= (KSD(Pθ∥Pn) + KSD(Pθ∥P))
+|
+{z
+}
+=:(∗1)
+|KSD(Pθ∥Pn) −KSD(Pθ∥P)|
+|
+{z
+}
+=:(∗2)
+.
+In what follows we use E to denote an expectation with respect to the dataset {xi}n
+i=1
+i.i.d.
+∼P.
+Applying Markov’s inequality followed by Cauchy–Schwarz, we have
+P((∗) ≥δ) ≤1
+δE[(∗)] = 1
+δE[(∗1)(∗2)] ≤1
+δ
+p
+E[(∗1)2]
+p
+E[(∗2)2].
+(49)
+To conclude the proof, we bound the two expectations one the right hand side.
+Bounding E[(∗1)2]: From the fact that (a + b)2 ≤2(a2 + b2) for a, b ∈R,
+E[(∗1)2] ≤2E
+
+KSD2(Pθ∥Pn) + KSD2(Pθ∥P)
+
+= 2
+
+E
+
+KSD2(Pθ∥Pn)
+
++ KSD2(Pθ∥P)
+
+.
+The preconditions of Lemma 6 holds due to Standing Assumption 2. Thus from Lemma 6
+part (iii), together with Jensen’s inequality, we have the two bounds KSD2(Pθ∥Pn) ≤
+(1/n) Pn
+i=1 SPθSPθK(xi, xi) and KSD2(Pθ∥P) ≤EX∼P[SPθSPθK(X, X)]. Plugging these into
+the previous inequality, and exploiting independence of xi and xj whenever i ̸= j, we have
+E[(∗1)2] ≤2
+ 
+E
+"
+1
+n
+n
+X
+i=1
+SPθSPθK(xi, xi)
+#
++ EX∼P[SPθSPθK(X, X)]
+!
+= 2
+
+EX∼P[SPθSPθK(X, X)] + EX∼P[SPθSPθK(X, X)]
+
+= 4σ(θ),
+where existence of σ(θ) for all θ ∈Θ is ensured by Standing Assumption 2.
+Bounding E[(∗2)2]: From the fact | supx |f(x)| −supy |g(y)|| ≤supx |f(x) −g(x)| for func-
+tions f and g, the term (∗2) is upper bounded by
+(∗2) =
+ sup
+∥h∥H≤1
+
+1
+n
+n
+X
+i=1
+SPθ[h](xi)
+ −sup
+∥h∥H≤1
+EX∼P[SPθ[h](X)]
+
+
+≤
+sup
+∥h∥H≤1
+
+1
+n
+n
+X
+i=1
+SPθ[h](xi) −EX∼P[SPθ[u](X)]
+ = sup
+f∈F
+
+1
+n
+n
+X
+i=1
+f(xi) −EX∼P[f(X)]
+ .
+55
+
+=== PAGE 56 ===
+where F := {SPθ[h] | ∥h∥H ≤1}. We can see from this expression that standard arguments
+in the context of Rademacher complexity theory can be applied. Noting that |·|2 is a convex
+function, Proposition 4.11 in Wainwright (2019) gives that
+E
+
+(∗2)2
+≤E
+
+
+ 
+sup
+f∈F
+
+1
+n
+n
+X
+i=1
+f(xi) −EX∼P[f(X)]
+
+!2
+≤EEϵ
+
+22
+ 
+sup
+f∈F
+
+1
+n
+n
+X
+i=1
+ϵif(xi)
+
+!2
+
+where {ϵi}n
+i=1 are independent random variables taking values in {−1, +1} with equiprob-
+ability 1/2 and Eϵ is the expectation over {ϵi}n
+i=1. From the essentially same derivation as
+Proposition 1, the following equality holds:
+sup
+f∈F
+
+1
+n
+n
+X
+i=1
+ϵif(xi)
+ =
+sup
+∥h∥H≤1
+
+1
+n
+n
+X
+i=1
+ϵiSPθ[h](xi)
+ =
+sup
+∥h∥H≤1
+
+*
+h, 1
+n
+n
+X
+i=1
+ϵiSPθK(xi, ·)
++
+H
+
+=
+
+1
+n
+n
+X
+i=1
+ϵiSPθK(xi, ·)
+
+H
+=
+v
+u
+u
+t 1
+n2
+n
+X
+i=1
+n
+X
+j=1
+ϵiϵjSPθSPθK(xi, xj).
+Plugging this equality into the upper bound of E [(∗2)2], we have
+E
+
+(∗2)2
+≤4EEϵ
+"
+1
+n2
+n
+X
+i=1
+n
+X
+j=1
+ϵiϵjSPθSPθK(xi, xj)
+#
+= 4E
+"
+1
+n2
+n
+X
+i=1
+SPθSPθ[K(Xi, Xi)]
+#
+= 4
+nEX∼P[SPθSPθK(X, X)] = 4σ(θ)
+n
+.
+Bounding E[(∗)2]: Returning to (49), we have the overall bound
+P((∗) ≥δ) ≤
+p
+4σ(θ)
+p
+4σ(θ)
+δ√n
+≤4σ(θ)
+δ√n
+as claimed.
+D
+Additional Empirical Results
+This appendix contains additional empirical results referred to in the main text.
+Ap-
+pendix D.1 investigates the sensitivity of the generalised posterior to the choice of parameters
+employed in the kernel K. Appendix D.2 investigates the sampling distribution of β, control-
+ling the scale of the generalised posterior, when estimated using the approach proposed in
+Section 5.2. An extended discussion of the choice of weighting function, M, and the associ-
+ated trade-oﬀbetween statistical eﬃciency and robustness, is contained in Appendix D.3. A
+comparison of KSD-Bayes with other generalised Bayesian procedures developed for tractable
+likelihood is presented in Appendix D.4. Finally, the use of KSD-Bayes in the context of
+discrete state spaces is demonstrated in Appendix D.5.
+56
+
+=== PAGE 57 ===
+Figure 7: Sensitivity to kernel parameters: Kernels of the form (50), with length-scale
+parameter σ and exponent γ, are considered in the context of the normal location model in
+Section 6.1. The settings σ ≈1, γ = 0.5 (central panel) were used in the main text. The
+true parameter value is θ = 1, while a proportion ϵ of the data were contaminated by noise
+of the form N(y, 1). Here y = 10 is ﬁxed and ϵ ∈{0, 0.1, 0.2} are considered.
+D.1
+Sensitivity to Kernel Parameters
+The kernel K that we recommend as a default in Section 5.1 has no degrees of freedom to be
+speciﬁed (with the exception of the weighting function M, whose choice is further explored
+in Appendix D.3). Nevertheless, it is interesting to ask whether the generalised posterior
+is sensitive to our recommended choice of kernel. To this end, we considered the family of
+kernels of the form
+K(x, x′) =
+ 1 + σ−2∥x −x′∥2
+2
+−γ × Id
+(50)
+where σ > 0 and γ ∈(0, 1). Our recommended kernel sets σ equal to a regularised version of
+the sample standard deviation of the dataset and γ = 1/2. To investigate how the generalised
+KSD-Bayes posterior depends on the choice of σ and γ, we re-ran the normal location model
+experiment from Section 6.1 using values σ ∈{0.5, 1, 2} and γ ∈{0.1, 0.5, 0.9}. To limit
+scope, we consider the performance of the robust version of KSD-Bayes from Section 6.1,
+with weight function M(x) = (1 + x2)−1/2, in the case where the contaminant is ﬁxed to
+y = 10 and the proportion of contamination is varied in ϵ ∈{0, 0.1, 0.2}. Results in Figure 7
+indicate that the generalised posterior is insensitive to σ, with almost identical output for
+57
+
+=== PAGE 58 ===
+Figure 8: Sampling distribution of β: Box plots are used to summarise the sampling distri-
+bution of β in the context of the normal location model in Section 6.1. The sample size n
+and the contamination proportion ϵ were each varied.
+each value of σ considered. The results for γ ∈{0.5, 0.9} were almost identical, but the
+generalised posterior appeared to be less robust to contamination when γ = 0.1. These
+results support the default choices recommended in the main text (σ ≈1, γ = 0.5) and
+provide reassurance that the generalised posterior is not overly sensitive to how these values
+are speciﬁed.
+D.2
+Sampling Distribution of β
+An important component of the KSD-Bayes method is the use of a data-adaptive β, as
+speciﬁed in Section 5.2. In this appendix the sampling distribution of this data-adaptive β
+is investigated. Of particular interest are (1) the extent to which β varies at small sample
+sizes, and (2) how the behaviour of β changes when the data-generating model is mis-
+speciﬁed.
+To investigate, we considered multiple independent realisations of the dataset
+in the context of the normal location model from Section 6.1, collecting the corresponding
+estimates of β together into box plots, so that the sampling distribution of β can be visualised.
+To limit scope, we consider the performance of the standard version of KSD-Bayes from
+Section 6.1 (i.e. with weight function M(x) = 1), in the case where the contaminant is
+ﬁxed to y = 10 and the proportion of contamination is varied in ϵ ∈{0, 0.1, 0.2}. The
+dataset sizes n ∈{10, 50, 100} were considered. Results in Figure 8 show that, in the case
+ϵ = 0 where the model is well-speciﬁed, the value β = 1 is typically selected. This value
+ensures that the scale of the KSD-Bayes posterior matches that of the standard posterior
+in this example, so that the approach used to select β can be considered successful. In the
+mis-speciﬁed regimes ϵ ∈{0.1, 0.2}, with small n the estimation of an appropriate weight β
+is expected to be diﬃcult and indeed the default choice of β = 1 in (15) is automatically
+adopted. At larger values of n it is possible to reliably estimate a weight β < 1 and this
+weight is seen to be smaller on average when data are more contaminated. These results
+support our recommended approach to selecting β in (15).
+58
+
+=== PAGE 59 ===
+D.3
+Eﬃciency/Robustness Trade-Oﬀ
+There is a well-known trade-oﬀbetween statistical eﬃciency and robustness to model mis-
+speciﬁcation, as exempliﬁed by the data-agnostic statistician who is robust by not learning
+from data. Minimum distance estimation, which can be considered the frequentist analogue
+of generalised Bayesian inference, can strike an attractive balance between these compet-
+ing goals (see e.g. Lindsay, 1994; Basu et al., 2019). In Section 4.3 it was demonstrated
+that global bias-robustness can be achieved using KSD-Bayes through the inclusion of an
+appropriate weighting function M in the kernel, and in Section 6 it was demonstrated that
+KSD-Bayes can learn from data whilst being bias-robust. However, it remains to investi-
+gate the extent to which statistical eﬃciency is lost in KSD-Bayes, compared to standard
+Bayesian inference, in the case where the data-generating model is correctly speciﬁed. In
+this appendix we return to the normal location model of Section 6.1 and explore the eﬀect
+of the choice of weighting function M on the eﬃciency of the inferences that are produced.
+Recall from Theorem 3 that KSD-Bayes is globally bias-robust if there is a function
+γ : Θ →R such that
+sup
+y∈Rd
+
+∇y log pθ(y) · K(y, y)∇y log pθ(y)
+
+≤γ(θ)
+(51)
+where supθ∈Θ |π(θ)γ(θ)| < ∞and
+R
+Θ π(θ)γ(θ)dθ < ∞. For our recommended kernel K in
+(14), the expression on the left hand side of (51) reduces to
+sup
+y∈Rd ∥M(y)⊤∇y log pθ(y)∥2
+2.
+For the normal location model in Section 6.1 we have ∇y log pθ(y) = θ −y and thus, with
+our recommended kernel from Equation (14), we have
+∥M(y)⊤∇y log pθ(y)∥2
+2 = (y −θ)2M(y)2.
+(52)
+In order that (52) is bounded over y ∈R we require M(y) to decay at the rate O(|y|−1) as
+|y| →∞. This decay is achieved, for example, by functions of the form
+M(y) =
+
+a2
+a2 + (y −b)2
+c/2
+(53)
+for any a ̸= 0, b ∈R and any c ≥1, although of course there are inﬁnitely many other
+such functions that could be considered. The particular value c = 1, which we considered in
+Section 6.1 of the main text and consider here in the sequel, represents the smallest value of
+c for which (52) is bounded over y ∈R. For this choice we have that (52) is maximised by
+y = θ ±
+p
+a2 + (θ −b)2 and
+sup
+y∈Rd(y −θ)2M(y)2 =
+[a2 + (θ −b)2]a2
+a2 + [θ −b ±
+p
+a2 + (θ −b)2]2 ≤a2 + (θ −b)2 =: γ(θ).
+59
+
+=== PAGE 60 ===
+Figure 9: Eﬃciency/robustness trade-oﬀ: Weight functions of the form (53), with length-
+scale parameter a and location parameter b, are considered in the context of the normal
+location model in Section 6.1.
+The settings a = 1, b = 0 (central panel) were used in
+the main text. The true parameter value is θ = 1, while a proportion ϵ of the data were
+contaminated by noise of the form N(y, 1). Here y = 10 is ﬁxed and ϵ ∈{0, 0.1, 0.2} are
+considered.
+For this bound γ(θ), all conditions of Theorem 3 are satisﬁed. The aim in what follows is
+to investigate how the performance of KSD-Bayes depends on the speciﬁc choices of a and
+b and in (53).
+To limit scope, we consider performance in the case where the contaminant is ﬁxed to
+y = 10 and the proportion of contamination is varied in ϵ ∈{0, 0.1, 0.2}.
+The dataset
+sizes was ﬁxed at n = 100 as per the main text. Recall from Section 6.1 of the main text
+that the choices a = 1, b = 0 lead to statistical eﬃciency comparable to that of standard
+Bayesian inference. Results in Figure 9 show that a = 0.1 led to almost total robustness
+to contamination at the expense of ineﬃcient estimation, with the spread of the generalised
+posterior approximately twice as large as the case where a = 1. The setting a = 10 causes
+the generalised posterior to approximate the non-robust KSD-Bayes approach with M ≡1,
+as would be expected from inspection of (53).
+The generalised posterior was somewhat
+insensitive to b, though we note that the choice b = −5 conferred additional robustness at
+the expense of eﬃciency, while the choice b = 5 sacriﬁced both robustness and eﬃciency, in
+both cases relative to b = 0. These results broadly support the choices of a = 1 and b = 0
+for this inference problem, as we considered in the main text.
+60
+
+=== PAGE 61 ===
+D.4
+Comparison with Robust Generalised Bayesian Procedures
+This paper presented a generalised Bayesian approach to inference for models that involve an
+intractable likelihood. However, several generalised Bayesian approaches exist for tractable
+likelihood and it is interesting to ask how the performance of KSD-Bayes compares to these
+existing approaches in the case of a tractable likelihood.
+To this end, we return to the
+normal location model of Section 6.1, which has a tractable likelihood, and consider two
+distinct generalised Bayesian procedures that have been developed in this context; the power
+posterior approach of Holmes and Walker (2017) and the MMD-Bayes approach of Cherief-
+Abdellatif and Alquier (2020).
+These approaches are representative of two of the main
+classes of robust statistical methodology; data-adaptive scaling parameters β and minimum
+discrepancy methods. Both approaches are brieﬂy recalled:
+Power Posteriors
+Motivated by the coherence argument of Bissiri et al. (2016), the au-
+thors Holmes and Walker (2017) consider a generalised posterior of the form, for some β > 0,
+πn(θ) ∝π(θ) exp
+(
+β
+n
+X
+i=1
+log pθ(xi)
+)
+,
+which we call a power posterior (e.g. following Friel and Pettitt, 2008). To select an appro-
+priate value for β, with the intention to “allow for Bayesian learning under model misspeci-
+ﬁcation”, the authors ﬁrst introduce the function
+∆(x) =
+Z
+Θ
+π(θ) ∥∂1 log pθ(x)∥2
+2 dθ,
+where we recall that, in our notation, ∂1 = (∂θ1, . . . , ∂θp). Then the authors set
+β =
+R
+X pˆθn(x)∆(x)dx
+1
+n
+Pn
+i=1 ∆(xi)
+ 1
+2
+,
+(54)
+where ˆθn is a maximiser of the likelihood. The motivation for (54) is quite involved, so we
+refer the reader to Holmes and Walker (2017) for further background. The authors prove that
+β →1 in probability when the model is well-speciﬁed (Holmes and Walker, 2017, Lemma
+2.1), and present empirical evidence of robustness when the model is mis-speciﬁed.
+For the normal location model of Section 6.1 we can compute ∂1 log pθ(x) = x −θ,
+∆(x) = 1+x2, ˆθn = 1
+n
+Pn
+i=1 xi, and
+R
+X pˆθn(x)∆(x)dx = 2+(ˆθn)2, leading to the recommended
+weight
+β =
+(
+2 +
+  1
+n
+Pn
+i=1 xi
+2
+1 + 1
+n
+Pn
+i=1 x2
+i
+) 1
+2
+and an associated generalised posterior that is again Gaussian with mean (
+βn
+1+βn)( 1
+n
+Pn
+i=1 xi)
+and variance
+1
+1+βn.
+61
+
+=== PAGE 62 ===
+MMD-Bayes
+An analogue of KSD-Bayes for tractable likelihood is provided by the MMD-
+Bayes approach of Cherief-Abdellatif and Alquier (2020), where a maximum mean discrep-
+ancy (MMD) is employed in place of KSD. In identical notation to that used in Section 3.1,
+the MMD-Bayes generalised posterior is deﬁned, for some β > 0, as
+πD
+n (θ) ∝π(θ) exp
+
+−βn MMD2(Pθ, Pn)
+	
+(55)
+where, for a given reproducing kernel Hilbert space H with reproducing kernel k : X ×X →R,
+the MMD between distributions P and Q on X is deﬁned as
+MMD(P, Q) = ∥µP −µQ∥H,
+where the Bochner intergals µP(·) =
+R
+X k(·, x)dP(x) and µQ(·) =
+R
+X k(·, x)dQ(x) are the
+kernel mean embeddings of P and Q in H. The authors prove a generalisation bound for
+MMD-Bayes (Cherief-Abdellatif and Alquier, 2020, Theorem 1), which they interpret as
+showing “the MMD-Bayes posterior distribution is robust to misspeciﬁcation”. The authors
+do not recommend a default choice of β in the main text8, but in private correspondence they
+recommend β = O(1), and we use β = 1 as a default. The kernel k(x, y) = exp(−∥x−y∥2
+2/d)
+was used in our experiment, following Appendix F in Cherief-Abdellatif and Alquier (2020).
+For the normal location model of Section 6.1 we can compute the kernel mean embeddings
+µPθ(x) =
+q
+1
+3 exp(−1
+3(x −θ)2), µPn(x) = 1
+n exp(−(x −xi)2), obtaining an overall expression
+for the MMD:
+MMD(Pθ, Pn)2 = 1
+3 exp
+
+−θ2
+6
+
+−2
+n
+n
+X
+i=1
+r
+1
+3 exp
+
+−(θ −xi)2
+3
+
++ 1
+n2
+n
+X
+i,j=1
+exp
+ −(xi −xj)2
+The un-normalised density associated with this generalised posterior can be pointwise evalu-
+ated; we do this over a ﬁne grid to approximate the normalisation constant in the experiments
+that we report.
+Results
+The experiment of Section 6.1 was conducted using the power posterior and MMD-
+Bayes methods just described, with results shown in Figure 10. Power posteriors exhibited
+similar performance to (non-robust) KSD-Bayes (i.e. with M ≡1; see Figure 2 in the main
+text), and was therefore less robust to contamination compared with robust KSD-Bayes (i.e.
+with M(x) = (1+x2)−1/2). MMD-Bayes generalised posteriors provided similar performance
+to robust KSD-Bayes in this experiment, albeit exhibiting greater spread. The spread of the
+MMD-Bayes generalised posterior might be improved if a data-adaptive learning rate β is
+used, but such an approach was not proposed in Cherief-Abdellatif and Alquier (2020).
+8Cherief-Abdellatif and Alquier (2020) absorbed the n factor in (55) into their deﬁnition of β, but for
+convenience of the reader we have adjusted the presentation of MMD-Bayes to match that used for KSD-
+Bayes in the main text.
+62
+
+=== PAGE 63 ===
+Figure 10: Comparison with robust generalised Bayesian procedures: Robust KSD-Bayes
+(this paper), power posterior (Holmes and Walker, 2017) and MMD-Bayes (Cherief-
+Abdellatif and Alquier, 2020) approaches are considered in the context of the normal lo-
+cation model in Section 6.1. The true parameter value is θ = 1, while a proportion ϵ of the
+data were contaminated by noise of the form N(y, 1). In the top row y = 10 is ﬁxed and
+ϵ ∈{0, 0.1, 0.2} are considered, while in the bottom row ϵ = 0.1 is ﬁxed and y ∈{1, 10, 20}
+are considered.
+D.5
+Application to Discrete Data
+This section illustrates how KSD-Bayes may be applied to an intractable discrete-space
+model; note that the theoretical results in Section 4.1 and Section 4.2 cover both the discrete
+and continuous data context. For demonstration purposes we consider a simple Ising model
+Pθ on a vectorised 10 × 10 lattice X = {−1, 1}100, with a temperature parameter θ ∈(0, ∞),
+whose density is
+pθ(x) ∝exp
+
+θ−1 X
+(i,j)∈E
+x(i)x(j)
+
+,
+(56)
+where x = {x(1), . . . , x(100)} and E is a index set containing all pairs of adjacent states in the
+lattice X. The classical Ising model describes the statistical mechanics of molecular magnetic
+dipoles, with θ controlling the intensity of interaction between each adjacent magnetic dipole.
+To construct a Stein operator in this setting we follow Yang et al. (2018), deﬁning the
+diﬀerence operators ∇+ and ∇−for a function h : {−1, 1}d →R as
+∇+h(x) =
+
+
+h(x+,1) −h(x)
+...
+h(x+,d) −h(x)
+
+
+and
+∇−h(x) =
+
+
+h(x−,1) −h(x)
+...
+h(x−,d) −h(x)
+
+
+63
+
+=== PAGE 64 ===
+Figure 11: Application to discrete data: Left: Samples from the Ising model (56) at tem-
+perature θ = 5, deﬁned on a 10 × 10 lattice, where white cells represent +1 and black cells
+represent −1. Right: The KSD-Bayes and robust KSD-Bayes generalised posteriors obtained
+from an uncontaminated (ϵ = 0) and contaminated (ϵ = 0.1) dataset.
+where x(+,i) and x(−,i) are vectors whose i-th coordinate is 1 if x(i) = −1 and −1 if x(i) = 1,
+with all other coordinates identical to their values in x. The diﬀerence operators can be
+extend to act element-wise on vector-valued functions h : {0, 1}d →Rd, so that ∇+h(x)
+and ∇−h(x) are d × d matrices whose i-th columns are given, respectively, by ∇+hi(x)
+and ∇−hi(x). Further, for a vector-valued function h : {0, 1}d →Rd we let ∇−· h(x) =
+Pd
+i=1 hi(x(−,i)) −hi(x) = Tr(∇−h(x)) ∈R. The operator ∇−· will be applied to a matrix-
+valued kernel K; in the same manner as the divergence operator in continuous domain,
+∇−· h(x) takes a value in Rd for a matrix-valued function h : {0, 1}d →Rd×d where [∇−·
+h(x)]i = Pd
+j=1 hij(x(−,j)) −hij(x). The Stein operator SPθ we consider in this example is as
+follows:
+SPθh(x) = ∇+pθ(x)
+pθ(x)
+· h(x) + ∇−· h(x)
+For an empirical distribution Pn associated to a dataset {xi}n
+i=1, the corresponding KSD i.e.
+KSD2(Pθ, Pn) = (1/n2) Pn
+i=1
+Pn
+j=1 SPθSPθK(xi, xj) is based on
+SPθSPθK(x, x′) = ∇+pθ(x)
+pθ(x)
+· K(x, x′)∇+pθ(x′)
+pθ(x′)
++ tr
+ ∇−
+x · ∇−
+x′ · K(x, x′)
+
++ ∇+pθ(x)
+pθ(x)
+·
+ ∇−
+x′ · K(x, x′)
+
++
+ ∇−
+x · K(x, x′)
+
+· ∇+pθ(x′)
+pθ(x′)
+.
+where ∇−
+x′ denotes an action of the operator ∇−· with respect to the argument x′ and likewise
+for ∇−
+x . See Yang et al. (2018) for further detail. The availability of a discrete KSD enables
+the application of our KSD-Bayes methodology to the Ising model.
+As an empirical demonstration, we consider the same setting as Yang et al. (2018); we
+approximately draw 1000 samples {xi}1000
+i=1 from Pθ with θ = 5 using thinned MCMC (see
+Figure 11, left). The prior π was taken to be a half-normal distribution over Θ = [0, ∞)
+with the scale hyper-parameter 3.0. Our focus is on robustness of the generalised posterior,
+and for the contamination model we replaced a proportion ϵ of the data with the vector
+(1, 1, · · · , 1), corresponding to the all-white lattice (a conﬁguration more typically observed
+64
+
+=== PAGE 65 ===
+at low values of the temperature parameter θ). For KSD-Bayes, the kernel in Yang et al.
+(2018) was used in combination with a weighting function M(x), i.e. our kernel is
+K(x, x′) = M(x) exp
+ 
+−1
+2d
+d
+X
+i=1
+|x(i) −x′
+(i)|
+!
+M(x)⊤
+where d = 100. For the weighting function M(x), we examined two choices: (i) M(x) = Id
+and (ii) M(x) = 1{| P
+i x(i)| ≤90} × Id. The kernel in case (i) coincides with the one used
+in Yang et al. (2018). The weighting function in case (ii) is designed to limit the inﬂuence of
+data whose coordinates are almost all equal. The generalised posterior in cases (i) and (ii)
+will be called, respectively, the KSD-Bayes posterior and the robust KSD-Bayes posterior.
+The KSD-Bayes and robust KSD-Bayes posteriors were approximated using Hamiltonian
+Monte Carlo. For simplicity, the weight β = 1 was ﬁxed in this experiment. Results in
+Figure 11 (right) present the generalised posteriors for a uncontaminated (ϵ = 0.0) and
+contaminated (ϵ = 0.1) dataset. It can be observed that both the KSD-Bayes and robust
+KSD-Bayes posteriors place their mass near the true parameter θ = 5 when there is no
+contamination ϵ = 0. Furthermore, when contamination is present, the robust KSD-Bayes
+posterior is not strongly aﬀected.
+The computational challenge associated with discrete intractable likelihoods, as exempli-
+ﬁed by the Ising model, continues to attract attention (e.g. Kim et al., 2021). Perhaps as
+a consequence, there has been little consideration of robust estimation in this context. The
+nature of data contamination in discrete spaces, and the extent to which this can be miti-
+gated by careful selection of the weighting function in KSD-Bayes, requires further careful
+examination and will be addressed in a sequel. However, these preliminary results are an
+encouraging proof-of-concept.
+65
