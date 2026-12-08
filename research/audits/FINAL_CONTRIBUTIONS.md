@@ -31,3 +31,11 @@ Following the 57-paper literature audit ([PRIOR_ART_AUDIT.md](../literature/PRIO
 - **Preserved Fallback:** `M2_asg_nis_dz` and all `G0–G12` artifacts remain unchanged as the primary validated coursework deliverables.
 - **Standalone Bayesian Artifact:** Implemented `PSGBSMCFilter` (`src/filters/ps_gb_smc.py`) with exact closed-form Gaussian-mixture `CRPS` and `5/5` passing unit tests (`tests/test_ps_gb_smc.py`).
 - **30-Seed CPU Pilot (`results/ps_gb_smc_cpu_pilot.json`):** Demonstrated consistent Bayesian filtering gains (`RMSE`, `CRPS`, `cov90`) over `B0_standard_bayes` and `Abl_log_score_BMA`, but issued **`NO-GO`** for GPU escalation after failing the pre-registered `clean` return non-inferiority (`p = 0.9906`) and `E[beta] < 0.10` (`0.137`) gates.
+
+
+---
+
+## Final Audit Verdict on `PS-GB-SMC` (`2026-12-08`, Equal `512`-Particle Budget)
+
+- After fixing the `M2`/`B8` probability-weight bug and testing at equal `512` particles ([ps_gb_smc_filtering_benchmark.json](file:///d:/Hoc-Bayesian/DOAN/results/ps_gb_smc_filtering_benchmark.json)), `PS-GB-SMC` fails clean 5% non-inferiority vs `B0_bayes_512` (`RMSE` `p=0.412`), represents incremental DMA/FBP/`Beta-SMC` synthesis without cross-branch conditional mixing, and is outperformed on `RMSE` and `state_CRPS` by fixed-budget `M2_asg_512`.
+- **Final Outcome:** **`NO-GO`** confirmed; `M2_asg_nis_dz` and `G0–G12` remain the sole final validated research & coursework deliverables.

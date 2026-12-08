@@ -26,3 +26,14 @@
   - `PS_GB_SMC` beat `B0_standard_bayes` on `RMSE`, `CRPS`, and `cov90` across all 5 regimes (`p_holm <= 0.00466`) and beat `Abl_log_score_BMA` across all 5 regimes.
   - **Failed Criterion 1 of `PS_GB_SMC_CPU_PROTOCOL.md`:** `clean` `E[beta] = 0.137 >= 0.10` and `clean_5pct_noninferiority_p = 0.9906` (`return` `-24.25` vs `-22.25`).
 - **Action:** Per the pre-registered stop rule, do **not** retune hyperparameters post-hoc or spend Kaggle T4 GPU hours. Issue `NO-GO` for the pivot and preserve `M2_asg_nis_dz` + `G0–G12` intact.
+
+
+---
+
+## Decision: Final Audit of `PS-GB-SMC` (Equal `512`-Particle Filtering Benchmark) — `NO-GO` Confirmed (2026-12-08)
+
+- **Audit Triggered:** Fixed `M2`/`B8` weight bug from the earlier pilot, equalized particle budget (`512` particles), added `FixedEns_512` control, removed policy confounder, and audited mathematical & literature novelty ([PS_GB_SMC_AUDIT.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/PS_GB_SMC_AUDIT.md)).
+- **Result ([results/ps_gb_smc_filtering_benchmark.json](file:///d:/Hoc-Bayesian/DOAN/results/ps_gb_smc_filtering_benchmark.json)):**
+  - `PS_GB_SMC_512` fails `clean` 5% non-inferiority vs `B0_bayes_512` (`RMSE` `p=0.412`, `state_CRPS` `p=0.256`).
+  - `M2_asg_512` outperforms `PS_GB_SMC_512` on `RMSE` and `state_CRPS` in all 5 regimes (`p_holm <= 0.0393` on all 4 misspecified regimes), and `B3_beta_512` beats `PS_GB_SMC_512` on `RMSE` in `student_t_df3`, `burst_5x`, and `outlier_20pct`.
+- **Final Decision:** Confirm **`NO-GO`** for `PS-GB-SMC`; zero GPU spent; retain `M2_asg_nis_dz` + `G0–G12` as final validated project.

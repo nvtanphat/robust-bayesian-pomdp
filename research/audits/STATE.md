@@ -59,3 +59,14 @@ Last updated: 2026-12-08 (G12 Complete -> FINAL GO, No G13 Required)
     - Clean `E[beta] = 0.137 >= 0.10` (symmetric Markov transition `epsilon_switch = 0.05` leaks mass away from $\beta_1 = 0$ when clean CRPS differences are small).
     - Clean 5% non-inferiority on `return` failed (`p = 0.9906`; `-24.25` vs `-22.25`) because calibrated uncertainty triggers active-sensing detours while collapsed `B0` marches straight to goal.
 - **Decision:** Halt GPU validation (`0` GPU-hours spent), retain `M2_asg_nis_dz` and `G0–G12` untouched as the final validated coursework & paper baseline.
+
+
+---
+
+## Independent Equal-Budget (`512`-Particle) Bayesian Filtering Audit — 2026-12-08
+
+- **Bug Fix & Equal Budget:** Fixed probability-weight-vs-log-weight bug (`w` vs `lw`) in `M2`/`B8` evaluation and equalized all 7 methods to `512` particles on an exogenous LightDark filtering trajectory ([PS_GB_SMC_FILTERING_PROTOCOL.md](file:///d:/Hoc-Bayesian/DOAN/research/protocols/PS_GB_SMC_FILTERING_PROTOCOL.md), [ps_gb_smc_filtering_benchmark.json](file:///d:/Hoc-Bayesian/DOAN/results/ps_gb_smc_filtering_benchmark.json)).
+- **Key Findings:**
+  - Literature/math audit ([PS_GB_SMC_AUDIT.md](file:///d:/Hoc-Bayesian/DOAN/research/audits/PS_GB_SMC_AUDIT.md)) confirmed `PS-GB-SMC` is a parallel-expert CRPS-DMA synthesis (`Raftery2010_DMA` + `LoaizaMaya2021_FBP` + `Boustati2020_BetaSMC`) without conditional cross-branch particle mixing, and cannot concentrate $q_t(0) \to 1$ under $\epsilon_{\text{switch}} > 0$.
+  - At equal `512` particles, `PS_GB_SMC_512` beats `FixedEns_512` and `Abl_LogScore_DMA_512` under misspecification, **but fails clean 5% non-inferiority vs `B0_bayes_512`** (`RMSE` `p=0.412`, `state_CRPS` `p=0.256`) and **loses on `RMSE` & `state_CRPS` to `M2_asg_512` across all 5 regimes** (`p_holm <= 0.0393` on all 4 misspecified regimes).
+- **Final Verdict:** **`NO-GO`** confirmed on both methodological novelty and equal-budget Bayesian filtering performance. Retain `M2_asg_nis_dz` + `G0–G12` untouched.
