@@ -109,3 +109,29 @@ which is the exact dimensionless scalar particle analog of classical innovation-
 1. **Variance Explosion ($\propto \bar{\rho}_t^{-2}$):** $\operatorname{Var}(\hat{c}_t^2) = \operatorname{Var}(z_t^2)/\bar{\rho}_t^2$. When state dispersion dominates ($v_t^{\text{state}} \gg \bar{\sigma}_t^2$, e.g. $\bar{\rho}_t = 0.05$), variance amplifies by $400\times$.
 2. **Non-Positivity & Clamping Bias:** Whenever $z_t^2 < 1 - \bar{\rho}_t$ (frequent on nominal data), $\hat{c}_t^2 < 0$ (the exact positive-definiteness failure noted in `Akhlaghi2017`, Sec. III-1). Clamping $\tilde{c}_t^2 = \operatorname{clip}(\hat{c}_t^2, 1.0, C)$ creates an upward Jensen bias $\mathbb{E}[\tilde{c}_t^2] > 1$ on clean data ($c=1$), risking clean non-inferiority violations when $\bar{\rho}_t$ is small.
 3. **Prior-Bias Amplification & Non-Identifiability:** If the predictive mean has bias $\delta_t = \mathbb{E}[y_t] - \hat{\mu}_t \ne 0$, then $\mathbb{E}[\hat{c}_t^2] = c^2 + \frac{1}{\bar{\rho}_t D}\sum_d \delta_{t,d}^2/\hat{V}_{t,d}$; single-step $y_t$ cannot distinguish scale mismatch $c > 1$, prior bias $\delta_t$, and impulse outliers.
+
+---
+
+## 4. Candidate Formulation: `M4_decision_aware` (Policy-Sensitivity & EIG-Modulated Tempering)
+
+*(Investigated strictly under the Decision-Aware Research Track; `M2_asg_nis_dz` remains locked for coursework.)*
+
+### 4.1 Causal Information & Decision-Relevant Signals
+At step $t$, using only causal quantities available prior to updating ($w_{t-1}^{(i)}, \tilde{s}_t^{(i)}, y_t, \pi$):
+1. **Expected Information Gain Proxy (EIG):**
+   $$I_t^{\text{EIG}} = \frac{1}{2D}\sum_{d=1}^D \log\left(\frac{\hat{V}_{t,d}}{\bar{\sigma}_{t,d}^2 + \epsilon}\right) \ge 0.$$
+2. **Downstream Action Sensitivity:** Let $\hat{b}_t = \sum_i w_{t-1}^{(i)} \tilde{s}_t^{(i)}$ and $b_t^{\text{Bayes}} = \sum_i w_t^{(i),\text{Bayes}} \tilde{s}_t^{(i)}$ be the prior and nominal-Bayes posterior particle means, with policy action displacement:
+   $$\Delta a_t(y_t) = \|\pi(b_t^{\text{Bayes}}) - \pi(\hat{b}_t)\|_2.$$
+3. **Bounded Decision-Relevance Factor:**
+   $$\psi_t = \tanh\Big(\lambda_{\text{dec}} \cdot \min(I_t^{\text{EIG}}, 2.0) \cdot \min(\Delta a_t(y_t), 2.0)\Big) \in [0, 1).$$
+
+### 4.2 Decision-Modulated Thresholds & Posterior Update
+Using $\psi_t$ to modulate the clean recovery thresholds within bounded multipliers ($\kappa_{\text{fast}} = 0.50, \kappa_{\text{slow}} = 0.25$):
+$$\tau_{\text{fast},t}^{\text{eff}} = \tau_{\text{fast}}(1 + \kappa_{\text{fast}}\psi_t) \in [3.0, 4.5], \qquad \tau_{\text{slow},t}^{\text{eff}} = \tau_{\text{slow}}(1 + \kappa_{\text{slow}}\psi_t) \in [1.8, 2.25],$$
+followed by the same bounded `M2` covariance-scaling update ($\log \tilde{w}_t^{(i)} = \log w_{t-1}^{(i)} - \alpha_t \ell_{\text{quad}}(i) - \ell_{\text{det}}(i)$).
+
+### 4.3 Distinction & Mathematical Limitations
+- **Bayesian vs. Decision-Dependent Approximate Inference:** Unlike standard Bayes and `M2` (which are policy-agnostic), `M4_decision_aware` is a **decision-dependent approximate inference rule** (`LacosteJulien2011`, `Kusmierczyk2019`): its acceptance region $[\alpha_t = 1]$ expands iff $y_t$ carries both high expected information gain and high downstream action leverage.
+- **Conditions Recovering Standard Bayes:** $z_t^2 \le \tau_{\text{fast},t}^{\text{eff}}$ and $\hat{s}_t \le \tau_{\text{slow},t}^{\text{eff}}$.
+- **Complexity:** $O(M \cdot D + C_\pi)$, adding one policy evaluation on $b_t^{\text{Bayes}}$ per step.
+- **Fundamental Non-Identifiability Failure Mode:** A large $\Delta a_t(y_t)$ can be caused by *either* (i) a genuine high-precision observation at the light strip *or* (ii) a moderate corrupted outlier ($z_t^2 \in [3.0, 4.5]$) pulling $b_t^{\text{Bayes}}$ away from $\hat{b}_t$. Thus, modulating $\tau$ by $\Delta a_t$ risks admitting moderate outliers when state dispersion is high.

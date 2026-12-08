@@ -1,6 +1,6 @@
 # Research gap and contribution positioning — revised
 
-**Date:** 2026-12-08. Read with the synchronized 57-paper matrix and `PRIOR_ART_AUDIT.md`. This is a targeted review, not a proof of global absence or a systematic-review completion certificate.
+**Date:** 2026-12-08. Read with the synchronized 61-paper matrix (`LITERATURE_REVIEW.csv`) and `PRIOR_ART_AUDIT.md`. Includes `M3` (`20`-seed) and `M4` (`30`-seed) negative CPU pilot confirmations.
 
 ## Revised research question
 
