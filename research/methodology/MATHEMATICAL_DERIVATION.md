@@ -33,13 +33,14 @@ $$z_t^2 = \frac{1}{D} \sum_{d=1}^D \frac{(y_{t,d} - \hat{\mu}_{t,d})^2}{\hat{V}_
 ## 3. Theoretical Propositions & Proofs
 
 ### Proposition 1 (Exact Nominal Bayes Recovery & Algebraic Equivalence to Covariance Inflation)
-*(a) Exact Recovery:* `M2_asg_nis_dz` yields identical posterior particle weights to standard Bayesian filtering ($w_t^{(i)} = w_t^{(i),\text{Bayes}}$ for all $i=1,\dots,M$) if and only if:
-$$z_t^2 \le \tau_{\text{fast}} \quad \text{and} \quad \hat{s}_t \le \tau_{\text{slow}}.$$
+*(a) Sufficient Recovery Condition:* `M2_asg_nis_dz` attains learning rate $\alpha_t = 1$ if and only if:
+$$z_t^2 \le \tau_{\text{fast}} \quad \text{and} \quad \hat{s}_t \le \tau_{\text{slow}},$$
+and $\alpha_t = 1$ is **sufficient** to recover identical posterior particle weights to standard Bayesian filtering ($w_t^{(i)} = w_t^{(i),\text{Bayes}}$ for all $i=1,\dots,M$). *(Note: equality can also hold trivially on degenerate particle sets where $\ell_{\text{quad}}(y_t, \tilde{s}_t^{(i)})$ is constant across all $i$, so the condition is necessary and sufficient for $\alpha_t = 1$, and sufficient for $w_t = w_t^{\text{Bayes}}$.)*
 *(b) Covariance-Inflation Equivalence:* For any $\alpha_t \in [\alpha_{\min}, 1]$, the `M2_asg_nis_dz` posterior weights are algebraically identical to standard Bayesian updating under scalar-inflated observation covariance $R_t(s) = R(s)/\alpha_t$.
 
 **Proof.**
-*(a)* Since $\alpha_t = \min(\alpha_t^{\text{fast}}, \alpha_t^{\text{slow}})$ and both factors lie in $[\alpha_{\min}, 1]$, we have $\alpha_t = 1$ iff $\alpha_t^{\text{fast}} = 1$ (i.e., $z_t^2 \le \tau_{\text{fast}}$) and $\alpha_t^{\text{slow}} = 1$ (i.e., $\hat{s}_t \le \tau_{\text{slow}}$). Setting $\alpha_t = 1$ recovers $\log \tilde{w}_t^{(i)} = \log w_{t-1}^{(i)} + \log p(y_t \mid \tilde{s}_t^{(i)}) + \frac{D}{2}\log(2\pi)$, whose softmax normalization equals $w_t^{(i),\text{Bayes}}$.  
-*(b)* Under $R_t(s) = R(s)/\alpha_t$, each std scales to $\sigma_d(s)/\sqrt{\alpha_t}$, giving log-likelihood $-\alpha_t \ell_{\text{quad}}(y_t, s) - \ell_{\text{det}}(s) + \frac{D}{2}\log\alpha_t - \frac{D}{2}\log(2\pi)$. Both constant terms $\frac{D}{2}\log\alpha_t$ and $-\frac{D}{2}\log(2\pi)$ are independent of particle index $i$ and cancel identically in softmax normalization. $\square$
+*(a)* Since $\alpha_t = \min(\alpha_t^{\text{fast}}, \alpha_t^{\text{slow}})$ and both factors lie in $[\alpha_{\min}, 1]$, $\alpha_t = 1$ holds iff $\alpha_t^{\text{fast}} = 1$ ($z_t^2 \le \tau_{\text{fast}}$) and $\alpha_t^{\text{slow}} = 1$ ($\hat{s}_t \le \tau_{\text{slow}}$). When $\alpha_t = 1$, $\log \tilde{w}_t^{(i)} = \log w_{t-1}^{(i)} + \log p(y_t \mid \tilde{s}_t^{(i)}) + \frac{D}{2}\log(2\pi)$, whose softmax normalization equals $w_t^{(i),\text{Bayes}}$.  
+*(b)* Under $R_t(s) = R(s)/\alpha_t$, each std scales to $\sigma_d(s)/\sqrt{\alpha_t}$, giving log-likelihood $-\alpha_t \ell_{\text{quad}}(y_t, s) - \ell_{\text{det}}(s) + \frac{D}{2}\log\alpha_t - \frac{D}{2}\log(2\pi)$. Both constant terms cancel identically in softmax normalization. $\square$
 
 ---
 
@@ -84,17 +85,27 @@ Subtracting the two log-odds expressions cancels $\log(w_{t-1}^{(i)}/w_{t-1}^{(j
 $$\hat{s}_{t_0 + k} - 1 = (1 - \gamma_{\text{down}})^k (\hat{s}_{t_0} - 1) \le (1 - \gamma_{\text{down}})^k (C - 1).$$
 With locked parameters ($\gamma_{\text{down}} = 0.50, C = 25.0, \tau_{\text{slow}} = 1.8$), the tracker returns inside the clean deadzone ($\hat{s}_{t_0+k} \le 1.8$) within at most $k = \lceil \log(0.8/24) / \log(0.5) \rceil = 5$ steps (versus $16$ steps if $\gamma_{\text{down}} = \gamma_{\text{up}} = 0.20$).
 
-*(b) Tail-Influence Boundary (Honest Limitation):* Because `M2_asg_nis_dz` clamps $\alpha_t \ge \alpha_{\min} = 0.05 > 0$, the effective quadratic penalty for extreme outliers grows as $\frac{\alpha_{\min}}{2}\|R_i^{-1/2}(y_t - \mu_i)\|_2^2 \to \infty$ as $\|y_t\|_2 \to \infty$. Thus, unlike unbounded-suppression `WoLF` with $\alpha_{\min} = 0$ (`DuranMartin2024`, Theorem 3.2), `M2_asg_nis_dz` achieves **20× variance-inflation damping** ($\alpha_{\min}^{-1}=20$) in the asymptotic tail rather than strictly bounded $\sup_{y_t} \operatorname{PIF}(y_t) < \infty$.
+*(b) Tail-Influence Boundary (Finite-Particle SMC vs. Continuous Gaussian Posterior):* Because `M2_asg_nis_dz` clamps $\alpha_t \ge \alpha_{\min} = 0.05 > 0$, for sufficiently large $\|y_t\|_2$ where $\tau_{\text{fast}}/z_t^2 \le \alpha_{\min}$, `M2` reduces to a fixed-tempered update with effective variance $R(s)/\alpha_{\min}$ ($20\times$ damping).
+- On a **continuous** state space with Gaussian prior/likelihood, the KL Posterior Influence Function $\operatorname{KL}(p(s|y^c) \| p(s|y))$ grows quadratically in $\|y^c\|_2$ because $\alpha_{\min} > 0$, unlike `WoLF` with $\alpha_{\min} = 0$ (`DuranMartin2024`, Theorem 3.2).
+- On a **finite-support SMC** particle set $\{\tilde{s}_t^{(i)}\}_{i=1}^M$, softmax normalization concentrates on the nearest particle(s) as $\|y^c\|_2 \to \infty$, so the discrete $\operatorname{KL}(w(y^c) \| w(y))$ is trivially bounded by $\log(1/\min_j w(y)_j) < \infty$, while the **log-likelihood ratio slope** remains proportional to $\alpha_{\min} = 0.05$ rather than decaying to $0$.
 
 **Proof.**
 *(a)* Direct induction on $\hat{s}_{t+1} - 1 = (1 - \gamma_{\text{down}})(\hat{s}_t - 1)$ when $\tilde{z}_{t+1}^2 = 1$. Setting $(0.5)^k \cdot 24 \le 0.8 \iff 2^k \ge 30$ gives $k = 5$.  
-*(b)* For $\|y_t\|_2$ large enough that $\tau_{\text{fast}}/z_t^2 \le \alpha_{\min}$, $\alpha_t \equiv \alpha_{\min} > 0$, reducing `M2` to a fixed-tempered Gaussian update with variance $R/\alpha_{\min}$, whose KL Posterior Influence Function grows quadratically in $\|y_t\|_2$. $\square$
+*(b)* For $\|y_t\|_2$ large enough that $\tau_{\text{fast}}/z_t^2 \le \alpha_{\min}$, $\alpha_t \equiv \alpha_{\min} > 0$. On continuous Gaussian posteriors, the posterior mean shifts linearly with $\alpha_{\min} K_t y^c$, yielding quadratic KL growth; on finite discrete support, weights saturate onto $\arg\min_i \|R_i^{-1/2}(y^c - \mu_i)\|_2$, bounding discrete KL by $-\log \min_j w(y)_j$. $\square$
 
 ---
 
-### Proposition 6 (Epistemic-Compensated Scale Estimator — Candidate Theoretical Extension)
-By Proposition 3, under scale mismatch $c > 1$ with $\bar{\rho}_t > 0$ and $\epsilon \ll \hat{V}_{t,d}$, the bias-corrected scale estimator:
-$$\hat{c}_t^2 = 1 + \frac{z_t^2 - 1}{\max(\bar{\rho}_t, \rho_{\min})}$$
-satisfies $\mathbb{E}[\hat{c}_t^2] = c^2$ whenever $\bar{\rho}_t \ge \rho_{\min}$ and $\epsilon \to 0$.
+### Proposition 6 (Epistemic-Compensated Scale Estimator, Literature Equivalence & Failure Analysis)
+By Proposition 3, under scale mismatch $c > 1$ with $\bar{\rho}_t > 0$ and $\epsilon \to 0$, the bias-corrected scale estimator:
+$$\hat{c}_t^2 = 1 + \frac{z_t^2 - 1}{\bar{\rho}_t}$$
+satisfies $\mathbb{E}[\hat{c}_t^2] = c^2$.
 
-*(Note: $\hat{c}_t^2$ is derived here as a mathematically motivated future extension to address `M2`'s under-estimation on persistent `scale_mismatch_3x/4x`; it is **not** part of the locked `G0–G12` `M2_asg_nis_dz` method.)*
+**Literature Equivalence (`Mohamed1999`, `Akhlaghi2017` Eq. 9):**
+For $D=1$ ($\epsilon = 0$), substituting $\bar{\rho}_t = \bar{\sigma}_t^2 / \hat{V}_t$ and $z_t^2 = (y_t - \hat{\mu}_t)^2 / \hat{V}_t$ into Proposition 6 gives:
+$$\hat{c}_t^2 = \frac{(y_t - \hat{\mu}_t)^2 - v_t^{\text{state}}}{\bar{\sigma}_t^2},$$
+which is the exact dimensionless scalar particle analog of classical innovation-based covariance matching $\hat{R}_k = \hat{C}_{v,k} - H_k P_k^- H_k^T$ (`Mohamed1999`; `Akhlaghi2017` Eq. 9). Unlike matrix $\hat{R}_k$ estimation (which assumes homoscedastic $R_k$), $\hat{c}_t^2$ scales state-dependent $R(s_t) = c^2 R_{\text{nom}}(s_t)$ by a dimensionless multiplier.
+
+**Bias, Variance, Identifiability & Failure-Mode Analysis:**
+1. **Variance Explosion ($\propto \bar{\rho}_t^{-2}$):** $\operatorname{Var}(\hat{c}_t^2) = \operatorname{Var}(z_t^2)/\bar{\rho}_t^2$. When state dispersion dominates ($v_t^{\text{state}} \gg \bar{\sigma}_t^2$, e.g. $\bar{\rho}_t = 0.05$), variance amplifies by $400\times$.
+2. **Non-Positivity & Clamping Bias:** Whenever $z_t^2 < 1 - \bar{\rho}_t$ (frequent on nominal data), $\hat{c}_t^2 < 0$ (the exact positive-definiteness failure noted in `Akhlaghi2017`, Sec. III-1). Clamping $\tilde{c}_t^2 = \operatorname{clip}(\hat{c}_t^2, 1.0, C)$ creates an upward Jensen bias $\mathbb{E}[\tilde{c}_t^2] > 1$ on clean data ($c=1$), risking clean non-inferiority violations when $\bar{\rho}_t$ is small.
+3. **Prior-Bias Amplification & Non-Identifiability:** If the predictive mean has bias $\delta_t = \mathbb{E}[y_t] - \hat{\mu}_t \ne 0$, then $\mathbb{E}[\hat{c}_t^2] = c^2 + \frac{1}{\bar{\rho}_t D}\sum_d \delta_{t,d}^2/\hat{V}_{t,d}$; single-step $y_t$ cannot distinguish scale mismatch $c > 1$, prior bias $\delta_t$, and impulse outliers.
